@@ -1,0 +1,100 @@
+# Shared I2S bus. Push-to-talk first; no continuous microphone stream at boot.
+i2s_audio:
+  - id: audio_bus
+    i2s_lrclk_pin: GPIO45
+    i2s_bclk_pin: GPIO9
+    i2s_mclk_pin: GPIO16
+audio_dac:
+  - platform: es8311
+    id: codec
+    i2c_id: codec_bus
+    bits_per_sample: 16bit
+    sample_rate: 16000
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: audio_bus
+    i2s_din_pin: GPIO10
+    adc_type: external
+    channel: left
+    sample_rate: 16000
+    bits_per_sample: 16bit
+speaker:
+  - platform: i2s_audio
+    id: local_speaker
+    i2s_audio_id: audio_bus
+    i2s_dout_pin: GPIO8
+    dac_type: external
+    channel: left
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    audio_dac: codec
+    buffer_duration: 100ms
+switch:
+  - platform: gpio
+    id: amp_enable
+    internal: true
+    pin:
+      number: GPIO46
+      ignore_strapping_warning: true
+    restore_mode: ALWAYS_ON
+media_player:
+  - platform: speaker
+    id: player
+    name: Lautsprecher
+    announcement_pipeline:
+      speaker: local_speaker
+      format: WAV
+      sample_rate: 16000
+      num_channels: 1
+    files:
+      - id: test_tone
+        file: assets/test-tone.wav
+button:
+  - platform: template
+    name: Audio Test
+    on_press:
+      - if:
+          condition:
+            not:
+              voice_assistant.is_running:
+          then:
+            - media_player.speaker.play_on_device_media_file:
+                media_file: test_tone
+                announcement: true
+voice_assistant:
+  id: va
+  microphone: mic
+  media_player: player
+  use_wake_word: false
+  on_listening:
+    - lambda: id(voice_phase) = 1;
+  on_stt_end:
+    - lambda: id(voice_phase) = 2;
+  on_tts_start:
+    - lambda: id(voice_phase) = 3;
+  on_end:
+    - lambda: id(voice_phase) = 0;
+  on_error:
+    - lambda: id(voice_phase) = 4;
+  on_client_disconnected:
+    - voice_assistant.stop:
+    - lambda: id(voice_phase) = 0;
+script:
+  - id: toggle_assist
+    mode: single
+    then:
+      - if:
+          condition:
+            voice_assistant.is_running:
+          then:
+            - voice_assistant.stop:
+          else:
+            - if:
+                condition:
+                  and:
+                    - voice_assistant.connected:
+                    - not:
+                        media_player.is_announcing: player
+                then:
+                  - voice_assistant.start:

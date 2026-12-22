@@ -1,0 +1,77 @@
+# Conservative display driver for ESPHome 2026.3.x.
+font:
+  - file: 'gfonts://Roboto'
+    id: small_font
+    size: 15
+  - file: 'gfonts://Roboto'
+    id: clock_font
+    size: 42
+image:
+  - file: assets/logo.png
+    id: brand_logo
+    type: RGB565
+
+globals:
+  - id: voice_phase
+    type: int
+    restore_value: false
+    initial_value: '0'
+  - id: touch_count
+    type: int
+    restore_value: false
+    initial_value: '0'
+
+display:
+  - platform: ili9xxx
+    model: GC9A01A
+    id: screen
+    cs_pin: GPIO5
+    dc_pin: GPIO47
+    reset_pin: GPIO38
+    invert_colors: true
+    update_interval: 1s
+    lambda: |-
+      const Color white(255,255,255);
+      const Color red(227,6,19);
+      const Color grey(145,150,160);
+      it.fill(Color(10,14,20));
+      it.filled_rectangle(13, 52, 214, 36, white);
+      it.image(120, 70, id(brand_logo), ImageAlign::CENTER);
+      auto now = id(ha_time).now();
+      if (now.is_valid()) {
+        it.strftime(120, 120, id(clock_font), white, TextAlign::CENTER, "%H:%M", now);
+      } else {
+        it.print(120, 120, id(clock_font), white, TextAlign::CENTER, "--:--");
+      }
+      const char *status = !id(va).is_connected() ? "HA offline" : "Bereit";
+      if (id(voice_phase) == 1) status = "Ich hoere zu";
+      if (id(voice_phase) == 2) status = "Verarbeitung";
+      if (id(voice_phase) == 3) status = "Antwort";
+      if (id(voice_phase) == 4) status = "Fehler";
+      it.print(120, 163, id(small_font), white, TextAlign::CENTER, status);
+      it.printf(120, 185, id(small_font), grey, TextAlign::CENTER, "Touch: %d", id(touch_count));
+      it.filled_circle(120, 211, 3, red);
+
+touchscreen:
+  - platform: cst816
+    id: touch_panel
+    i2c_id: touch_bus
+    interrupt_pin: GPIO12
+    reset_pin: GPIO6
+    on_touch:
+      - lambda: id(touch_count) = (id(touch_count) + 1) % 10000;
+      - component.update: screen
+      - script.execute: toggle_assist
+binary_sensor:
+  - platform: gpio
+    id: boot_button
+    internal: true
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on: 50ms
+    on_press:
+      - script.execute: toggle_assist

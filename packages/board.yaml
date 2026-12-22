@@ -1,0 +1,33 @@
+# Spotpear Ball V2 / N16R8 only.
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+psram:
+  mode: octal
+  speed: 80MHz
+spi:
+  clk_pin: GPIO4
+  mosi_pin: GPIO2
+i2c:
+  - id: codec_bus
+    sda: GPIO15
+    scl: GPIO14
+    scan: true
+  - id: touch_bus
+    sda: GPIO11
+    scl: GPIO7
+    scan: true
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO42
+    inverted: true
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Displayhelligkeit
+    output: backlight_pwm
+    restore_mode: RESTORE_DEFAULT_ON
+    default_transition_length: 0s
