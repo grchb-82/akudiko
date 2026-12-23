@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -13,10 +12,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    APPLY_NAME, BEACON_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
+    APPLY_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
     SENSOR_CONFIG_NAME, THERMOSTAT_CONFIG_NAME, RSSI_NAME,
 )
 from .policy import Denied, Target, authorize, origin_area, temperature, valid_entity_id
+from .management import Management
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,9 +47,8 @@ class Coordinator:
         self.entry = entry
         self.active = True
         self.locks: dict[str, asyncio.Lock] = {}
-        self.last_event: dict[str, datetime] = {}
-        # Latest opt-in beacon samples only, in memory. No MAC or location history.
-        self.anchor_samples: dict[str, dict] = {}
+        self.last_event: dict[tuple[str, str], datetime] = {}
+        self.management = Management(self)
 
     @property
     def options(self) -> dict:
@@ -84,10 +83,13 @@ class Coordinator:
     def require(self, pod_id: str | None, entity_id: str, *, write: bool, local_only: bool = False):
         self.verify_origin(pod_id)
         target = self.target(entity_id)
+        if target.device_id in self.options.get("pods", {}):
+            raise Denied("pod management endpoints are not voice controls")
         area = target.area or target.device_area
         if not area or not ar.async_get(self.hass).async_get_area(area):
             raise Denied("target area missing")
-        authorize(self.options, pod_id, target, write=write, local_only=local_only)
+        authorize(self.options, pod_id, target, write=write, local_only=local_only,
+                  temporary_areas=self.management.authorized_areas(pod_id))
         return self.hass.states.get(entity_id)
 
     def list_entities(self, pod_id: str | None) -> list[dict]:
@@ -172,9 +174,13 @@ class Coordinator:
             return
         new = event.data.get("new_state")
         old = event.data.get("old_state")
-        if new is None or old is None:
+        if new is None:
             return
-        if new.domain not in {"event", "sensor"}:
+        if new.entity_id in self.options.get("smoke_sources", []) and new.domain=="binary_sensor":
+            if new.state=="on" and (old is None or old.state!="on") and new.attributes.get("device_class")=="smoke":
+                self.hass.async_create_task(self.management.broadcast("Rot"))
+            return
+        if old is None or new.domain not in {"event", "sensor"}:
             return
         entity = er.async_get(self.hass).async_get(new.entity_id)
         if not entity or not entity.device_id or entity.platform != "esphome" or entity.disabled_by:
@@ -184,49 +190,32 @@ class Coordinator:
             return
         original_name = getattr(entity, "original_name_unprefixed", None) or entity.original_name
         if new.domain == "sensor" and original_name == RSSI_NAME:
-            self.record_sample(pod_id, new)
+            self.management.record_pod(pod_id, new)
             return
-        if new.domain != "event" or original_name != REQUEST_NAME or old.state == new.state:
+        beacon_request = original_name == "AKUDIKO Beacon Weckanforderung"
+        if new.domain != "event" or original_name not in {REQUEST_NAME, "AKUDIKO Beacon Weckanforderung"} or old.state == new.state:
             return
-        if pod_entity(self.hass, pod_id, "event", REQUEST_NAME) != new.entity_id:
+        if pod_entity(self.hass, pod_id, "event", original_name) != new.entity_id:
             return
         if old.state == "unavailable":
             return
         event_type = new.attributes.get("event_type")
-        if event_type not in {"increase", "decrease"}:
+        if event_type not in ({"ring"} if beacon_request else {"increase", "decrease"}):
             return
         try:
             stamp = datetime.fromisoformat(new.state.replace("Z", "+00:00"))
             age = (datetime.now(timezone.utc) - stamp).total_seconds()
         except (ValueError, TypeError):
             return
-        last = self.last_event.get(pod_id)
+        key = (pod_id, original_name)
+        last = self.last_event.get(key)
         if not 0 <= age <= MAX_EVENT_AGE or (last and (stamp - last).total_seconds() < 1):
             return
-        self.last_event[pod_id] = stamp
-        self.hass.async_create_task(self.touch(pod_id, 1 if event_type == "increase" else -1, event.context))
-
-    def record_sample(self, pod_id: str, state: Any) -> None:
-        try:
-            self.verify_origin(pod_id)
-            pod = self.options["pods"][pod_id]
-            coords = pod.get("coordinates")
-            # Measurements without a surveyed anchor are not useful.
-            raw = float(state.state)
-            beacon_entity = pod_entity(self.hass, pod_id, "sensor", BEACON_NAME)
-            beacon_state = self.hass.states.get(beacon_entity) if beacon_entity else None
-            if not beacon_state or not re.fullmatch(r"[a-z0-9_-]{1,48}", beacon_state.state):
-                raise ValueError
-            if (not coords or not -127 <= raw <= 0
-                    or pod_entity(self.hass, pod_id, "sensor", RSSI_NAME) != state.entity_id):
-                raise ValueError
-            self.anchor_samples[pod_id] = {
-                "beacon_id": beacon_state.state, "coordinates": list(coords), "rssi_dbm": raw,
-                "calibrated_rssi_dbm": raw + float(pod.get("rssi_offset", 0)),
-                "received_at": state.last_updated.isoformat(),
-            }
-        except (Denied, ValueError, TypeError):
-            self.anchor_samples.pop(pod_id, None)
+        self.last_event[key] = stamp
+        if beacon_request:
+            self.hass.async_create_task(self.management.route_alarm(pod_id, stamp))
+        else:
+            self.hass.async_create_task(self.touch(pod_id, 1 if event_type == "increase" else -1, event.context))
 
     async def sync_room_sources(self, pod_id: str, context: Context) -> None:
         """Explicit admin action: copy central configuration and request restart."""

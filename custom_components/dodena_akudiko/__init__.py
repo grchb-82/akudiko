@@ -1,13 +1,14 @@
 """Central AKUDIKO management and fail-closed control routing."""
-
 from __future__ import annotations
 
+from datetime import timedelta
 import probatio as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_STATE_CHANGED
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
+from homeassistant.helpers.event import async_track_time_interval
 
 from .const import DOMAIN
 from .coordinator import Coordinator
@@ -18,33 +19,77 @@ from .policy import Denied
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = Coordinator(hass, entry)
     entry.runtime_data = coordinator
+    management = coordinator.management
     entry.async_on_unload(llm.async_register_api(hass, AkudikoAPI(hass, coordinator)))
     entry.async_on_unload(hass.bus.async_listen(EVENT_STATE_CHANGED, coordinator.state_changed))
+    entry.async_on_unload(async_track_time_interval(hass,management.update_summaries,timedelta(seconds=10)))
+    management.start_bluetooth()
+    entry.async_on_unload(management.clear)
 
     async def options_updated(_hass: HomeAssistant, _entry: ConfigEntry) -> None:
-        coordinator.anchor_samples.clear()
+        management.clear()
+        management.start_bluetooth()
+        if management.smoke_active():
+            await management.broadcast("Rot")
 
     entry.async_on_unload(entry.add_update_listener(options_updated))
 
-    async def sync(call: ServiceCall) -> None:
-        # Explicit admin user required; context-less calls and automations do
-        # not inherit administrative permission.
+    async def admin(call: ServiceCall) -> None:
         user = await hass.auth.async_get_user(call.context.user_id) if call.context.user_id else None
         if not user or not user.is_admin:
             raise HomeAssistantError("AKUDIKO: administrator required")
-        try:
-            await coordinator.sync_room_sources(call.data["device_id"], call.context)
-        except Denied as err:
-            raise HomeAssistantError(f"AKUDIKO: {err}") from err
 
-    hass.services.async_register(DOMAIN, "sync_room_sources", sync,
-                                 schema=vol.Schema({vol.Required("device_id"): str}))
-    entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, "sync_room_sources"))
+    def register(name, fn, schema, response=False):
+        async def handle(call):
+            await admin(call)
+            try:
+                return await fn(call)
+            except Denied as err:
+                raise HomeAssistantError(f"AKUDIKO: {err}") from err
+        hass.services.async_register(DOMAIN,name,handle,schema=vol.Schema(schema),
+                                     supports_response=SupportsResponse.ONLY if response else SupportsResponse.NONE)
+        entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN,name))
+
+    async def sync(call):
+        await coordinator.sync_room_sources(call.data["device_id"], call.context)
+
+    async def issue(call):
+        pod, area = call.data["device_id"],call.data["area_id"]
+        management.classify_grant(pod,area)
+        code=management.auth.issue(pod,area,call.data["duration"])
+        await management.status(pod,"Code angefordert")
+        return {"code":code,"valid_seconds":120}
+
+    async def redeem(call):
+        pod, area = call.data["device_id"],call.data["area_id"]
+        management.classify_grant(pod,area)
+        try:
+            management.auth.redeem(pod,area,call.data["code"])
+        except Denied:
+            await management.status(pod,"Code abgelehnt")
+            raise
+        await management.status(pod,"Freigabe aktiv")
+
+    async def revoke(call):
+        pod, area=call.data["device_id"],call.data["area_id"]
+        management.auth.revoke(pod,area)
+        await management.status(pod,"Freigabe beendet")
+
+    async def alert(call):
+        return await management.broadcast(call.data["level"])
+
+    register("sync_room_sources",sync,{vol.Required("device_id"): str})
+    grant={vol.Required("device_id"):str,vol.Required("area_id"):str}
+    register("issue_authorization",issue,{**grant,vol.Required("duration",default=5):vol.All(int,vol.Range(min=1,max=15))},True)
+    register("redeem_authorization",redeem,{**grant,vol.Required("code"):str})
+    register("revoke_authorization",revoke,grant)
+    register("set_alert",alert,{vol.Required("level"):vol.In(["Normal","Gelb","Rot"])},True)
+    if management.smoke_active():
+        hass.async_create_task(management.broadcast("Rot"))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    coordinator = entry.runtime_data
-    coordinator.active = False
-    coordinator.anchor_samples.clear()
+    coordinator=entry.runtime_data
+    coordinator.active=False
     return True

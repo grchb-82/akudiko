@@ -1,5 +1,7 @@
-# Add radial LCARS foundations, local alarm and area-based permissions
+# Complete radial pod views, alarm scheduling and anchor coordination
 
-- Add shared display-centered LCARS geometry and matching radial touch targets.
-- Add a local daily alarm and an optional BLE RSSI diagnostic page.
-- Add opt-in domain approvals and explicit entity blocks within classified areas.
+- Implement radial display and touch geometry for the five interactive pages and eight event views.
+- Add three configurable local alarm schedules, separate alarm audio, snooze and guarded beacon routing.
+- Add scoped, expiring administrator authorizations and room-based entity approvals.
+- Coordinate registered beacon measurements with optional Home Assistant Bluetooth anchors.
+- Propagate house alarm levels and configured corridor lighting across registered pods.

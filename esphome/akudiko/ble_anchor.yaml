@@ -7,7 +7,9 @@ substitutions:
 esp32_ble_tracker:
   id: akudiko_ble
   on_scan_end:
-    - lambda: id(akudiko_anchor_scanning) = false;
+    - lambda: |-
+        id(akudiko_anchor_scanning) = false;
+        id(anchor_scan_state)=id(anchor_scan_enabled).state?1:0;
   scan_parameters:
     active: false
     continuous: false
@@ -29,6 +31,7 @@ sensor:
       - lambda: |-
           id(anchor_sample_valid) = std::isfinite(x);
           id(anchor_sample_rssi) = x;
+          if(std::isfinite(x)) id(anchor_avg)=std::isfinite(id(anchor_avg)) ? 0.75f*id(anchor_avg)+0.25f*x : x;
           id(anchor_sample_ms) = millis();
     filters:
       - throttle: 500ms
@@ -46,14 +49,21 @@ switch:
     entity_category: config
     optimistic: true
     restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - lambda: id(anchor_scan_state)=1;
     turn_off_action:
       - if:
           condition:
             lambda: return id(akudiko_anchor_scanning);
           then:
-            - lambda: id(akudiko_anchor_scanning) = false;
+            - lambda: |-
+                id(akudiko_anchor_scanning)=false;
+                id(anchor_scan_state)=1;
             - esp32_ble_tracker.stop_scan: {id: akudiko_ble}
-      - lambda: id(akudiko_beacon_rssi).publish_state(NAN);
+      - lambda: |-
+          id(anchor_scan_state)=0;
+          id(anchor_avg)=NAN;
+          id(akudiko_beacon_rssi).publish_state(NAN);
 interval:
   - interval: 30s
     then:
@@ -65,13 +75,15 @@ interval:
               - lambda: |-
                   return id(ha_api).is_connected_with_state_subscription() &&
                          !id(boot_animation_active) &&
+                         !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal" &&
                          !id(va).is_running() &&
                          !id(start_assist_with_cue).is_running() &&
                          !akudiko_mic_test::controller.active() &&
                          id(local_speaker).is_stopped();
           then:
-            - lambda: id(akudiko_beacon_rssi).publish_state(NAN);
-            - lambda: id(akudiko_anchor_scanning) = true;
+            - lambda: |-
+                id(akudiko_anchor_scanning)=true;
+                id(anchor_scan_state)=2;
             - esp32_ble_tracker.start_scan:
                 id: akudiko_ble
                 continuous: false
@@ -84,10 +96,13 @@ interval:
               - lambda: |-
                   return id(akudiko_anchor_scanning) &&
                          (!id(ha_api).is_connected_with_state_subscription() ||
+                          akudiko_alarm::runtime.ringing || id(alert_level).current_option()!="Normal" ||
                           id(va).is_running() ||
                           id(start_assist_with_cue).is_running() ||
                           akudiko_mic_test::controller.active() ||
                           !id(local_speaker).is_stopped());
           then:
-            - lambda: id(akudiko_anchor_scanning) = false;
+            - lambda: |-
+                id(akudiko_anchor_scanning)=false;
+                id(anchor_scan_state)=1;
             - esp32_ble_tracker.stop_scan: {id: akudiko_ble}

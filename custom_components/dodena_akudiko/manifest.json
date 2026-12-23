@@ -1,7 +1,7 @@
 {
   "domain": "dodena_akudiko",
   "name": "DODENA AKUDIKO",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "config_flow": true,
   "dependencies": [
     "esphome",
@@ -9,5 +9,8 @@
   ],
   "iot_class": "local_push",
   "codeowners": [],
-  "requirements": []
+  "requirements": [],
+  "after_dependencies": [
+    "bluetooth"
+  ]
 }

@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.13**
-- Home Assistant custom integration: **0.1.0**
+- ESPHome desktop firmware: **0.1.15**
+- Home Assistant custom integration: **0.1.2**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -24,8 +24,8 @@ Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder 
    ```
 
 4. Die bisherige `secrets.yaml` bleibt im ESPHome-Hauptordner. Das Wohnzimmer-Profil verwendet die bestehenden Secret-Namen `wifi_ssid`, `wifi_password`, `akudiko_api_key` und `akudiko_ota_password`. Keine neuen Schlüssel nötig. Falls du die bisherige YAML lokal angepasst hattest (Raumwerte oder Dateinamen), übertrage diese Einstellungen in die Substitutionen des neuen Geräteprofils.
-5. Versuche die Installation des Profils `akudiko-wohnzimmer.yaml` über ESPHome **im Netzwerk**. Bei der ersten Installation ignoriert der Device Builder möglicherweise die bestehende OTA-Installation; wähle unter erweiterten Optionen die bekannte IP des Test-Pods, falls der eingetragene alte Hostname nicht aufgelöst wird. `wifi.use_address` zeigt absichtlich zunächst auf `akudiko-test-3934e4.local`. Überprüfe, dass es tatsächlich der Test-Pod ist.
-6. Nach erfolgreicher Umbenennung auf `akudiko-wohnzimmer-3934e4.local` entferne `wifi.use_address` aus dem Profil (bzw. den leeren lokalen `wifi:`-Block). Weitere OTA-Updates verwenden dann den neuen Namen. Prüfe in Home Assistant die bestehende ESPHome-Geräteregistrierung und teile dem Gerät den Bereich Wohnzimmer zu. Falls die Verbindung nicht automatisch wieder hergestellt wird, konfiguriere den vorhandenen ESPHome-Eintrag mit der neuen IP/dem neuen Hostnamen neu. Alte Entitäts-IDs nicht pauschal löschen oder ändern.
+5. Versuche die Installation des Profils `akudiko-wohnzimmer.yaml` über ESPHome **im Netzwerk**. Bei der ersten Installation ignoriert der Device Builder möglicherweise die bestehende OTA-Installation; wähle unter erweiterten Optionen die bekannte IP des Test-Pods, falls der eingetragene alte Hostname nicht aufgelöst wird. `wifi.use_address` zeigt absichtlich zunächst auf `akudiko-test-<mac-suffix>.local`. Überprüfe, dass es tatsächlich der Test-Pod ist.
+6. Nach erfolgreicher Umbenennung auf `akudiko-wohnzimmer-<mac-suffix>.local` entferne `wifi.use_address` aus dem Profil (bzw. den leeren lokalen `wifi:`-Block). Weitere OTA-Updates verwenden dann den neuen Namen. Prüfe in Home Assistant die bestehende ESPHome-Geräteregistrierung und teile dem Gerät den Bereich Wohnzimmer zu. Falls die Verbindung nicht automatisch wieder hergestellt wird, konfiguriere den vorhandenen ESPHome-Eintrag mit der neuen IP/dem neuen Hostnamen neu. Alte Entitäts-IDs nicht pauschal löschen oder ändern.
 7. Verschiebe die alte Test-YAML *nach erfolgreicher Migration* außerhalb des ESPHome-Konfigurationsordners. Noch nicht funktionierende Updates lassen sich mit der gesicherten Firmware über USB wiederherstellen.
 
 Weitere Geräte erhalten je ein kleines YAML-Profil, einen eindeutigen Namen/Profilbezeichner und eigene API-/OTA-Secrets in derselben privaten secrets.yaml. Das gemeinsam genutzte Paket und die Assets müssen nicht kopiert werden. Bei einem neuen Gerät wird `use_address` nicht benötigt.
@@ -41,7 +41,7 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 Öffne die Optionen der AKUDIKO-Integration:
 
 1. **Raumfreigaben und Privatquartiere:** Alle Räume, die von AKUDIKO gesteuert werden dürfen, explizit als gemeinschaftlich oder privat klassifizieren. Alle übrigen Räume bleiben gesperrt. Markiere auch Privatquartiere, die noch keinen Pod haben.
-2. **Einzelentitäten freigeben:** Wähle die tatsächlich gewünschten physischen Einzelgeräte, Sensoren und Thermostate aus (z. B. KAJPLATS-Lampen, Schalter und Heizkörperthermostate). Gruppen, indirekte Steuerung, Automationen und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
+2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Wähle die tatsächlich gewünschten physischen Einzelgeräte, Sensoren und Thermostate aus (z. B. KAJPLATS-Lampen, Schalter und Heizkörperthermostate). Gruppen, indirekte Steuerung, Automationen und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
 3. **Pod hinzufügen oder bearbeiten:** Wähle den ESPHome-Pod AKUDIKO Wohnzimmer. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein Pod pro Raum. Optional Temperaturfühler und Thermostat angeben. Beide müssen für diesen Raum freigegeben sein. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
 4. Übertrage die Raumquellen aus der Integration an den Pod: **Entwicklerwerkzeuge → Aktionen → DODENA AKUDIKO: Raumquellen auf Pod übertragen**. Wähle das Gerät und führe aus. Bei geänderten Feldern wird nach bestätigter Übertragung der Neustart angefordert. Die bisherigen Werte in den ESPHome-Geräteeinstellungen lassen sich weiterhin sehen. Änderungen dort allein aktualisieren die zentrale Freigabe nicht; bei abweichender Thermostatzuordnung verweigert die Integration die Touchsteuerung.
 
@@ -51,19 +51,56 @@ Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, kein
 
 Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKO-Pods zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
 
-Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind gesperrt. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, einzelnen aktiven Celsius-Sollwert einstellen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, einzelnen aktiven Celsius-Sollwert einstellen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Trilateration: Vorbereitung
+## 5. Update auf 0.1.15 / 0.1.2
 
-Die Integration speichert pro Pod optional X/Y/Z-Meterkoordinaten in einem gemeinsamen lokalen Koordinatensystem und eine RSSI-Kalibrierkorrektur dB. Z repräsentiert die Höhe und kann daher mehrere Stockwerke abbilden. Noch keine Positionsberechnung, keine automatische Personenverfolgung.
+Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
 
-Das optionale Paket `akudiko/ble_anchor.yaml` wird standardmäßig nicht aufgebaut. Später, nach einem Hardwaretest, kann es in einem einzelnen Geräteprofil aktiviert werden:
+Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
+
+## 6. Display und Bedienung
+
+Horizontal wischen wechselt zyklisch durch fünf Ansichten. Die linke Kurve läuft konzentrisch um den Displaymittelpunkt (120,120) und geht am oberen Scheitelpunkt tangential in die horizontale Leiste über. Touchsegmente verwenden dieselbe Geometrie wie die Darstellung.
+
+| Ansicht | Bedienung |
+|---|---|
+| Uhr | Zeit, Datum, Logo, Profilname, Verbindungsstatus; tippen für Assist |
+| Raumklima | Isttemperatur, kleiner Sollwert; Minus/Plus bei freigegebenem Thermostat |
+| Mikrofontest | REC startet lokale fünfsekündige Aufnahme, STOP bricht ab; Peak/RMS/Clipping und Gain |
+| Wecker | WECH wechselt Slot; ±5 stellt die Zeit; AN/AUS aktiviert; POD/BLE wählt Modus; Tage wechselt Tagesmuster |
+| Anker | Scanstatus, RSSI, Mittelwert und Alter; INFO wechselt zu zentralen Koordinaten/Kalibrierung, Beacon-ID und Anzahl |
+
+Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte Anfrage (Symbol und vorhandener Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+
+## 7. Wecker
+
+Drei lokale Zeitpläne pro Pod sind in den Geräteeinstellungen und auf dem Weckerbildschirm verfügbar. Zeitwert ist die Minute des Tages (390 = 06:30). Tagesmaske: Montag = 1, Dienstag = 2, Mittwoch = 4, Donnerstag = 8, Freitag = 16, Samstag = 32, Sonntag = 64. 0 bedeutet einmalig, 31 Mo–Fr, 96 Wochenende, 127 täglich. Die Touch-Auswahl schaltet zwischen diesen vier Mustern; individuelle Kombinationen sind unter den HA-Entitäten einstellbar. Nach einmaligem Auslösen wird der betreffende Plan deaktiviert.
+
+Der Alarm startet mit 25 % und steigt schrittweise bis 80 %; STOP beendet ihn und „5 min“ aktiviert Schlummern. Nach fünf Minuten ununterbrochenem Klingeln endet er automatisch. Die Weckertöne haben eine eigene logische Audioquelle und ändern nicht die normale Assist-/Medienlautstärke.
+
+Jeder Plan kann Pod oder Beacon verwenden. Bei Beacon-Modus muss die Entität „AKUDIKO Wecker Beacon-ID“ den passenden zentral registrierten Beacon enthalten. Wenn die Integration keine ausreichend plausible frische Position erhält, der nächste Pod nicht ausdrücklich erlaubt oder nicht erreichbar ist oder keine Startbestätigung kommt, klingelt nach etwa fünf Sekunden der ursprüngliche Pod. Bei unklarer Netzwerklage können beide Pods klingeln; es ist keine garantierte akustische Empfangsbestätigung. Keine Router- oder Internetausfälle können durch einen Beacon behoben werden. Ohne gültige Uhrzeit (insbesondere nach Stromverlust ohne HA-Zeitsynchronisation) kann ein lokaler Wecker nicht zuverlässig auslösen.
+
+## 8. Privatquartiere, temporäre Autorisierung
+
+Die ursprüngliche Raumgrenze bleibt wirksam. In HA **Entwicklerwerkzeuge → Aktionen** stehen drei Admin-Aktionen zur Verfügung:
+
+- `dodena_akudiko.issue_authorization`: Ursprungspod, fremden Privatbereich und Dauer (1–15 Minuten) wählen. Die Antwort enthält sechs zufällig erzeugte Buchstabierwörter/Ziffern (zum Beispiel „ALPHA BRAVO FOXTROTT 8 9 CHARLIE“). Der Einmalcode gilt 120 Sekunden.
+- `dodena_akudiko.redeem_authorization`: denselben Pod, Bereich und Code im lokalen, authentifizierten Administratordialog eingeben. Nur einzeln freigegebene Entitäten werden freigeschaltet; Sperren, Gruppenverbot, lokale Touchsteuerung und zulässige Gerätetypen bleiben wirksam.
+- `dodena_akudiko.revoke_authorization`: Freigabe und offenen Code sofort für Pod/Bereich widerrufen.
+
+Nach fünf Fehlversuchen pro Pod innerhalb von zwei Minuten wird die Eingabe gesperrt. Codes werden innerhalb der Integration nur als HMAC gespeichert. Aus Sicherheitsgründen keine Aufnahme oder Weitergabe an Mistral / Cloud-STT: Die Code-Eingabe per Sprache bleibt deaktiviert, bis ein vertrauenswürdiger lokaler Verifikationsweg eingerichtet ist. HA-eigene Aufrufprotokolle/Traces können Aktionsdaten enthalten; nur den Admin-Dialog verwenden und Codes nicht unnötig historisieren. Neustart oder Optionsänderung löscht offene Codes und Freigaben.
+
+## 9. Beacon und Raspberry Pi als weiterer Anker
+
+In Integrationsoptionen „Beacon registrieren / widerrufen“ eine vereinbarte Beacon-ID (Kleinbuchstaben, Zahlen, Bindestrich/Unterstrich), BLE-MAC, zuständigen Pod, erlaubte Alarm-Zielpods und ausdrückliche Einwilligung wählen. Wiederholte Eingabe derselben ID bearbeitet die Registrierung. Ohne Einwilligung wird sie entfernt. Aktiviere Kalibrierung erst nach Messung des eigenen Beacons (RSSI in 1 m Abstand und Pfadverlustexponent); keine Beispielparameter als echte Kalibrierung markieren.
+
+Optionales Scanpaket je ESPHome-Profil:
 
 ```yaml
 substitutions:
-  # zusätzlich zu den bisherigen Profilsubstitutionen:
   akudiko_beacon_mac: !secret akudiko_beacon_mac
   akudiko_beacon_label: akudiko-beacon-1
 
@@ -72,8 +109,14 @@ packages:
   ble_anchor: !include akudiko/ble_anchor.yaml
 ```
 
-Lege den MAC-Secret-Eintrag in der privaten secrets.yaml an. Nutze nur einen ausdrücklich vereinbarten Beacon, dieselbe Beacon-ID und MAC für alle Anker einer Messgruppe. Der Messschalter („AKUDIKO Anker Messung“) startet ausgeschaltet und muss bewusst eingeschaltet werden. Passive dreisekündige Scanfenster laufen nur in größeren Abständen, bei verbundenem HA und in bekannten Audio-Ruhephasen; laufende Scans werden bei Assist-/Audio-Aktivität abgebrochen. Es gibt keine allgemeine Bluetooth-Proxy-Funktion oder MAC-Liste. RSSI, Empfangszeit, Beacon-ID und Ankerkoordinaten können in der Integration zusammengeführt werden; nur der letzte Messwert pro Anker ist im Arbeitsspeicher verfügbar. HA kann die RSSI-Diagnoseentität über Recorder separat historisieren; bei Bedarf vom Recorder ausschließen. BLE-Koexistenz, Speicherbedarf und Messgenauigkeit müssen auf dem ersten Pod vor der Aktivierung weiterer Anker erprobt werden.
+Oben sind nur die zusätzlichen Profilwerte gezeigt; vorhandenen Gerätenamen und Secrets nicht ersetzen. Jeder ESPHome-Anker misst derzeit **einen** ausdrücklich konfigurierten Beacon. Die MAC und zentrale Beacon-ID müssen zur selben Registrierung gehören. Der Messschalter startet nach jedem Neustart aus. Bei Sprach-, Mikrofontest- oder Alarmaktivität wird die Messung unterbrochen. Nur aktuelle Messwerte werden zentral verarbeitet; die HA Recorder-Konfiguration kann die RSSI- und Beacon-Entitäten ggf. historisieren, bei Bedarf ausschließen.
 
+Für den **Raspberry Pi mit HAOS**: In HA Bluetooth aktivieren, dann in AKUDIKO „Raspberry Pi Anker“ den lokalen Adapter anhand seiner Bluetooth-Quelle auswählen, Bereich und gemessene X/Y/Z-Koordinaten eintragen. Das verwendet HA's per-Quell-Advertisement-API, keine zusätzliche ESPHome-Firmware auf dem Pi. Der Pi kann mehrere registrierte Beacon-Adressen sehen. Falls Adapter oder Quelle nicht verfügbar sind, gibt es keine Pi-Messwerte. Alle Anker benötigen Koordinaten im selben Bezugsrahmen in Metern.
 
-## Development preview 0.1.14 / 0.1.1
-See RELEASE_NOTES.md for configuration and limitations. Merge changed files into the existing installation; retain the device profile and secrets. Automatic domain approvals are opt-in and explicit blocks take precedence. Review indirect effects of physical devices before enabling a domain.
+Distanzanzeige nur bei explizit kalibriertem Beacon und vermessenem Anker; RSSI-Distanz ist eine Näherung. Für einen Beacon-Wecker werden mindestens vier räumlich nicht koplanare Anker, ausreichend frische zeitlich zusammenhängende Messwerte und eine widerspruchsarme Lösung gefordert. Bei mehrdeutiger Zuordnung oder einem nicht erlaubten nächstgelegenen Pod wird lokal geweckt. Die aktuelle Position bleibt intern; keine Karte, keine Positionierungshistorie, keine Personenerkennung ohne Einwilligung.
+
+## 10. Hausalarm und Flurlicht
+
+In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren Pods Rot aus. Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. Pods, die sich wieder verbinden, übernehmen den aktiven Alarm.
+
+Die mitgelieferten roten und gelben Töne sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound` und `yellow_alert_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Originale Serien-Tondateien sind nicht Bestandteil des Pakets. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.

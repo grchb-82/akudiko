@@ -18,7 +18,10 @@
           "areas": "Shared areas and private quarters",
           "entities": "Approve individual entities",
           "pod": "Add or edit pod",
-          "remove": "Remove pod"
+          "remove": "Remove pod",
+          "beacon": "Register / revoke beacon",
+          "pi_anchor": "Raspberry Pi anchor",
+          "alarm": "House alerts and corridor lights"
         }
       },
       "areas": {
@@ -63,6 +66,42 @@
         "data": {
           "device_id": "Pod"
         }
+      },
+      "beacon": {
+        "title": "Manage beacon",
+        "description": "Consent required. Re-enter the same label to edit; disable consent to remove. Allow alarm destination pods explicitly.",
+        "data": {
+          "label": "Beacon ID",
+          "address": "BLE MAC",
+          "owner_pod": "Owner pod",
+          "alarm_pods": "Allowed alarm destination pods",
+          "consent": "Consent to measurement",
+          "calibrated": "Calibration confirmed",
+          "reference": "RSSI at 1 m (dBm)",
+          "exponent": "Path loss exponent"
+        }
+      },
+      "pi_anchor": {
+        "title": "HA Bluetooth anchor",
+        "description": "Select the local Pi adapter source, not a remote proxy. Use the same coordinate system as the pods.",
+        "data": {
+          "enabled": "Enabled",
+          "source": "Bluetooth source",
+          "area": "Area",
+          "coordinates_known": "Surveyed",
+          "x": "X (m)",
+          "y": "Y (m)",
+          "z": "Z (m)",
+          "rssi_offset": "RSSI offset (dB)"
+        }
+      },
+      "alarm": {
+        "title": "House alerts",
+        "description": "Supplementary alert only, not a replacement for smoke alarms. Smoke triggers red alert; reset manually. Corridor lights remain on after reset.",
+        "data": {
+          "smoke_sources": "Smoke detectors",
+          "alarm_lights": "Corridor lights"
+        }
       }
     },
     "error": {
@@ -70,7 +109,10 @@
       "invalid_entity": "Entity must belong to this area and be explicitly approved.",
       "area": "Selected area does not match the device assignment.",
       "duplicate_area": "A pod is already registered for this area.",
-      "coordinates": "Invalid coordinates or calibration."
+      "coordinates": "Invalid coordinates or calibration.",
+      "beacon_invalid": "Invalid beacon configuration.",
+      "anchor_invalid": "Invalid Bluetooth source or coordinates.",
+      "alarm_invalid": "Invalid smoke source or light."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO pods found. Install the current ESPHome firmware first.",
@@ -86,6 +128,57 @@
         "device_id": {
           "name": "AKUDIKO pod",
           "description": "Registered ESPHome pod"
+        }
+      }
+    },
+    "issue_authorization": {
+      "name": "Issue authorization code",
+      "description": "Single-use code for a remote private area, administrator only. Do not send to voice services.",
+      "fields": {
+        "device_id": {
+          "name": "Pod"
+        },
+        "area_id": {
+          "name": "Private area"
+        },
+        "duration": {
+          "name": "Duration (minutes)"
+        }
+      }
+    },
+    "redeem_authorization": {
+      "name": "Redeem authorization",
+      "description": "Enter the one-time code in the HA administrator dialog.",
+      "fields": {
+        "device_id": {
+          "name": "Pod"
+        },
+        "area_id": {
+          "name": "Private area"
+        },
+        "code": {
+          "name": "Code"
+        }
+      }
+    },
+    "revoke_authorization": {
+      "name": "Revoke authorization",
+      "description": "Immediately ends the grant.",
+      "fields": {
+        "device_id": {
+          "name": "Pod"
+        },
+        "area_id": {
+          "name": "Private area"
+        }
+      }
+    },
+    "set_alert": {
+      "name": "Set house alert",
+      "description": "Set the alert level of registered pods.",
+      "fields": {
+        "level": {
+          "name": "Alert level"
         }
       }
     }

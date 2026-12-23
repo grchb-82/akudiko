@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.14 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.15 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -12,6 +12,8 @@ substitutions:
   pod_profile: unassigned
   # Override with akudiko/assets/wake.wav for the private installation.
   readiness_sound: akudiko/assets/wake.wav
+  red_alert_sound: akudiko/assets/red-alert.wav
+  yellow_alert_sound: akudiko/assets/yellow-alert.wav
   # Two local manifests with distinct TFLite filenames.
   computer_model: akudiko/assets/computer.json
   computer_en_model: akudiko/assets/computer_en.json
@@ -20,6 +22,7 @@ substitutions:
   room_temperature_entity: ""
   room_thermostat_entity: ""
   # Maximum wait for network services before showing the offline start page.
+  akudiko_beacon_label: akudiko-beacon-1
   boot_timeout_ms: '60000'
 
 esphome:
@@ -28,7 +31,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.14
+    version: 0.1.15
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -37,6 +40,7 @@ esphome:
     - akudiko/assets/voice_feedback.h
     - akudiko/assets/room_climate.h
     - akudiko/assets/lcars.h
+    - akudiko/assets/alarm_schedule.h
   on_boot:
     # Template text preferences are restored at hardware priority (800).
     # Subscribe once before Wi-Fi/API clients can connect. The selected ID
@@ -150,10 +154,14 @@ api:
   homeassistant_states: true
   reboot_timeout: 0s
   on_client_connected:
+    - lambda: id(connection_changed_ms)=millis();
     - component.update: screen
   on_client_disconnected:
     - lambda: |-
-        if (!id(ha_api).is_connected_with_state_subscription()) akudiko_room::controller.clear();
+        if (!id(ha_api).is_connected_with_state_subscription()) {
+          akudiko_room::controller.clear();
+          id(connection_changed_ms)=millis();
+        }
     - component.update: screen
 
 time:
@@ -168,6 +176,42 @@ globals:
   - id: alarm_last_day
     type: int
     restore_value: true
+    initial_value: '0'
+  - id: alarm_day_2
+    type: int
+    restore_value: true
+    initial_value: '0'
+  - id: alarm_day_3
+    type: int
+    restore_value: true
+    initial_value: '0'
+  - id: alarm_slot
+    type: int
+    restore_value: false
+    initial_value: '0'
+  - id: connection_changed_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: denied_until
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: anchor_avg
+    type: float
+    restore_value: false
+    initial_value: 'NAN'
+  - id: authorization_at
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: anchor_diag_page
+    type: int
+    restore_value: false
+    initial_value: '0'
+  - id: anchor_scan_state
+    type: int
+    restore_value: false
     initial_value: '0'
   - id: anchor_sample_valid
     type: bool
@@ -210,6 +254,10 @@ globals:
     type: float
     restore_value: false
     initial_value: '0.8'
+  - id: cue_volume_overridden
+    type: bool
+    restore_value: false
+    initial_value: "false"
   - id: readiness_confirmed
     type: bool
     restore_value: false
@@ -254,6 +302,40 @@ globals:
 
 text:
   - platform: template
+    id: anchor_summary
+    name: AKUDIKO Anker Status
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 200
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+  - platform: template
+    id: authorization_status
+    name: AKUDIKO Autorisierung Status
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 40
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: |-
+          id(authorization_at)=millis();
+          if(id(assist_volume_sync_ready)) id(screen).update();
+  - platform: template
+    id: alarm_beacon
+    name: AKUDIKO Wecker Beacon-ID
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 48
+    initial_value: ""
+    restore_value: true
+    entity_category: config
+  - platform: template
     id: room_sensor_config
     name: Raum Temperaturfuehler Entity-ID
     entity_category: config
@@ -275,6 +357,16 @@ text:
     initial_value: "${room_thermostat_entity}"
 
 switch:
+  - platform: template
+    id: alarm_enabled_3
+    name: AKUDIKO Wecker 3 aktiv
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+  - platform: template
+    id: alarm_enabled_2
+    name: AKUDIKO Wecker 2 aktiv
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
   - platform: template
     id: alarm_enabled
     name: AKUDIKO Pod Wecker
@@ -303,6 +395,56 @@ switch:
     restore_mode: RESTORE_DEFAULT_ON
 
 number:
+  - platform: template
+    id: alarm_days_3
+    name: AKUDIKO Wecker 3 Wochentage
+    min_value: 0
+    max_value: 127
+    step: 1
+    initial_value: 127
+    restore_value: true
+    optimistic: true
+    mode: box
+  - platform: template
+    id: alarm_minute_3
+    name: AKUDIKO Wecker 3 Weckminute
+    min_value: 0
+    max_value: 1439
+    step: 1
+    initial_value: 390
+    restore_value: true
+    optimistic: true
+    mode: box
+  - platform: template
+    id: alarm_days_2
+    name: AKUDIKO Wecker 2 Wochentage
+    min_value: 0
+    max_value: 127
+    step: 1
+    initial_value: 127
+    restore_value: true
+    optimistic: true
+    mode: box
+  - platform: template
+    id: alarm_minute_2
+    name: AKUDIKO Wecker 2 Weckminute
+    min_value: 0
+    max_value: 1439
+    step: 1
+    initial_value: 390
+    restore_value: true
+    optimistic: true
+    mode: box
+  - platform: template
+    id: alarm_days
+    name: AKUDIKO Wecker 1 Wochentage
+    min_value: 0
+    max_value: 127
+    step: 1
+    initial_value: 127
+    restore_value: true
+    optimistic: true
+    mode: box
   - platform: template
     id: alarm_minute
     name: AKUDIKO Weckminute des Tages
@@ -362,6 +504,48 @@ number:
 
 select:
   - platform: template
+    id: alert_level
+    name: AKUDIKO Alarmstufe
+    options: ["Normal", "Gelb", "Rot"]
+    optimistic: true
+    initial_option: "Normal"
+    restore_value: false
+    on_value:
+      - if:
+          condition:
+            lambda: return x != "Normal";
+          then:
+            - script.execute: alert_audio
+          else:
+            - script.stop: alert_audio
+            - if:
+                condition:
+                  lambda: return id(assist_volume_sync_ready);
+                then:
+                  - script.execute: stop_alarm_audio
+      - component.update: screen
+  - platform: template
+    id: alarm_mode
+    name: AKUDIKO Wecker Modus
+    options: ["Pod", "Beacon"]
+    optimistic: true
+    restore_value: true
+    initial_option: "Pod"
+  - platform: template
+    id: alarm_mode_2
+    name: AKUDIKO Wecker 2 Modus
+    options: ["Pod", "Beacon"]
+    optimistic: true
+    restore_value: true
+    initial_option: "Pod"
+  - platform: template
+    id: alarm_mode_3
+    name: AKUDIKO Wecker 3 Modus
+    options: ["Pod", "Beacon"]
+    optimistic: true
+    restore_value: true
+    initial_option: "Pod"
+  - platform: template
     name: "Computer Modellsprache"
     id: computer_language
     entity_category: config
@@ -412,130 +596,163 @@ display:
     invert_colors: true
     update_interval: 1s
     lambda: |-
-      if (id(boot_animation_active)) {
-        const bool ok = akudiko_boot::render_frame(
+      using namespace akudiko_lcars;
+      auto &alarm = akudiko_alarm::runtime;
+      const uint32_t ms = millis();
+      const bool online = id(ha_api).is_connected_with_state_subscription();
+      const int alert = id(alert_level).current_option() == "Rot" ? 2 :
+                        id(alert_level).current_option() == "Gelb" ? 1 : 0;
+      const bool denied = id(denied_until) && int32_t(id(denied_until)-ms)>0;
+      const View active = view(id(screen_page), id(boot_animation_active), alert,
+          alarm.ringing, online && !id(authorization_status).state.empty() && ms-id(authorization_at)<5000U,
+          denied, id(voice_phase), id(screen_page)==0 && id(connection_changed_ms) && ms-id(connection_changed_ms)<4000U);
+      if (active == View::startup) {
+        if (akudiko_boot::render_frame(
             static_cast<uint32_t>(id(boot_animation_frame)),
             [&](const uint8_t *pixels, int y, int rows) {
               it.draw_pixels_at(0, y, akudiko_boot::width, rows, pixels,
                                 esphome::display::COLOR_BITNESS_565, false);
-            });
-        if (ok) return;
-        // A bad frame must never trap the device on the boot screen.
+            })) return;
         id(boot_animation_active) = false;
       }
-      const Color white(255,255,255);
-      const Color red(227,6,19);
-      const Color grey(145,150,160);
-      it.fill(Color(0,0,0));
+      const Color white(255,255,255), black(0,0,0), grey(145,150,160);
       const Color orange(255,153,102), purple(204,153,204), blue(153,204,255);
-      akudiko_lcars::frame(it, orange, purple, blue);
-      if (id(screen_page) == 3) {
-        it.print(120, 55, id(small_font), blue, TextAlign::CENTER, "Wecker");
-        const int minute = static_cast<int>(id(alarm_minute).state);
-        it.printf(125, 110, id(clock_font), orange, TextAlign::CENTER, "%02d:%02d", minute/60, minute%60);
-        akudiko_lcars::mic_button.draw(it, id(alarm_enabled).state ? orange : grey);
-        it.print(125, 145, id(small_font), white, TextAlign::CENTER, id(alarm_enabled).state ? "Aktiv" : "Aus");
+      const Color red(227,6,19), yellow(255,208,60);
+      it.fill(black);
+      frame(it, alert==2?red:alert==1?yellow:orange, purple, blue);
+      auto line = [&](int y, const char *label, Color c) {
+        it.print(126, y, id(small_font), c, TextAlign::CENTER, label);
+      };
+      auto button = [&](const Segment &arc, const char *label, Color c) {
+        arc.draw(it,c);
+        const auto pt=arc.label();
+        it.print(pt.x,pt.y,id(small_font),black,TextAlign::CENTER,label);
+      };
+      auto now=id(ha_time).now();
+      if (active==View::red_alert || active==View::yellow_alert) {
+        line(60, "SYSTEMALARM", alert==2?red:yellow);
+        it.print(126,112,id(clock_font),alert==2?red:yellow,TextAlign::CENTER,alert==2?"ROT":"GELB");
+        line(155,"Hausalarm",white);
+        line(180,"HA gesteuert",grey);
         return;
       }
-      if (id(screen_page) == 4) {
-        it.print(120, 55, id(small_font), blue, TextAlign::CENTER, "Trilateration");
-        it.print(120, 90, id(small_font), white, TextAlign::CENTER, "${pod_profile}");
-        it.print(120, 120, id(small_font), white, TextAlign::CENTER, "RSSI / dBm");
-        if (id(anchor_sample_valid) && millis() - id(anchor_sample_ms) < 35000U)
-          it.printf(120, 150, id(small_font), orange, TextAlign::CENTER, "%.0f", id(anchor_sample_rssi));
-        else it.print(120, 150, id(small_font), grey, TextAlign::CENTER, "Keine Messung");
+      if (active==View::wake_alarm) {
+        line(55, "WECKER", orange);
+        if(now.is_valid()) it.strftime(126,105,id(clock_font),white,TextAlign::CENTER,"%H:%M",now);
+        button(minus_button,"5 min",blue);
+        button(plus_button,"STOP",orange);
         return;
       }
-
-      // Page 3: local audio loopback; the button is the only recording trigger.
-      if (id(screen_page) == 2) {
-        auto &test = akudiko_mic_test::controller;
-        it.print(120, 35, id(small_font), grey, TextAlign::CENTER, "Mikrofon-Test");
-        if (test.phase() == akudiko_mic_test::Phase::done && test.statistics().samples) {
-          const auto &stats = test.statistics();
-          it.printf(120, 65, id(small_font), white, TextAlign::CENTER,
-                    "P%.0f R%.1f C%.1f%%", stats.peak_percent(),
-                    stats.rms() * 100.0f / 32768.0f, stats.clip_percent());
-        } else {
-          it.print(120, 65, id(small_font), white, TextAlign::CENTER, test.status());
-        }
-        akudiko_lcars::mic_button.draw(it, test.active() ? purple : orange);
-        it.print(120, 120, id(small_font), white, TextAlign::CENTER,
-                 test.active() ? "Abbrechen" : "Aufnehmen");
-        const int gain = akudiko_mic_level::controller.gain_db();
-        if (gain >= 0) {
-          it.printf(120, 191, id(small_font), grey, TextAlign::CENTER,
-                    "%s %d dB", id(mic_auto_gain).state ? "Auto" : "Manuell", gain);
-        } else {
-          it.print(120, 191, id(small_font), grey, TextAlign::CENTER, "Pegel unbekannt");
-        }
-        it.filled_circle(108, 211, 3, grey);
-        it.filled_circle(120, 211, 3, grey);
-        it.filled_circle(132, 211, 3, red);
+      if (active==View::connection) {
+        line(52,"VERBINDUNG",blue);
+        line(90,id(va).get_api_connection()?"Assist online":"Assist offline",white);
+        line(118,online?"HA verbunden":"HA offline",online?orange:grey);
+        line(146,now.is_valid()?"Zeit synchron":"Zeit ausstehend",grey);
         return;
       }
-
-      // Page 2: room temperature; a standalone sensor takes priority.
-      if (id(screen_page) == 1) {
-        auto &room = akudiko_room::controller;
-        const bool online = id(ha_api).is_connected_with_state_subscription();
-        const bool ready = room.matches(id(room_sensor_config).state, id(room_thermostat_config).state);
-        const float actual = room.values().actual();
-        const float target = room.values().target;
-        const bool has_target = ready && online && std::isfinite(target);
-        const bool can_adjust = ready && online && id(room_thermostat_adjustable).state &&
-                                !id(adjust_room_temperature).is_running();
-
-        it.print(120, 35, id(small_font), grey, TextAlign::CENTER, "Raumtemperatur");
-        if (ready && online && std::isfinite(actual)) {
-          it.printf(120, 77, id(clock_font), white, TextAlign::CENTER, "%.1f °C", actual);
+      if (active==View::authorization) {
+        line(55,"AUTORISIERUNG",blue);
+        line(110,id(authorization_status).state.c_str(),white);
+        line(155,"Verwaltung in HA",grey);
+        return;
+      }
+      if (active==View::denied) {
+        // The denial cue is the only spoken/audio feedback.
+        Segment{66,80,40,180}.draw(it,red);
+        Segment{66,80,220,360}.draw(it,red);
+        it.print(120,120,id(clock_font),red,TextAlign::CENTER,"!");
+        return;
+      }
+      if (active==View::voice) {
+        line(52,"SPRACHASSISTENT",blue);
+        Segment{55,66,35,170}.draw(it,orange);
+        Segment{55,66,215,350}.draw(it,purple);
+        line(120,id(voice_phase)==1?"Ich hoere zu":id(voice_phase)==2?"Verarbeitung":
+                 id(voice_phase)==3?"Antwort":"Bereitschaft",white);
+        line(175,"Tippen: Stopp",grey);
+        return;
+      }
+      if (active==View::clock_alarm) {
+        const int slot=id(alarm_slot);
+        const int minute=int(slot==0?id(alarm_minute).state:slot==1?id(alarm_minute_2).state:id(alarm_minute_3).state);
+        const int days=int(slot==0?id(alarm_days).state:slot==1?id(alarm_days_2).state:id(alarm_days_3).state);
+        const bool enabled=slot==0?id(alarm_enabled).state:slot==1?id(alarm_enabled_2).state:id(alarm_enabled_3).state;
+        it.printf(126,48,id(small_font),blue,TextAlign::CENTER,"WECKER %d/3",slot+1);
+        it.printf(126,96,id(clock_font),white,TextAlign::CENTER,"%02d:%02d",minute/60,minute%60);
+        line(128,days==0?"Einmal":days==127?"Taeglich":days==31?"Mo-Fr":days==96?"Sa-So":"Wochentage",grey);
+        const bool beacon=slot==0?id(alarm_mode).current_option()=="Beacon":
+                          slot==1?id(alarm_mode_2).current_option()=="Beacon":id(alarm_mode_3).current_option()=="Beacon";
+        button(secondary_button,beacon?"BLE":"POD",blue);
+        button(days_button,"Tage",purple);
+        button(next_button,"WECH",purple);
+        button(minus_button,"-5",blue);
+        button(plus_button,"+5",orange);
+        button(alarm_toggle,enabled?"AN":"AUS",enabled?orange:grey);
+        return;
+      }
+      if (active==View::anchor) {
+        line(48,"ANKER / BLE",blue);
+        if (id(anchor_diag_page)==0) {
+          line(75,"${pod_profile}",white);
+          line(96,id(anchor_scan_state)==2?"Scan aktiv":id(anchor_scan_state)==1?"Scan bereit":"Scan aus",grey);
+          if(id(anchor_sample_valid) && ms-id(anchor_sample_ms)<35000U) {
+            it.printf(126,124,id(small_font),orange,TextAlign::CENTER,"RSSI %.0f dBm",id(anchor_sample_rssi));
+            it.printf(126,146,id(small_font),white,TextAlign::CENTER,"AVG %.0f dBm",id(anchor_avg));
+            it.printf(126,165,id(small_font),grey,TextAlign::CENTER,"Alter %lus",(unsigned long)((ms-id(anchor_sample_ms))/1000));
+          } else line(132,"Keine Messung",grey);
         } else {
-          it.print(120, 77, id(clock_font), grey, TextAlign::CENTER, "--.-");
-        }
-
-        if (has_target) {
-          it.print(120, 124, id(small_font), grey, TextAlign::CENTER, "Solltemperatur");
-          it.printf(120, 150, id(small_font), white, TextAlign::CENTER, "%.1f °C", target);
-          if (can_adjust) {
-            akudiko_lcars::minus_button.draw(it, blue);
-            akudiko_lcars::plus_button.draw(it, orange);
-            it.print(66, 174, id(small_font), Color(0,0,0), TextAlign::CENTER, "-");
-            it.print(174, 174, id(small_font), Color(0,0,0), TextAlign::CENTER, "+");
-          } else if (id(adjust_room_temperature).is_running()) {
-            it.print(120, 180, id(small_font), grey, TextAlign::CENTER, "Warte...");
-          } else {
-            it.print(120, 180, id(small_font), grey, TextAlign::CENTER, "Nur Anzeige");
+          line(75,online?"HA verbunden":"HA offline",white);
+          // Central status has <= 4 short lines; render only valid bounded text.
+          const auto summary=online?id(anchor_summary).state:std::string{};
+          size_t pos=0;
+          for(int row=0; row<4 && pos<summary.size(); ++row) {
+            size_t end=summary.find('|',pos);
+            if(end==std::string::npos) end=summary.size();
+            line(96+row*18,summary.substr(pos,std::min<size_t>(end-pos,22)).c_str(),grey);
+            pos=end+1;
           }
-        } else {
-          it.print(120, 144, id(small_font), grey, TextAlign::CENTER,
-                   !ready ? "Zuordnung offen" : !room.configured() ? "Nicht zugeordnet" :
-                   online ? "Kein Sollwert" : "HA offline");
+          if(summary.empty() || !online) line(130,"Nicht kalibriert",grey);
         }
-
-        it.filled_circle(108, 211, 3, grey);
-        it.filled_circle(120, 211, 3, red);
-        it.filled_circle(132, 211, 3, grey);
+        button(center_button,"INFO",orange);
         return;
       }
-
-      // Page 1: retain the original clock and voice assistant status.
-      it.image(120, 70, id(brand_logo), ImageAlign::CENTER);
-      auto now = id(ha_time).now();
-      if (now.is_valid()) {
-        it.strftime(120, 120, id(clock_font), white, TextAlign::CENTER, "%H:%M", now);
-      } else {
-        it.print(120, 120, id(clock_font), white, TextAlign::CENTER, "--:--");
+      if (active==View::microphone) {
+        auto &test=akudiko_mic_test::controller;
+        line(48,"MIKROFON",blue);
+        line(84,test.status(),white);
+        if(test.phase()==akudiko_mic_test::Phase::done && test.statistics().samples) {
+          const auto &st=test.statistics();
+          it.printf(126,110,id(small_font),white,TextAlign::CENTER,"P%.0f R%.1f C%.1f%%",
+                    st.peak_percent(),st.rms()*100.0f/32768.0f,st.clip_percent());
+        }
+        it.printf(126,140,id(small_font),grey,TextAlign::CENTER,"%s %d dB",
+                  id(mic_auto_gain).state?"Auto":"Manuell",akudiko_mic_level::controller.gain_db());
+        button(center_button,test.active()?"STOP":"REC",orange);
+        return;
       }
-      const char *status = id(va).get_api_connection() == nullptr ? "Assist offline" : "Bereit";
-      if (id(voice_phase) == 1) status = "Ich hoere zu";
-      if (id(voice_phase) == 2) status = "Verarbeitung";
-      if (id(voice_phase) == 3) status = "Antwort";
-      if (id(voice_phase) == 5) status = "Signal...";
-      it.print(120, 163, id(small_font), white, TextAlign::CENTER, status);
-      it.printf(120, 185, id(small_font), grey, TextAlign::CENTER, "Touch: %d", id(touch_count));
-      it.filled_circle(108, 211, 3, red);
-      it.filled_circle(120, 211, 3, grey);
-      it.filled_circle(132, 211, 3, grey);
+      if (active==View::climate) {
+        auto &room=akudiko_room::controller;
+        const bool ready=online && room.matches(id(room_sensor_config).state,id(room_thermostat_config).state);
+        const float actual=room.values().actual(), target=room.values().target;
+        line(48,"RAUMKLIMA",blue);
+        if(ready && std::isfinite(actual)) it.printf(126,91,id(clock_font),white,TextAlign::CENTER,"%.1f",actual);
+        else it.print(126,91,id(clock_font),grey,TextAlign::CENTER,"--.-");
+        line(124,"IST °C",grey);
+        if(ready && std::isfinite(target)) {
+          it.printf(126,150,id(small_font),white,TextAlign::CENTER,"SOLL %.1f °C",target);
+          if(id(room_thermostat_adjustable).state && !id(adjust_room_temperature).is_running()) {
+            button(minus_button,"-",blue); button(plus_button,"+",orange);
+          } else line(173,id(adjust_room_temperature).is_running()?"Warte...":"Nur Anzeige",grey);
+        } else line(150,online?"Kein Sollwert":"HA offline",grey);
+        return;
+      }
+      it.image(120,63,id(brand_logo),ImageAlign::CENTER);
+      if(now.is_valid()) {
+        it.strftime(126,111,id(clock_font),white,TextAlign::CENTER,"%H:%M",now);
+        it.strftime(126,145,id(small_font),grey,TextAlign::CENTER,"%d.%m.%Y",now);
+      } else it.print(126,111,id(clock_font),grey,TextAlign::CENTER,"--:--");
+      line(170,"${pod_profile}",blue);
+      line(190,alarm.snoozed?"Schlummern":alarm.pending>=0?"Wecker wartet":!online?"HA offline":id(va).get_api_connection()==nullptr?"Assist offline":"Bereit",grey);
 
 touchscreen:
   - platform: cst816
@@ -576,39 +793,67 @@ touchscreen:
           id(touch_active) = false;
           const int dx = id(touch_max_dx);
           const int dy = id(touch_max_dy);
-          // Swipe left to advance, right to go back; wrap around five pages.
-          // A swipe is never treated as a tap or a thermostat command.
+          using namespace akudiko_lcars;
+          auto &alarm=akudiko_alarm::runtime;
+          const int x=id(touch_origin_x), y=id(touch_origin_y);
+          const bool tap=dx<=18 && dy<=18 && millis()-id(touch_started_ms)<=900;
+          if(id(alert_level).current_option()!="Normal") return;
+          if(alarm.ringing) {
+            if(tap && minus_button.contains(x,y)) {alarm.snooze(millis()); id(stop_alarm_audio).execute();}
+            else if(tap && plus_button.contains(x,y)) {alarm.stop(); id(stop_alarm_audio).execute();}
+            return;
+          }
+          if(id(boot_animation_active)) return;
+          if(id(ha_api).is_connected_with_state_subscription() && !id(authorization_status).state.empty() && millis()-id(authorization_at)<5000U) return;
+          if(id(voice_phase)) {if(tap) id(toggle_assist).execute(); return;}
+          if(id(denied_until) && int32_t(id(denied_until)-millis())>0) return;
+          if(tap && id(screen_page)==0 && id(connection_changed_ms) && millis()-id(connection_changed_ms)<4000U) return;
           if (dx >= 50 && dx * 4 >= dy * 5) {
             if (id(screen_page) == 2) akudiko_mic_test::controller.cancel();
             id(screen_page) = (id(screen_page) + (id(touch_signed_dx) < 0 ? 1 : 4)) % 5;
             return;
           }
-          if (dx > 18 || dy > 18 || millis() - id(touch_started_ms) > 900) return;
-          if (id(screen_page) == 0) {
-            id(toggle_assist).execute();
+          if(!tap) return;
+          if (id(screen_page)==0) {id(toggle_assist).execute(); return;}
+          if (id(screen_page)==2) {
+            if(center_button.contains(x,y)) akudiko_mic_test::controller.tap(millis());
             return;
           }
-          if (id(screen_page) == 2) {
-            const int x = id(touch_origin_x) - 120;
-            const int y = id(touch_origin_y) - 120;
-            if (akudiko_lcars::mic_button.contains(x+120,y+120)) akudiko_mic_test::controller.tap(millis());
+          if (id(screen_page)==4) {
+            if(center_button.contains(x,y)) id(anchor_diag_page)=(id(anchor_diag_page)+1)%2;
             return;
           }
-          if (id(screen_page) == 3) {
-            if (akudiko_lcars::mic_button.contains(id(touch_origin_x),id(touch_origin_y)))
-              id(alarm_enabled).toggle();
+          if(id(screen_page)==3) {
+            int slot=id(alarm_slot);
+            if(next_button.contains(x,y)) {id(alarm_slot)=(slot+1)%3; return;}
+            if(secondary_button.contains(x,y)) {
+              const auto mode=slot==0?id(alarm_mode).current_option():
+                              slot==1?id(alarm_mode_2).current_option():id(alarm_mode_3).current_option();
+              auto call=slot==0?id(alarm_mode).make_call():
+                        slot==1?id(alarm_mode_2).make_call():id(alarm_mode_3).make_call();
+              call.set_option(mode=="Pod"?"Beacon":"Pod"); call.perform(); return;
+            }
+            if(days_button.contains(x,y)) {
+              const int d=int(slot==0?id(alarm_days).state:slot==1?id(alarm_days_2).state:id(alarm_days_3).state);
+              auto call=slot==0?id(alarm_days).make_call():slot==1?id(alarm_days_2).make_call():id(alarm_days_3).make_call();
+              call.set_value(d==0?127:d==127?31:d==31?96:0); call.perform(); return;
+            }
+            if(alarm_toggle.contains(x,y)) {
+              if(slot==0) id(alarm_enabled).toggle();
+              else if(slot==1) id(alarm_enabled_2).toggle();
+              else id(alarm_enabled_3).toggle();
+            } else if(minus_button.contains(x,y)||plus_button.contains(x,y)) {
+              const int minute=int(slot==0?id(alarm_minute).state:slot==1?id(alarm_minute_2).state:id(alarm_minute_3).state);
+              const int value=(minute+(minus_button.contains(x,y)?-5:5)+1440)%1440;
+              auto call=slot==0?id(alarm_minute).make_call():slot==1?id(alarm_minute_2).make_call():id(alarm_minute_3).make_call();
+              call.set_value(value); call.perform();
+            }
             return;
           }
-          if (id(screen_page) != 1) return;
-          if (!id(room_thermostat_adjustable).state ||
-              id(adjust_room_temperature).is_running()) return;
-          const int x = id(touch_origin_x);
-          const int y = id(touch_origin_y);
-          if (akudiko_lcars::minus_button.contains(x,y)) {
-            id(adjust_room_temperature).execute(-1);
-          } else if (akudiko_lcars::plus_button.contains(x,y)) {
-            id(adjust_room_temperature).execute(1);
-          }
+          if(id(screen_page)!=1 || !id(room_thermostat_adjustable).state ||
+             id(adjust_room_temperature).is_running()) return;
+          if(minus_button.contains(x,y)) id(adjust_room_temperature).execute(-1);
+          else if(plus_button.contains(x,y)) id(adjust_room_temperature).execute(1);
       - component.update: screen
 
 binary_sensor:
@@ -693,6 +938,8 @@ speaker:
         buffer_duration: 100ms
       - id: mic_test_speaker
         buffer_duration: 100ms
+      - id: alarm_speaker
+        buffer_duration: 100ms
 
 media_player:
   - platform: speaker
@@ -714,14 +961,29 @@ media_player:
       sample_rate: 16000
       num_channels: 1
     files:
-      - id: alarm_tone
-        file: akudiko/assets/alarm.wav
       - id: test_tone
         file: akudiko/assets/test-tone.wav
       - id: readiness_tone
         file: ${readiness_sound}
       - id: denial_tone
         file: akudiko/assets/denybeep1.wav
+  # Dedicated alarm input preserves public announcement and Assist volume.
+  - platform: speaker
+    id: alarm_player
+    internal: true
+    volume_initial: 80%
+    announcement_pipeline:
+      speaker: alarm_speaker
+      format: WAV
+      sample_rate: 16000
+      num_channels: 1
+    files:
+      - id: red_tone
+        file: ${red_alert_sound}
+      - id: yellow_tone
+        file: ${yellow_alert_sound}
+      - id: alarm_tone
+        file: akudiko/assets/alarm.wav
   # Only Assist's own replies use this input. Muting a rejected reply must
   # never mute the public HA announcement path or the diagnostic playback.
   - platform: speaker
@@ -864,7 +1126,8 @@ interval:
                   id(assist_reply_player).state == esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING,
               id(player).state == esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING ||
                   id(player).state == esphome::media_player::MEDIA_PLAYER_STATE_PLAYING,
-              id(diagnostic_audio).is_running() || id(play_denial_tone).is_running(),
+              id(diagnostic_audio).is_running() || id(play_denial_tone).is_running() ||
+                  akudiko_alarm::runtime.ringing || id(alert_level).current_option()!="Normal",
               id(player).is_muted() || !(id(player).volume > 0.0f));
           test.tick(millis(), hw);
           if (test.phase() != before) {
@@ -908,7 +1171,7 @@ interval:
       - if:
           condition:
             and:
-              - lambda: return !akudiko_mic_test::controller.active();
+              - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
               - not:
                   script.is_running: play_denial_tone
               - switch.is_on: computer_enabled
@@ -1005,27 +1268,129 @@ interval:
     then:
       - lambda: |-
           if (!id(ha_api).is_connected_with_state_subscription()) akudiko_room::controller.clear();
-          auto now = id(ha_time).now();
-          if (!now.is_valid() || !id(alarm_enabled).state || id(boot_animation_active)) return;
-          const int day = now.year * 1000 + now.day_of_year;
-          if (now.hour * 60 + now.minute != static_cast<int>(id(alarm_minute).state) ||
-              day <= id(alarm_last_day)) return;
-          if (id(va).is_running() || akudiko_mic_test::controller.active() ||
-              !id(local_speaker).is_stopped() || !id(ha_audio_speaker).is_stopped() ||
-              !id(assist_reply_speaker).is_stopped() || !id(mic_test_speaker).is_stopped() ||
-              id(player).volume <= 0.0f) return;
-          id(alarm_last_day) = day;
-          id(play_pod_alarm).execute();
+          auto &alarm=akudiko_alarm::runtime;
+          const uint32_t ms=millis();
+          alarm.tick(ms);
+          if(!alarm.ringing && id(alert_level).current_option()=="Normal" &&
+             id(alarm_player).state==esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING) id(stop_alarm_audio).execute();
+          auto now=id(ha_time).now();
+          if(now.is_valid() && !id(boot_animation_active)) {
+            const int day=now.year*1000+now.day_of_year;
+            const int weekday=(now.day_of_week+5)%7;
+            const akudiko_alarm::Schedule schedules[]={
+              {id(alarm_enabled).state,int(id(alarm_minute).state),int(id(alarm_days).state)},
+              {id(alarm_enabled_2).state,int(id(alarm_minute_2).state),int(id(alarm_days_2).state)},
+              {id(alarm_enabled_3).state,int(id(alarm_minute_3).state),int(id(alarm_days_3).state)}
+            };
+            int *last[]={&id(alarm_last_day),&id(alarm_day_2),&id(alarm_day_3)};
+            for(int i=0;i<3;++i) {
+              if(!akudiko_alarm::due(schedules[i],now.hour*60+now.minute,weekday,day,*last[i])) continue;
+              *last[i]=day;
+              if(!schedules[i].days) {
+                if(i==0) id(alarm_enabled).turn_off();
+                else if(i==1) id(alarm_enabled_2).turn_off();
+                else id(alarm_enabled_3).turn_off();
+              }
+              if(alarm.ringing || (alarm.pending>=0 && !alarm.snoozed)) continue;
+              const bool beacon=(i==0?id(alarm_mode).current_option()=="Beacon":
+                                 i==1?id(alarm_mode_2).current_option()=="Beacon":id(alarm_mode_3).current_option()=="Beacon") &&
+                  !id(alarm_beacon).state.empty() && id(ha_api).is_connected_with_state_subscription();
+              alarm.start(i,ms,beacon);
+              if(beacon) {id(alarm_status).publish_state("Routing"); id(beacon_alarm_request).trigger("ring");}
+            }
+          }
+          if(alarm.ringing && id(alert_level).current_option()=="Normal" &&
+             int32_t(ms-alarm.next_tone)>=0 && !id(play_pod_alarm).is_running()) {
+            alarm.next_tone=ms+5000U;
+            id(play_pod_alarm).execute();
+          }
 
 script:
+  - id: cancel_voice_for_alarm
+    mode: restart
+    then:
+      - micro_wake_word.stop: {id: computer_detector}
+      - script.stop: start_assist_with_cue
+      - script.stop: play_denial_tone
+      - script.stop: diagnostic_audio
+      - if:
+          condition:
+            lambda: return id(cue_volume_overridden);
+          then:
+            - media_player.stop: {id: player, announcement: true}
+            - media_player.volume_set:
+                id: player
+                volume: !lambda return id(volume_before_cue);
+            - lambda: id(cue_volume_overridden)=false;
+      - lambda: |-
+          akudiko_feedback::session.cancel();
+          akudiko_mic_test::controller.cancel();
+          id(voice_phase)=0;
+          id(readiness_confirmed)=false;
+      - voice_assistant.stop:
+      - media_player.stop: {id: assist_reply_player}
+  - id: stop_alarm_audio
+    mode: restart
+    then:
+      - script.stop: play_pod_alarm
+      - media_player.stop: {id: alarm_player, announcement: true}
   - id: play_pod_alarm
     mode: single
     then:
-      - media_player.speaker.play_on_device_media_file:
-          id: player
-          media_file: alarm_tone
-          announcement: true
-          enqueue: true
+      - script.execute: cancel_voice_for_alarm
+      - if:
+          condition:
+            and:
+              - lambda: return akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
+              - not:
+                  media_player.is_announcing: alarm_player
+          then:
+            - media_player.volume_set:
+                id: alarm_player
+                volume: !lambda return akudiko_alarm::runtime.volume(millis());
+            - media_player.speaker.play_on_device_media_file:
+                id: alarm_player
+                media_file: alarm_tone
+                announcement: true
+                enqueue: false
+  - id: alert_audio
+    mode: restart
+    then:
+      - script.execute: stop_alarm_audio
+      - script.execute: cancel_voice_for_alarm
+      - media_player.volume_set: {id: alarm_player, volume: 80%}
+      - while:
+          condition:
+            lambda: return id(alert_level).current_option()!="Normal";
+          then:
+            - if:
+                condition:
+                  lambda: return id(alert_level).current_option()=="Rot";
+                then:
+                  - if:
+                      condition:
+                        media_player.is_announcing: player
+                      then:
+                        - media_player.stop: {id: player, announcement: true}
+            - if:
+                condition:
+                  not:
+                    media_player.is_announcing: alarm_player
+                then:
+                  - if:
+                      condition:
+                        lambda: return id(alert_level).current_option()=="Rot";
+                      then:
+                        - media_player.speaker.play_on_device_media_file:
+                            id: alarm_player
+                            media_file: red_tone
+                            announcement: true
+                      else:
+                        - media_player.speaker.play_on_device_media_file:
+                            id: alarm_player
+                            media_file: yellow_tone
+                            announcement: true
+            - delay: 5s
   # Sync the private Assist player to the existing public volume/mute controls.
   # Setup triggers may fire before both players are initialized.
   - id: sync_assist_volume
@@ -1063,12 +1428,15 @@ script:
           decibel_reduction: 255
           duration: 0s
       - media_player.stop: {id: assist_reply_player}
-      - lambda: id(voice_phase) = 0;
+      - lambda: |-
+          id(voice_phase) = 0;
+          id(denied_until) = millis() + 1800U;
       - script.execute: play_denial_tone
 
   - id: play_denial_tone
     mode: single
     then:
+      - lambda: id(denied_until)=millis()+1800U;
       - micro_wake_word.stop: {id: computer_detector}
       # Do not stop or replace a normal HA announcement to play the chime.
       - wait_until:
@@ -1080,7 +1448,7 @@ script:
                   script.is_running: start_assist_with_cue
               - not:
                   script.is_running: diagnostic_audio
-              - lambda: return !akudiko_mic_test::controller.active();
+              - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
               - not:
                   micro_wake_word.is_running: {id: computer_detector}
               - lambda: return id(mic).is_stopped();
@@ -1102,7 +1470,7 @@ script:
                   script.is_running: start_assist_with_cue
               - not:
                   script.is_running: diagnostic_audio
-              - lambda: return !akudiko_mic_test::controller.active();
+              - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
               - not:
                   micro_wake_word.is_running: {id: computer_detector}
               - lambda: return id(mic).is_stopped();
@@ -1171,7 +1539,7 @@ script:
       - if:
           condition:
             and:
-              - lambda: return !akudiko_mic_test::controller.active();
+              - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
               - not:
                   script.is_running: play_denial_tone
               - voice_assistant.connected:
@@ -1225,6 +1593,7 @@ script:
                         - lambda: |-
                             id(readiness_confirmed) = false;
                             id(volume_before_cue) = id(player).volume;
+                            id(cue_volume_overridden) = true;
                         - media_player.volume_set:
                             id: player
                             volume: !lambda return id(readiness_volume).state / 100.0f;
@@ -1273,6 +1642,7 @@ script:
                         - media_player.volume_set:
                             id: player
                             volume: !lambda return id(volume_before_cue);
+                        - lambda: id(cue_volume_overridden) = false;
                   # No recording during playback, even after timeout/disconnect.
                   - if:
                       condition:
@@ -1329,7 +1699,7 @@ script:
       - if:
           condition:
             and:
-              - lambda: return !akudiko_mic_test::controller.active();
+              - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
               - not:
                   script.is_running: play_denial_tone
               - not:
@@ -1442,6 +1812,10 @@ script:
 
 event:
   - platform: template
+    id: beacon_alarm_request
+    name: AKUDIKO Beacon Weckanforderung
+    event_types: ["ring"]
+  - platform: template
     id: room_temperature_request
     name: AKUDIKO Temperaturanforderung
     event_types:
@@ -1449,6 +1823,20 @@ event:
       - decrease
 
 text_sensor:
+  - platform: template
+    id: alarm_status
+    name: AKUDIKO Wecker Status
+    entity_category: diagnostic
+    update_interval: 250ms
+    lambda: |-
+      auto &a=akudiko_alarm::runtime;
+      const bool playing=id(alarm_player).state==esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING &&
+                         !id(alarm_speaker).is_stopped();
+      if(a.ringing && a.remote && playing && id(alert_level).current_option()=="Normal") a.routed=true;
+      const std::string state=a.ringing?(a.remote?(a.routed?"Remote":"Starting"):"Ringing"):
+                              a.snoozed?"Snoozed":a.pending>=0?"Routing":"Idle";
+      if(state==id(alarm_status).state) return {};
+      return state;
   - platform: template
     id: akudiko_profile
     name: AKUDIKO Profil
@@ -1517,6 +1905,23 @@ sensor:
       - multiply: 2.0
 
 button:
+  - platform: template
+    name: AKUDIKO Beacon Wecker ausloesen
+    on_press:
+      - lambda: |-
+          auto &alarm=akudiko_alarm::runtime;
+          if(alarm.pending<0 && id(alert_level).current_option()=="Normal") {
+            alarm.start(3,millis(),false);
+            alarm.remote=true;
+            alarm.next_tone=millis()+5000U;
+            id(play_pod_alarm).execute();
+          }
+  - platform: template
+    name: AKUDIKO Beacon Wecker bestaetigt
+    on_press:
+      - lambda: |-
+          auto &alarm=akudiko_alarm::runtime;
+          if(alarm.pending>=0 && !alarm.ringing && !alarm.snoozed && millis()-alarm.route_at<5000U) alarm.stop();
   - platform: template
     id: akudiko_voice_denial
     name: AKUDIKO Sprachsteuerung abgelehnt

@@ -65,7 +65,7 @@ def entity_enabled(options: Mapping, entity_id: str, domain: str) -> bool:
 
 
 def authorize(options: Mapping, device_id: str | None, target: Target, *, write: bool,
-              local_only: bool = False) -> None:
+              local_only: bool = False, temporary_areas: frozenset[str] = frozenset()) -> None:
     origin = origin_area(options, device_id)
     shared, private = set(options.get("shared_areas", [])), set(options.get("private_areas", []))
     if not valid_entity_id(target.entity_id) or target.entity_id.split(".")[0] != target.domain:
@@ -86,7 +86,8 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
         raise Denied("unclassified target")
     if local_only and area != origin:
         raise Denied("touch is local only")
-    if area in private and area != origin:
+    if area in private and area != origin and (local_only or area not in temporary_areas or
+            target.entity_id not in options.get("allowed_entities", [])):
         raise Denied("private quarters")
 
 

@@ -18,7 +18,10 @@
           "areas": "Raumfreigaben und Privatquartiere",
           "entities": "Einzelentitäten freigeben",
           "pod": "Pod hinzufügen oder bearbeiten",
-          "remove": "Pod entfernen"
+          "remove": "Pod entfernen",
+          "beacon": "Beacon registrieren / widerrufen",
+          "pi_anchor": "Raspberry Pi Anker",
+          "alarm": "Hausalarm und Flurlicht"
         }
       },
       "areas": {
@@ -63,6 +66,42 @@
         "data": {
           "device_id": "Pod"
         }
+      },
+      "beacon": {
+        "title": "Beacon verwalten",
+        "description": "Nur mit Einwilligung. Gleiche ID erneut eingeben, um zu bearbeiten; Einwilligung deaktivieren, um Registrierung zu entfernen. Wecker-Zielpods nur nach ausdrücklicher Freigabe auswählen.",
+        "data": {
+          "label": "Beacon-ID",
+          "address": "BLE-MAC",
+          "owner_pod": "Zuständiger Pod",
+          "alarm_pods": "Erlaubte Wecker-Zielpods",
+          "consent": "Einwilligung zur Messung",
+          "calibrated": "Kalibrierung bestätigt",
+          "reference": "RSSI bei 1 m (dBm)",
+          "exponent": "Pfadverlustexponent"
+        }
+      },
+      "pi_anchor": {
+        "title": "HA Bluetooth-Anker",
+        "description": "Wähle die Quelle des lokalen Pi-Adapters, keinen entfernten Proxy. Koordinaten im selben System wie die Pods.",
+        "data": {
+          "enabled": "Aktiv",
+          "source": "Bluetooth-Quelle",
+          "area": "Bereich",
+          "coordinates_known": "Vermessen",
+          "x": "X (m)",
+          "y": "Y (m)",
+          "z": "Z (m)",
+          "rssi_offset": "RSSI-Korrektur (dB)"
+        }
+      },
+      "alarm": {
+        "title": "Hausalarm",
+        "description": "Zusätzlicher Alarm, kein Ersatz für Rauchwarnmelder. Roter Alarm wird bei Rauch ausgelöst; Rücksetzung manuell. Flurlicht bleibt bei Rücksetzung an.",
+        "data": {
+          "smoke_sources": "Rauchwarnmelder",
+          "alarm_lights": "Flurlicht"
+        }
       }
     },
     "error": {
@@ -70,7 +109,10 @@
       "invalid_entity": "Entität muss zum Raum gehören und ausdrücklich freigegeben sein.",
       "area": "Der ausgewählte Raum stimmt nicht mit der Gerätezuordnung überein.",
       "duplicate_area": "Für diesen Raum ist bereits ein Pod registriert.",
-      "coordinates": "Ungültige Koordinaten oder Kalibrierung."
+      "coordinates": "Ungültige Koordinaten oder Kalibrierung.",
+      "beacon_invalid": "Ungültige Beacon-Konfiguration.",
+      "anchor_invalid": "Bluetooth-Quelle oder Koordinaten ungültig.",
+      "alarm_invalid": "Rauchmelder oder Licht ungültig."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Pods gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
@@ -86,6 +128,57 @@
         "device_id": {
           "name": "AKUDIKO-Pod",
           "description": "Registrierter ESPHome-Pod"
+        }
+      }
+    },
+    "issue_authorization": {
+      "name": "Autorisierungscode erzeugen",
+      "description": "Einmalcode für einen fremden Privatbereich, nur Administrator. Nicht an Sprachdienste senden.",
+      "fields": {
+        "device_id": {
+          "name": "Pod"
+        },
+        "area_id": {
+          "name": "Privatbereich"
+        },
+        "duration": {
+          "name": "Dauer (Minuten)"
+        }
+      }
+    },
+    "redeem_authorization": {
+      "name": "Autorisierung freigeben",
+      "description": "Einmalcode lokal im HA-Admin-Dialog eingeben.",
+      "fields": {
+        "device_id": {
+          "name": "Pod"
+        },
+        "area_id": {
+          "name": "Privatbereich"
+        },
+        "code": {
+          "name": "Code"
+        }
+      }
+    },
+    "revoke_authorization": {
+      "name": "Autorisierung widerrufen",
+      "description": "Beendet die Freigabe sofort.",
+      "fields": {
+        "device_id": {
+          "name": "Pod"
+        },
+        "area_id": {
+          "name": "Privatbereich"
+        }
+      }
+    },
+    "set_alert": {
+      "name": "Hausalarm setzen",
+      "description": "Setzt die Alarmstufe der registrierten Pods.",
+      "fields": {
+        "level": {
+          "name": "Alarmstufe"
         }
       }
     }

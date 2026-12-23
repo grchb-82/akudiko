@@ -5,3 +5,59 @@ sync_room_sources:
       selector:
         device:
           integration: esphome
+issue_authorization:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: esphome
+    area_id:
+      required: true
+      selector:
+        area:
+    duration:
+      required: true
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 15
+          step: 1
+          mode: box
+redeem_authorization:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: esphome
+    area_id:
+      required: true
+      selector:
+        area:
+    code:
+      required: true
+      selector:
+        text:
+revoke_authorization:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: esphome
+    area_id:
+      required: true
+      selector:
+        area:
+set_alert:
+  fields:
+    level:
+      required: true
+      selector:
+        select:
+          options:
+            - "Normal"
+            - "Gelb"
+            - "Rot"

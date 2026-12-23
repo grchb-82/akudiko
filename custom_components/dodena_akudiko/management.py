@@ -1,0 +1,273 @@
+"""Coordinator helpers for opt-in anchor measurements, alarms and status."""
+import asyncio
+import logging
+import math
+import re
+from datetime import datetime, timezone
+
+from .anchors import Anchors, distance
+from .authorization import Authorizations
+from .policy import Denied
+
+_LOGGER = logging.getLogger(__name__)
+SUMMARY = "AKUDIKO Anker Status"
+AUTH_STATUS = "AKUDIKO Autorisierung Status"
+ALERT = "AKUDIKO Alarmstufe"
+BEACON = "AKUDIKO Wecker Beacon-ID"
+REMOTE = "AKUDIKO Beacon Wecker ausloesen"
+ACK = "AKUDIKO Beacon Wecker bestaetigt"
+ALARM_STATUS = "AKUDIKO Wecker Status"
+MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}\Z")
+LABEL = re.compile(r"[a-z0-9_-]{1,48}\Z")
+
+
+class Management:
+    def __init__(self, coordinator):
+        self.c = coordinator
+        self.anchors = Anchors()
+        self.auth = Authorizations()
+        self.cancel_bluetooth = []
+        self.routing = set()
+        self.last_summary = {}
+        self.alert_level = "Normal"
+        self.alert_managed = False
+        self.alert_lock = asyncio.Lock()
+        self.summary_lock = asyncio.Lock()
+
+    def clear(self):
+        for cancel in self.cancel_bluetooth:
+            cancel()
+        self.cancel_bluetooth.clear()
+        self.auth.clear()
+        self.anchors.clear()
+        self.last_summary.clear()
+
+    def authorized_areas(self, pod):
+        return frozenset(area for area in self.c.options.get("private_areas", [])
+                         if self.auth.valid(pod, area))
+
+    def classify_grant(self,pod,area):
+        origin=self.c.verify_origin(pod)
+        if area==origin or area not in self.c.options.get("private_areas",[]) or area in self.c.options.get("shared_areas",[]):
+            raise Denied("not a remote private area")
+
+    async def set_pod_entity(self,pod,domain,name,service,**data):
+        from .coordinator import pod_entity
+        self.c.verify_origin(pod)
+        entity=pod_entity(self.c.hass,pod,domain,name)
+        state=self.c.hass.states.get(entity) if entity else None
+        if not state or state.state in {"unavailable","unknown"}:
+            raise Denied("pod endpoint unavailable")
+        async with asyncio.timeout(3):
+            await self.c.hass.services.async_call(domain,service,{"entity_id":entity,**data},blocking=True)
+
+    def state(self,pod,domain,name):
+        from .coordinator import pod_entity
+        entity=pod_entity(self.c.hass,pod,domain,name)
+        state=self.c.hass.states.get(entity) if entity else None
+        return state.state if state else ""
+
+    async def status(self,pod,label):
+        try:
+            await self.set_pod_entity(pod,"text",AUTH_STATUS,"set_value",value=label)
+        except Exception:
+            _LOGGER.debug("Could not display authorization status")
+
+    def start_bluetooth(self):
+        # No scanning or address callbacks until a source and consented beacon are configured.
+        options=self.c.options
+        if not options.get("pi_anchor") or not options.get("beacons"):
+            return
+        if "bluetooth" not in self.c.hass.config.components:
+            return
+        from homeassistant.components import bluetooth
+        from homeassistant.core import callback
+        for label, config in options["beacons"].items():
+            address=config.get("address","")
+            if not MAC.fullmatch(address) or not config.get("consent"):
+                continue
+            @callback
+            def received(info, beacon=label):
+                self.record_pi(info,beacon)
+            try:
+                self.cancel_bluetooth.append(bluetooth.async_register_advertisement_callback(
+                    self.c.hass,received,address))
+            except (AttributeError,RuntimeError,ValueError):
+                _LOGGER.warning("Bluetooth anchor callback unavailable")
+
+    def record_pi(self,info,beacon):
+        config=self.c.options.get("pi_anchor",{})
+        if not self.c.active or info.source!=config.get("source") or not self.c.options.get("beacons",{}).get(beacon,{}).get("consent"):
+            return
+        # HA may replay cached advertisements after setup; accept only fresh hardware timestamps.
+        stamp=getattr(info,"time",None)
+        if stamp is not None and (not isinstance(stamp,(int,float)) or not 0 <= self.anchors.clock()-stamp <= 5):
+            return
+        # The per-advertisement API reports new packets; limit smoothing updates
+        # to one per second per beacon, not the advertiser's packet frequency.
+        prior=self.anchors.samples.get(("ha-pi",beacon))
+        if prior and self.anchors.clock()-prior.received<1:
+            return
+        self.anchors.record("ha-pi",beacon,config.get("coordinates"),float(info.rssi),config.get("rssi_offset",0))
+
+    def record_pod(self,pod,state):
+        from .coordinator import pod_entity
+        from .const import BEACON_NAME, RSSI_NAME
+        try:
+            self.c.verify_origin(pod)
+            if pod_entity(self.c.hass,pod,"sensor",RSSI_NAME)!=state.entity_id:
+                return
+            beacon=self.state(pod,"sensor",BEACON_NAME)
+            config=self.c.options.get("beacons",{}).get(beacon,{})
+            if not config.get("consent") or self.state(pod,"switch","AKUDIKO Anker Messung")!="on":
+                self.anchors.samples.pop((pod,beacon),None)
+                return
+            cfg=self.c.options["pods"][pod]
+            age=(datetime.now(timezone.utc)-state.last_updated).total_seconds()
+            if not 0<=age<=5:
+                return
+            try:
+                raw=float(state.state)
+            except ValueError:
+                raw=float("nan")
+            self.anchors.record(pod,beacon,cfg.get("coordinates"),raw,cfg.get("rssi_offset",0))
+        except (Denied,TypeError,ValueError):
+            return
+
+    async def update_summaries(self, now=None):
+        if not self.c.active or self.summary_lock.locked():
+            return
+        async with self.summary_lock:
+            if self.smoke_active():
+                self.alert_level="Rot"
+                self.alert_managed=True
+            if self.alert_managed:
+                # A disconnected/rebooted pod can rejoin an active alert.
+                async with self.alert_lock:
+                    for pod in self.c.options.get("pods",{}):
+                        if self.state(pod,"select",ALERT)!=self.alert_level:
+                            try:
+                                await self.set_pod_entity(pod,"select",ALERT,"select_option",option=self.alert_level)
+                            except Exception:
+                                _LOGGER.debug("Could not reconcile alert endpoint")
+            await self._update_summaries()
+
+    async def _update_summaries(self):
+        beacons=self.c.options.get("beacons",{})
+        for pod,cfg in self.c.options.get("pods",{}).items():
+            # Read only this pod's anchor measurement; never send person coordinates to a pod.
+            label=self.state(pod,"sensor","AKUDIKO Anker Beacon-ID")
+            samples=[s for s in self.anchors.fresh(label) if s.anchor==pod and self.state(pod,"switch","AKUDIKO Anker Messung")=="on"]
+            bc=beacons.get(label,{})
+            coords=cfg.get("coordinates")
+            lines=[f"Beacons: {sum(bool(b.get('consent')) for b in beacons.values())}",
+                   label[:20] if bc.get("consent") else "Kein Beacon",
+                   "XYZ "+"/".join(f"{v:.1f}" for v in coords) if coords else "XYZ nicht vermessen",
+                   "Distanz nicht kalibr."]
+            if samples and coords and bc.get("calibrated"):
+                d=distance(samples[0].mean+samples[0].offset,bc["reference"],bc["exponent"])
+                lines[-1]=f"Distanz ca. {d:.1f} m"
+            summary="|".join(lines)
+            if self.last_summary.get(pod)==summary and self.state(pod,"text",SUMMARY)==summary:
+                continue
+            try:
+                await self.set_pod_entity(pod,"text",SUMMARY,"set_value",value=summary)
+                self.last_summary[pod]=summary
+            except Exception:
+                _LOGGER.debug("Pod diagnostic endpoint unavailable")
+
+    async def route_alarm(self,pod,stamp):
+        if pod in self.routing:
+            return
+        self.routing.add(pod)
+        try:
+            self.c.verify_origin(pod)
+            beacon=self.state(pod,"text",BEACON)
+            opts=self.c.options
+            config=opts.get("beacons",{}).get(beacon,{})
+            if not config.get("consent") or config.get("owner_pod")!=pod:
+                return
+            for sample in self.anchors.fresh(beacon):
+                if sample.anchor!="ha-pi" and self.state(sample.anchor,"switch","AKUDIKO Anker Messung")!="on":
+                    self.anchors.samples.pop((sample.anchor,beacon),None)
+            position=self.anchors.position(beacon,config)
+            if position is None:
+                return
+            candidates=[]
+            for dest,cfg in opts.get("pods",{}).items():
+                # Include the origin in proximity ranking: if it is closest,
+                # local ringing is correct rather than routing to a farther room.
+                if not cfg.get("coordinates"):
+                    continue
+                try:
+                    self.c.verify_origin(dest)
+                except Denied:
+                    continue
+                candidates.append((math.dist(position,cfg["coordinates"]),dest))
+            candidates.sort()
+            if not candidates or candidates[0][0]>2.0 or (len(candidates)>1 and candidates[1][0]-candidates[0][0]<1.5):
+                return
+            dest=candidates[0][1]
+            if dest==pod or dest not in config.get("alarm_pods",[]):
+                return
+            if self.state(dest,"select",ALERT)!="Normal" or self.state(dest,"sensor",ALARM_STATUS)!="Idle":
+                return
+            if (datetime.now(timezone.utc)-stamp).total_seconds()>2 or self.state(pod,"sensor",ALARM_STATUS)!="Routing":
+                return
+            # Only acknowledge after the recipient actually enters its ringing state.
+            # Recheck administrator settings just before routing.
+            if self.c.options!=opts or not self.c.active:
+                return
+            await self.set_pod_entity(dest,"button",REMOTE,"press")
+            for _ in range(12):
+                if self.state(dest,"sensor",ALARM_STATUS)=="Remote":
+                    if (self.c.active and self.c.options==opts and
+                        (datetime.now(timezone.utc)-stamp).total_seconds()<4 and
+                        self.state(pod,"sensor",ALARM_STATUS)=="Routing"):
+                        await self.set_pod_entity(pod,"button",ACK,"press")
+                    return
+                await asyncio.sleep(.2)
+        except Exception:
+            _LOGGER.debug("Beacon alarm routing unavailable; local fallback remains armed")
+        finally:
+            self.routing.discard(pod)
+
+    def smoke_active(self):
+        for entity in self.c.options.get("smoke_sources",[]):
+            state=self.c.hass.states.get(entity)
+            if state and state.attributes.get("device_class")=="smoke" and state.state=="on":
+                return True
+        return False
+
+    async def broadcast(self,level):
+        async with self.alert_lock:
+            return await self._broadcast(level)
+
+    async def _broadcast(self,level):
+        if not self.c.active:
+            raise Denied("integration unloaded")
+        if level!="Rot" and self.smoke_active():
+            raise Denied("smoke alarm active")
+        self.alert_level=level
+        self.alert_managed=True
+        # Broadcast in parallel so an offline pod cannot delay all others.
+        async def send(pod):
+            try:
+                await self.set_pod_entity(pod,"select",ALERT,"select_option",option=level)
+                return True
+            except Exception:
+                return False
+        pods=list(self.c.options.get("pods",{}))
+        result=await asyncio.gather(*(send(pod) for pod in pods))
+        # Optional explicitly selected corridor strips. Do not turn them off on reset,
+        # since the user may still need light for evacuation.
+        lights_ok=True
+        if level!="Normal":
+            for entity in self.c.options.get("alarm_lights",[]):
+                if not entity.startswith("light."):
+                    continue
+                try:
+                    await self.c.hass.services.async_call("light","turn_on",{"entity_id":entity,"brightness_pct":100},blocking=True)
+                except Exception:
+                    lights_ok=False
+        return {"requested":len(pods),"accepted":sum(result),"lights_accepted":lights_ok}

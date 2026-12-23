@@ -12,7 +12,8 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 
 from .const import DOMAIN, READ_DOMAINS
 from .coordinator import pod_is_valid
-from .policy import Denied, valid_coordinates, entity_enabled
+from .policy import Denied, valid_coordinates, entity_enabled, finite_number
+from .management import LABEL, MAC
 
 
 def choices(items: list[tuple[str, str]], *, multiple: bool = False):
@@ -63,7 +64,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "pi_anchor", "alarm"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -196,4 +197,114 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         labels = dict(pods(self.hass))
         return self.async_show_form(step_id="remove", data_schema=vol.Schema({
             vol.Required("device_id"): choices([(p, labels.get(p, p)) for p in assigned]),
+        }))
+
+    async def async_step_beacon(self, user_input=None):
+        options=self.current
+        beacons=options.get("beacons",{})
+        assigned=options.get("pods",{})
+        available=[(p,dict(pods(self.hass)).get(p,p)) for p in assigned]
+        if not available:
+            return self.async_abort(reason="no_registered_pods")
+        errors={}
+        if user_input is not None:
+            label=user_input["label"].strip()
+            address=user_input["address"].strip().upper()
+            try:
+                if not LABEL.fullmatch(label):
+                    raise Denied("label")
+                if not user_input["consent"]:
+                    beacons.pop(label,None)
+                    options["beacons"]=beacons
+                    return self.async_create_entry(title="",data=options)
+                if not MAC.fullmatch(address) or any(b.get("address")==address and k!=label for k,b in beacons.items()):
+                    raise Denied("address")
+                owner=user_input["owner_pod"]
+                destinations=user_input.get("alarm_pods",[])
+                if owner not in assigned or not set(destinations)<=assigned.keys():
+                    raise Denied("pod")
+                reference=finite_number(user_input["reference"])
+                exponent=finite_number(user_input["exponent"])
+                if not -100<=reference<=-20 or not 1.5<=exponent<=5:
+                    raise Denied("calibration")
+                beacons[label]={"address":address,"owner_pod":owner,"alarm_pods":destinations,
+                    "consent":True,"calibrated":user_input["calibrated"],"reference":reference,"exponent":exponent}
+                options["beacons"]=beacons
+                return self.async_create_entry(title="",data=options)
+            except (Denied,ValueError,TypeError):
+                errors["base"]="beacon_invalid"
+        return self.async_show_form(step_id="beacon",errors=errors,data_schema=vol.Schema({
+            vol.Required("label"):str,vol.Required("address"):str,
+            vol.Required("owner_pod"):choices(available),
+            vol.Optional("alarm_pods",default=[]):choices(available,multiple=True),
+            vol.Required("consent",default=False):bool,
+            vol.Required("calibrated",default=False):bool,
+            vol.Required("reference",default=-59.0):vol.Coerce(float),
+            vol.Required("exponent",default=2.0):vol.Coerce(float),
+        }))
+
+    async def async_step_pi_anchor(self,user_input=None):
+        options=self.current
+        existing=options.get("pi_anchor",{})
+        available=areas(self.hass)
+        errors={}
+        if user_input is not None:
+            if not user_input["enabled"]:
+                options.pop("pi_anchor",None)
+                return self.async_create_entry(title="",data=options)
+            try:
+                source=user_input.get("source","").strip()
+                area=user_input["area"]
+                if not source or area not in dict(available):
+                    raise Denied("source")
+                if "bluetooth" not in self.hass.config.components:
+                    raise Denied("bluetooth")
+                from homeassistant.components import bluetooth
+                scanners=bluetooth.async_current_scanners(self.hass)
+                if source not in {scanner.source for scanner in scanners}:
+                    raise Denied("source")
+                geometry=valid_coordinates(user_input["coordinates_known"],user_input["x"],user_input["y"],user_input["z"],user_input["rssi_offset"])
+                options["pi_anchor"]={"source":source,"area":area,**geometry}
+                return self.async_create_entry(title="",data=options)
+            except (Denied,ValueError,TypeError):
+                errors["base"]="anchor_invalid"
+        coords=existing.get("coordinates") or [0,0,0]
+        if not available:
+            return self.async_abort(reason="no_areas")
+        scanners=[]
+        if "bluetooth" in self.hass.config.components:
+            from homeassistant.components import bluetooth
+            scanners=[(s.source,s.source) for s in bluetooth.async_current_scanners(self.hass)]
+        # Free text fallback permits disabling even when scanner is unavailable.
+        if existing.get("source") and existing["source"] not in dict(scanners):
+            scanners.append((existing["source"],existing["source"]+" (offline)"))
+        source_field=choices(scanners) if scanners else str
+        source_key=vol.Optional("source",default=existing["source"]) if existing.get("source") else vol.Optional("source")
+        return self.async_show_form(step_id="pi_anchor",errors=errors,data_schema=vol.Schema({
+            vol.Required("enabled",default=bool(existing)):bool,
+            source_key:source_field,
+            vol.Optional("area",default=existing.get("area",available[0][0])):choices(available),
+            vol.Required("coordinates_known",default=bool(existing.get("coordinates"))):bool,
+            vol.Required("x",default=coords[0]):vol.Coerce(float),
+            vol.Required("y",default=coords[1]):vol.Coerce(float),
+            vol.Required("z",default=coords[2]):vol.Coerce(float),
+            vol.Required("rssi_offset",default=existing.get("rssi_offset",0.0)):vol.Coerce(float),
+        }))
+
+    async def async_step_alarm(self,user_input=None):
+        options=self.current
+        errors={}
+        if user_input is not None:
+            sources=user_input.get("smoke_sources",[])
+            lights=user_input.get("alarm_lights",[])
+            registry=er.async_get(self.hass)
+            if all((e:=registry.async_get(i)) and e.domain=="light" for i in lights) and all(
+                (st:=self.hass.states.get(i)) and st.domain=="binary_sensor" and st.attributes.get("device_class")=="smoke" for i in sources):
+                options.update(smoke_sources=sources,alarm_lights=lights)
+                return self.async_create_entry(title="",data=options)
+            errors["base"]="alarm_invalid"
+        smoke=selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor"],device_class=["smoke"],multiple=True))
+        return self.async_show_form(step_id="alarm",errors=errors,data_schema=vol.Schema({
+            vol.Optional("smoke_sources",default=options.get("smoke_sources",[])):smoke,
+            vol.Optional("alarm_lights",default=options.get("alarm_lights",[])):entity_selector(["light"],multiple=True),
         }))
