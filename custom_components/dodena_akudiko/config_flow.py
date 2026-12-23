@@ -12,7 +12,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 
 from .const import DOMAIN, READ_DOMAINS
 from .coordinator import pod_is_valid
-from .policy import Denied, valid_coordinates
+from .policy import Denied, valid_coordinates, entity_enabled
 
 
 def choices(items: list[tuple[str, str]], *, multiple: bool = False):
@@ -88,14 +88,22 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         options = self.current
         if user_input is not None:
             ids = user_input.get("allowed_entities", [])
+            blocked = user_input.get("blocked_entities", [])
+            domains = user_input.get("automatic_domains", [])
             registry = er.async_get(self.hass)
-            if all((e := registry.async_get(i)) and e.domain in READ_DOMAINS for i in ids):
+            if all((e := registry.async_get(i)) and e.domain in READ_DOMAINS for i in ids + blocked) and set(domains) <= READ_DOMAINS:
                 options["allowed_entities"] = sorted(set(ids))
+                options["blocked_entities"] = sorted(set(blocked))
+                options["automatic_domains"] = sorted(set(domains))
                 return self.async_create_entry(title="", data=options)
             errors = {"base": "invalid_entity"}
         else:
             errors = {}
         return self.async_show_form(step_id="entities", errors=errors, data_schema=vol.Schema({
+            vol.Optional("automatic_domains", default=options.get("automatic_domains", [])):
+                choices([(d, d) for d in sorted(READ_DOMAINS)], multiple=True),
+            vol.Optional("blocked_entities", default=options.get("blocked_entities", [])):
+                entity_selector(sorted(READ_DOMAINS), multiple=True),
             vol.Optional("allowed_entities", default=options.get("allowed_entities", [])):
                 entity_selector(sorted(READ_DOMAINS), multiple=True),
         }))
@@ -143,7 +151,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
                     if (not e or e.domain != domain or not d
                             or (e.area_id or d.area_id) != area
                             or (e.area_id and d.area_id and e.area_id != d.area_id)
-                            or entity_id not in options.get("allowed_entities", [])):
+                            or not entity_enabled(options, entity_id, domain)):
                         raise Denied("invalid_entity")
                     if domain == "sensor":
                         state = self.hass.states.get(entity_id)

@@ -57,14 +57,21 @@ def origin_area(options: Mapping, device_id: str | None) -> str:
     return area
 
 
+def entity_enabled(options: Mapping, entity_id: str, domain: str) -> bool:
+    if entity_id in options.get("blocked_entities", []):
+        return False
+    return (entity_id in options.get("allowed_entities", []) or
+            domain in options.get("automatic_domains", []))
+
+
 def authorize(options: Mapping, device_id: str | None, target: Target, *, write: bool,
               local_only: bool = False) -> None:
     origin = origin_area(options, device_id)
     shared, private = set(options.get("shared_areas", [])), set(options.get("private_areas", []))
     if not valid_entity_id(target.entity_id) or target.entity_id.split(".")[0] != target.domain:
         raise Denied("invalid target")
-    if target.entity_id not in options.get("allowed_entities", []):
-        raise Denied("target not explicitly approved")
+    if not entity_enabled(options, target.entity_id, target.domain):
+        raise Denied("target not approved")
     if target.domain not in (WRITE_DOMAINS if write else READ_DOMAINS):
         raise Denied("unsupported domain")
     if (not target.available or not target.device_id or target.grouped or target.config_entity

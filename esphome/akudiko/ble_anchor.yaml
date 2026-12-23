@@ -25,6 +25,11 @@ sensor:
     name: AKUDIKO Anker RSSI
     entity_category: diagnostic
     force_update: true
+    on_value:
+      - lambda: |-
+          id(anchor_sample_valid) = std::isfinite(x);
+          id(anchor_sample_rssi) = x;
+          id(anchor_sample_ms) = millis();
     filters:
       - throttle: 500ms
     mac_address: ${akudiko_beacon_mac}

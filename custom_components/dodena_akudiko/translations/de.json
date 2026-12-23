@@ -6,7 +6,9 @@
         "description": "Zentrale Raumsteuerung für AKUDIKO-Pods. Nach dem Hinzufügen in den Optionen Räume, freigegebene Einzelentitäten und Pods zuordnen. Nicht zugeordnete Räume sind gesperrt."
       }
     },
-    "abort": {"already_configured": "AKUDIKO ist bereits eingerichtet."}
+    "abort": {
+      "already_configured": "AKUDIKO ist bereits eingerichtet."
+    }
   },
   "options": {
     "step": {
@@ -22,25 +24,46 @@
       "areas": {
         "title": "Raumfreigaben",
         "description": "Nur ausdrücklich klassifizierte Räume sind erreichbar. Privatquartiere sind auf ihren eigenen Pod beschränkt.",
-        "data": {"shared_areas": "Gemeinschaftsräume", "private_areas": "Privatquartiere"}
+        "data": {
+          "shared_areas": "Gemeinschaftsräume",
+          "private_areas": "Privatquartiere"
+        }
       },
       "entities": {
         "title": "Direkte Geräteentitäten freigeben",
-        "description": "Wähle ausschließlich physische Einzelgeräte und Sensoren. Keine Gruppen, Szenen, Skripte oder Entitäten mit raumübergreifenden Nebenwirkungen.",
-        "data": {"allowed_entities": "Freigegebene Einzelentitäten"}
+        "description": "Raumgrenzen gelten immer. Sperren haben Vorrang. Nur direkte Geräte freigeben.",
+        "data": {
+          "allowed_entities": "Freigegebene Einzelentitäten",
+          "automatic_domains": "Automatisch freigegebene Gerätetypen",
+          "blocked_entities": "Gesperrte Entitäten"
+        }
       },
-      "pod": {"title": "AKUDIKO auswählen", "data": {"device_id": "ESPHome-Pod"}},
+      "pod": {
+        "title": "AKUDIKO auswählen",
+        "data": {
+          "device_id": "ESPHome-Pod"
+        }
+      },
       "pod_details": {
         "title": "Pod konfigurieren",
         "description": "Der Raum muss mit der Home-Assistant-Gerätezuordnung übereinstimmen. Raumquellen müssen freigegeben sein. Die Ankerkoordinaten erst aktivieren, wenn sie vermessen wurden.",
         "data": {
-          "area": "Raum", "sensor": "Temperaturfühler (optional)", "thermostat": "Thermostat (optional)",
+          "area": "Raum",
+          "sensor": "Temperaturfühler (optional)",
+          "thermostat": "Thermostat (optional)",
           "coordinates_known": "Anker vermessen",
-          "x": "X in Metern", "y": "Y in Metern", "z": "Z in Metern",
+          "x": "X in Metern",
+          "y": "Y in Metern",
+          "z": "Z in Metern",
           "rssi_offset": "RSSI-Kalibrierkorrektur in dB"
         }
       },
-      "remove": {"title": "Pod entfernen", "data": {"device_id": "Pod"}}
+      "remove": {
+        "title": "Pod entfernen",
+        "data": {
+          "device_id": "Pod"
+        }
+      }
     },
     "error": {
       "area_overlap": "Räume dürfen nicht gleichzeitig privat und gemeinschaftlich sein.",
@@ -59,7 +82,12 @@
     "sync_room_sources": {
       "name": "Raumquellen auf Pod übertragen",
       "description": "Überträgt die konfigurierten Raumquellen an einen registrierten Pod und übernimmt sie per Neustart. Nur Administratoren.",
-      "fields": {"device_id": {"name": "AKUDIKO-Pod", "description": "Registrierter ESPHome-Pod"}}
+      "fields": {
+        "device_id": {
+          "name": "AKUDIKO-Pod",
+          "description": "Registrierter ESPHome-Pod"
+        }
+      }
     }
   }
 }

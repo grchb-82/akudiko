@@ -1,25 +1,11 @@
-# DODENA AKUDIKO Desktop 0.1.13 / Integration 0.1.0
+# Development preview — Desktop 0.1.14 / Integration 0.1.1
 
-## Device profiles
-- Introduce a shared ESPHome firmware package and the first dedicated living-room profile.
-- Support migration of the existing test pod to its new network identity using its existing private credentials.
-- Keep shared assets in a dedicated AKUDIKO package directory.
+- Add shared display-centered LCARS geometry and matching radial touch targets.
+- Add a local daily alarm and an optional BLE RSSI diagnostic page.
+- Add opt-in domain approvals and explicit entity blocks within classified areas.
 
-## Central room management
-- Introduce a configurable Home Assistant integration with shared areas, private quarters, registered pods and explicit approval of individual entities.
-- Provide temperature sensor and thermostat assignment via the central configuration and a dedicated synchronization action.
-- Route touchscreen thermostat adjustments through native device-scoped events.
+## Configuration
+Enable automatic domains explicitly in integration options. Configure the daily alarm using the minute-of-day number (390 = 06:30) and alarm switch. BLE diagnostics require the optional anchor package.
 
-## Permission-aware voice control
-- Provide a dedicated AKUDIKO LLM API for reading approved devices, switching individual lights and switches, and adjusting thermostats.
-- Deny access to other private quarters, unknown origins, unclassified areas and unsupported targets.
-- Use the existing denial tone for rejected requests.
-- Require the AKUDIKO API to be the exclusive control route in the pods' conversation configuration.
-
-## Trilateration foundations
-- Add optional local X/Y/Z anchor coordinates and per-anchor RSSI calibration.
-- Prepare an opt-in passive BLE sampling package for an explicitly selected beacon.
-- Associate recent readings with an anchor and a beacon identifier for future position estimation.
-
-## Installation
-See the README for the living-room OTA migration, private asset requirements, integration setup and exclusive voice API configuration.
+## Limitations
+The daily alarm uses the current media volume and valid synchronized time; it is not a guaranteed wake-up service. Authorization codes, beacon alarm routing, multiple schedules, snooze, complete LCARS conversion and full anchor diagnostics are pending.

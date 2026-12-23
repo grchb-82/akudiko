@@ -93,7 +93,7 @@ class Coordinator:
     def list_entities(self, pod_id: str | None) -> list[dict]:
         self.verify_origin(pod_id)
         items = []
-        for entity_id in self.options.get("allowed_entities", []):
+        for entity_id in sorted({e.entity_id for e in er.async_get(self.hass).entities.values()}):
             try:
                 state = self.require(pod_id, entity_id, write=False)
             except Denied:

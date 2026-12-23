@@ -73,3 +73,7 @@ packages:
 ```
 
 Lege den MAC-Secret-Eintrag in der privaten secrets.yaml an. Nutze nur einen ausdrücklich vereinbarten Beacon, dieselbe Beacon-ID und MAC für alle Anker einer Messgruppe. Der Messschalter („AKUDIKO Anker Messung“) startet ausgeschaltet und muss bewusst eingeschaltet werden. Passive dreisekündige Scanfenster laufen nur in größeren Abständen, bei verbundenem HA und in bekannten Audio-Ruhephasen; laufende Scans werden bei Assist-/Audio-Aktivität abgebrochen. Es gibt keine allgemeine Bluetooth-Proxy-Funktion oder MAC-Liste. RSSI, Empfangszeit, Beacon-ID und Ankerkoordinaten können in der Integration zusammengeführt werden; nur der letzte Messwert pro Anker ist im Arbeitsspeicher verfügbar. HA kann die RSSI-Diagnoseentität über Recorder separat historisieren; bei Bedarf vom Recorder ausschließen. BLE-Koexistenz, Speicherbedarf und Messgenauigkeit müssen auf dem ersten Pod vor der Aktivierung weiterer Anker erprobt werden.
+
+
+## Development preview 0.1.14 / 0.1.1
+See RELEASE_NOTES.md for configuration and limitations. Merge changed files into the existing installation; retain the device profile and secrets. Automatic domain approvals are opt-in and explicit blocks take precedence. Review indirect effects of physical devices before enabling a domain.
