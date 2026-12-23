@@ -1,0 +1,121 @@
+"""Pure, fail-closed policy used by voice and touch."""
+
+import math
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from .const import BLOCKED_PLATFORMS, READ_DOMAINS, WRITE_DOMAINS
+
+ENTITY_PATTERN = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+\Z")
+
+
+class Denied(ValueError):
+    """The operation is not authorised or cannot safely be performed."""
+
+
+@dataclass(frozen=True)
+class Target:
+    entity_id: str
+    domain: str
+    platform: str
+    area: str | None
+    device_area: str | None
+    device_id: str | None
+    available: bool
+    grouped: bool
+    config_entity: bool = False
+
+
+def valid_entity_id(value: object) -> bool:
+    return isinstance(value, str) and len(value) <= 255 and ENTITY_PATTERN.fullmatch(value) is not None
+
+
+def finite_number(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise Denied("invalid number")
+    try:
+        number = float(value)
+    except (ValueError, OverflowError) as err:
+        raise Denied("invalid number") from err
+    if not math.isfinite(number):
+        raise Denied("invalid number")
+    return number
+
+
+def origin_area(options: Mapping, device_id: str | None) -> str:
+    """A missing, ambiguous or unclassified origin receives no permissions."""
+    pods = options.get("pods", {})
+    if not device_id or device_id not in pods:
+        raise Denied("unknown pod")
+    area = pods[device_id].get("area")
+    shared, private = set(options.get("shared_areas", [])), set(options.get("private_areas", []))
+    if not area or area not in shared | private or area in shared & private:
+        raise Denied("unclassified origin")
+    if sum(p.get("area") == area for p in pods.values()) != 1:
+        raise Denied("ambiguous origin")
+    return area
+
+
+def authorize(options: Mapping, device_id: str | None, target: Target, *, write: bool,
+              local_only: bool = False) -> None:
+    origin = origin_area(options, device_id)
+    shared, private = set(options.get("shared_areas", [])), set(options.get("private_areas", []))
+    if not valid_entity_id(target.entity_id) or target.entity_id.split(".")[0] != target.domain:
+        raise Denied("invalid target")
+    if target.entity_id not in options.get("allowed_entities", []):
+        raise Denied("target not explicitly approved")
+    if target.domain not in (WRITE_DOMAINS if write else READ_DOMAINS):
+        raise Denied("unsupported domain")
+    if (not target.available or not target.device_id or target.grouped or target.config_entity
+            or target.platform in BLOCKED_PLATFORMS):
+        raise Denied("not a direct, available device entity")
+    # Conflicting assignments are ambiguous; never let an entity override
+    # a private device's area by assigning itself to a shared area.
+    if target.area and target.device_area and target.area != target.device_area:
+        raise Denied("conflicting area assignment")
+    area = target.area or target.device_area
+    if not area or area in shared & private or area not in shared | private:
+        raise Denied("unclassified target")
+    if local_only and area != origin:
+        raise Denied("touch is local only")
+    if area in private and area != origin:
+        raise Denied("private quarters")
+
+
+def temperature(attributes: Mapping, mode: str, *, value: object = None,
+                direction: int | None = None) -> float:
+    """Celsius single-setpoint control, identical safety envelope to firmware."""
+    if mode not in {"heat", "cool", "auto"}:
+        raise Denied("thermostat has no active single setpoint")
+    lower = max(5.0, finite_number(attributes.get("min_temp")))
+    upper = min(30.0, finite_number(attributes.get("max_temp")))
+    current = finite_number(attributes.get("temperature"))
+    raw_step = attributes.get("target_temp_step", 0.5)
+    step = finite_number(0.5 if raw_step is None else raw_step)
+    if not lower < upper or not lower <= current <= upper or not 0 < step <= upper - lower:
+        raise Denied("invalid thermostat range")
+    if direction is not None:
+        if direction not in {-1, 1} or isinstance(direction, bool):
+            raise Denied("invalid direction")
+        proposed = round(current + direction * step, 2)
+    else:
+        proposed = finite_number(value)
+        # Align to the current setpoint's supported increments.
+        if abs((proposed - current) / step - round((proposed - current) / step)) > 0.001:
+            raise Denied("unsupported setpoint increment")
+    if not lower <= proposed <= upper:
+        raise Denied("setpoint outside limits")
+    return proposed
+
+
+def valid_coordinates(known: bool, x: object, y: object, z: object, offset: object) -> dict:
+    offset_value = finite_number(offset)
+    if not -30 <= offset_value <= 30:
+        raise Denied("invalid calibration")
+    if not known:
+        return {"coordinates": None, "rssi_offset": offset_value}
+    coords = [finite_number(v) for v in (x, y, z)]
+    if any(abs(v) > 1000 for v in coords):
+        raise Denied("coordinates out of range")
+    return {"coordinates": coords, "rssi_offset": offset_value}

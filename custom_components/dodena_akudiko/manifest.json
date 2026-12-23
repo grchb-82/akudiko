@@ -1,0 +1,10 @@
+{
+  "domain": "dodena_akudiko",
+  "name": "DODENA AKUDIKO",
+  "version": "0.1.0",
+  "config_flow": true,
+  "dependencies": ["esphome", "llm"],
+  "iot_class": "local_push",
+  "codeowners": [],
+  "requirements": []
+}

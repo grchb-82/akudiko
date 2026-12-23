@@ -1,0 +1,65 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up DODENA AKUDIKO",
+        "description": "Central room control for AKUDIKO pods. After setup, classify areas, approve individual entities and register pods. Unclassified areas are blocked."
+      }
+    },
+    "abort": {"already_configured": "AKUDIKO is already configured."}
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Manage AKUDIKO",
+        "menu_options": {
+          "areas": "Shared areas and private quarters",
+          "entities": "Approve individual entities",
+          "pod": "Add or edit pod",
+          "remove": "Remove pod"
+        }
+      },
+      "areas": {
+        "title": "Room permissions",
+        "description": "Only explicitly classified areas are accessible. Private quarters are restricted to their own pod.",
+        "data": {"shared_areas": "Shared areas", "private_areas": "Private quarters"}
+      },
+      "entities": {
+        "title": "Approve direct device entities",
+        "description": "Select only individual physical devices and sensors. Do not select groups, scenes, scripts or entities with cross-room side effects.",
+        "data": {"allowed_entities": "Approved individual entities"}
+      },
+      "pod": {"title": "Choose AKUDIKO", "data": {"device_id": "ESPHome pod"}},
+      "pod_details": {
+        "title": "Configure pod",
+        "description": "The area must match the Home Assistant device assignment. Room sources must be approved. Enable anchor coordinates only after surveying them.",
+        "data": {
+          "area": "Area", "sensor": "Temperature sensor (optional)", "thermostat": "Thermostat (optional)",
+          "coordinates_known": "Anchor surveyed",
+          "x": "X in metres", "y": "Y in metres", "z": "Z in metres",
+          "rssi_offset": "RSSI calibration correction in dB"
+        }
+      },
+      "remove": {"title": "Remove pod", "data": {"device_id": "Pod"}}
+    },
+    "error": {
+      "area_overlap": "Areas cannot be both private and shared.",
+      "invalid_entity": "Entity must belong to this area and be explicitly approved.",
+      "area": "Selected area does not match the device assignment.",
+      "duplicate_area": "A pod is already registered for this area.",
+      "coordinates": "Invalid coordinates or calibration."
+    },
+    "abort": {
+      "no_pods": "No compatible AKUDIKO pods found. Install the current ESPHome firmware first.",
+      "no_registered_pods": "No registered pods.",
+      "no_areas": "Classify areas first."
+    }
+  },
+  "services": {
+    "sync_room_sources": {
+      "name": "Synchronise room sources",
+      "description": "Copies configured room sources to a registered pod and applies them by rebooting. Administrators only.",
+      "fields": {"device_id": {"name": "AKUDIKO pod", "description": "Registered ESPHome pod"}}
+    }
+  }
+}

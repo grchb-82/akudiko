@@ -1,31 +1,75 @@
-# DODENA AKUDIKO Desktop 0.1.0
+# DODENA AKUDIKO
 
-Experimenteller Hardware-Bring-up für Spotpear XiaoZhi SpecBall V2, ESP32-S3 N16R8, Touch- und Akkuversion. Kein fertig kompiliertes BIN. ESPHome 2026.3.x ist die konservative Zielversion, da das Referenzprojekt Displayprobleme ab 2026.4 meldet. Nicht die produktive ESPHome-Installation deswegen zurückstufen; ggf. isolierte Build-Umgebung verwenden.
+- ESPHome desktop firmware: **0.1.13**
+- Home Assistant custom integration: **0.1.0**
 
-## Vorbereitung
+Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
-1. Nur ein Gerät verwenden. Platinenrevision überprüfen. Akku geladen, USB-Datenkabel. Originalfirmware vor jedem Schreiben sichern, die Sicherung privat aufbewahren. Nicht die anderen fünf flashen, bevor die Abnahme erfolgreich ist.
-2. Gesamten Ordnerinhalt in den ESPHome-Konfigurationsordner kopieren. `secrets.example.yaml` als Vorlage für Einträge in der vorhandenen `secrets.yaml` verwenden (nicht überschreiben). API-Schlüssel z.B. mit `openssl rand -base64 32`, OTA-Passwort mit `openssl rand -hex 24` lokal generieren. WLAN 2,4 GHz.
-3. ESPHome Device Builder: akudiko.yaml validieren, dann Install > Manual download > Factory format. Alternativ CLI `esphome config akudiko.yaml`, `esphome compile akudiko.yaml`. Kein Flash bei Buildfehlern. Google Fonts und ESPHome-Abhängigkeiten benötigen beim Build Internet.
-4. Originalflash sichern, z.B. mit esptool v5: `esptool --chip esp32s3 --port PORT read-flash 0x0 0x1000000 original.bin` (PORT ersetzen; Bootmodus gemäß Hersteller). Sicherung muss 16777216 Byte haben. Flashverschlüsselung/Secure Boot können eine Wiederherstellung einschränken. Bei unbekannter Revision oder unklarer Sicherung stoppen.
-5. Factory-BIN über https://web.esphome.io/ per USB installieren. Nicht OTA-BIN als Factory-BIN verwenden. Falls erforderlich BOOT beim Verbinden gemäß Hersteller. Danach Home Assistant ESPHome-Integration hinzufügen, API-Schlüssel eingeben, Assist-Pipeline Deutsch zuweisen. Kein XiaoZhi-Konto notwendig.
+## 1. Migration des Test-Pods zum Wohnzimmer
 
-## Abnahme vor weiteren Geräten
+Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder neuer für die Integration. Für das erste OTA muss der bisherige Test-Pod im WLAN erreichbar sein.
 
-- Display: Logo, Uhr, Farben, Helligkeit. Falls invertierte Farben: Einstellung invert_colors prüfen; keine beliebigen GPIO-Änderungen.
-- Touch-Zähler und BOOT-Taste prüfen. Touch/BOOT startet bzw. stoppt Assist bei verfügbarer Verbindung. Mikrofon ist nicht dauerhaft aktiv.
-- Audio Test in HA auslösen (leiser kurzer synthetischer Ton); anschließend Assist mit deutscher Pipeline testen. Die Mikrofon-/Codec-Konfiguration muss praktisch bestätigt werden.
-- WLAN/API-Verbindung trennen und wiederherstellen, Statusanzeige und OTA prüfen. Akku-Spannung nur diagnostisch; Teilerfaktor und Messgenauigkeit nicht kalibriert.
-- Erst nach erfolgreichem Test weitere Geräte einrichten. MAC-Suffix sorgt für unterschiedliche Hostnamen. In HA Räume zuweisen; für den produktiven Ausbau pro Gerät eigene API-/OTA-Zugangsdaten verwenden.
+1. Sichere den bisherigen ESPHome-Ordner, insbesondere `akudiko.yaml`, `secrets.yaml`, sämtliche Assets und die bisherige Factory-Firmware.
+2. Erstelle im vorhandenen ESPHome-Konfigurationsordner `akudiko/assets/`. Kopiere zuerst **den gesamten bisherigen Ordner `assets/`** dorthin. Wichtig sind auch die lokal vorhandenen Dateien `wake.wav`, `test-tone.wav`, `computer.json`, `computer_en.json` und alle von deren Manifests referenzierten TFLite-Dateien. Diese privat bereitgestellten Dateien befinden sich nicht im GitHub-Paket.
+3. Kopiere anschließend den **Inhalt** von `esphome/` aus diesem Repository in deinen ESPHome-Konfigurationsordner. Die neue Struktur lautet:
 
-## Bewusst noch nicht enthalten
+   ```text
+   esphome/
+   ├── secrets.yaml                # unverändert vorhanden; nicht veröffentlichen
+   ├── akudiko-wohnzimmer.yaml
+   └── akudiko/
+       ├── firmware.yaml
+       ├── ble_anchor.yaml          # optional, nicht aktiviert
+       └── assets/
+   ```
 
-Wakeword Computer (openWakeWord), raumbezogene Licht-/AV-Bedienseiten, zentrale Konfiguration, BLE-Trilateration, Alarmprotokolle und Flurlichtintegration folgen nach Hardwareabnahme. Keine sicherheitsrelevante Alarmfunktion in diesem Build. Kein Star-Trek-Originalaudio enthalten.
+4. Die bisherige `secrets.yaml` bleibt im ESPHome-Hauptordner. Das Wohnzimmer-Profil verwendet die bestehenden Secret-Namen `wifi_ssid`, `wifi_password`, `akudiko_api_key` und `akudiko_ota_password`. Keine neuen Schlüssel nötig. Falls du die bisherige YAML lokal angepasst hattest (Raumwerte oder Dateinamen), übertrage diese Einstellungen in die Substitutionen des neuen Geräteprofils.
+5. Versuche die Installation des Profils `akudiko-wohnzimmer.yaml` über ESPHome **im Netzwerk**. Bei der ersten Installation ignoriert der Device Builder möglicherweise die bestehende OTA-Installation; wähle unter erweiterten Optionen die bekannte IP des Test-Pods, falls der eingetragene alte Hostname nicht aufgelöst wird. `wifi.use_address` zeigt absichtlich zunächst auf `akudiko-test-3934e4.local`. Überprüfe, dass es tatsächlich der Test-Pod ist.
+6. Nach erfolgreicher Umbenennung auf `akudiko-wohnzimmer-3934e4.local` entferne `wifi.use_address` aus dem Profil (bzw. den leeren lokalen `wifi:`-Block). Weitere OTA-Updates verwenden dann den neuen Namen. Prüfe in Home Assistant die bestehende ESPHome-Geräteregistrierung und teile dem Gerät den Bereich Wohnzimmer zu. Falls die Verbindung nicht automatisch wieder hergestellt wird, konfiguriere den vorhandenen ESPHome-Eintrag mit der neuen IP/dem neuen Hostnamen neu. Alte Entitäts-IDs nicht pauschal löschen oder ändern.
+7. Verschiebe die alte Test-YAML *nach erfolgreicher Migration* außerhalb des ESPHome-Konfigurationsordners. Noch nicht funktionierende Updates lassen sich mit der gesicherten Firmware über USB wiederherstellen.
 
-## Referenzen
+Weitere Geräte erhalten je ein kleines YAML-Profil, einen eindeutigen Namen/Profilbezeichner und eigene API-/OTA-Secrets in derselben privaten secrets.yaml. Das gemeinsam genutzte Paket und die Assets müssen nicht kopiert werden. Bei einem neuen Gerät wird `use_address` nicht benötigt.
 
-- https://spotpear.cn/wiki/ESP32-S3-N16R8-AI-DeepSeek-XiaoZhi-XiaGe-Qwen-DouBao-1.28-inch-Round-LCD-BOX-TouchScreen.html
-- https://github.com/RealDeco/xiaozhi-esphome/blob/main/devices/Spotpear%20Balls/Ball_v2.yaml (Hardware-Pinbelegung und Komponentenparameter)
-- https://github.com/rilucca/xiaozhi-spotpear-diabetes (Kompatibilitätshinweise)
+## 2. Integration installieren
 
-Eigenständig erstellte Konfiguration; keine vollständige Übernahme der Referenzfirmware. Build- und Hardwarevalidierung stehen aus.
+Kopiere `custom_components/dodena_akudiko/` nach `/config/custom_components/dodena_akudiko/` in Home Assistant und starte Home Assistant neu. Füge anschließend unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** „DODENA AKUDIKO“ hinzu. Die ESPHome-Integration bleibt installiert.
+
+Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Veröffentlichung müssen die tatsächlichen GitHub-Adressen der Dokumentation und des Issue-Trackers sowie der Repository-Codeowner im Manifest ergänzt werden. Ohne diese Angaben manuell installieren.
+
+## 3. Raumverwaltung
+
+Öffne die Optionen der AKUDIKO-Integration:
+
+1. **Raumfreigaben und Privatquartiere:** Alle Räume, die von AKUDIKO gesteuert werden dürfen, explizit als gemeinschaftlich oder privat klassifizieren. Alle übrigen Räume bleiben gesperrt. Markiere auch Privatquartiere, die noch keinen Pod haben.
+2. **Einzelentitäten freigeben:** Wähle die tatsächlich gewünschten physischen Einzelgeräte, Sensoren und Thermostate aus (z. B. KAJPLATS-Lampen, Schalter und Heizkörperthermostate). Gruppen, indirekte Steuerung, Automationen und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
+3. **Pod hinzufügen oder bearbeiten:** Wähle den ESPHome-Pod AKUDIKO Wohnzimmer. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein Pod pro Raum. Optional Temperaturfühler und Thermostat angeben. Beide müssen für diesen Raum freigegeben sein. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
+4. Übertrage die Raumquellen aus der Integration an den Pod: **Entwicklerwerkzeuge → Aktionen → DODENA AKUDIKO: Raumquellen auf Pod übertragen**. Wähle das Gerät und führe aus. Bei geänderten Feldern wird nach bestätigter Übertragung der Neustart angefordert. Die bisherigen Werte in den ESPHome-Geräteeinstellungen lassen sich weiterhin sehen. Änderungen dort allein aktualisieren die zentrale Freigabe nicht; bei abweichender Thermostatzuordnung verweigert die Integration die Touchsteuerung.
+
+Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet oder stimmt der konfigurierte Thermostat nicht überein, bleibt die Aktion gesperrt. Bei fehlender Bestätigung spielt die Firmware den vorhandenen Fehlerton. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
+
+## 4. Mistral / Sprachsteuerung: WICHTIG
+
+Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKO-Pods zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
+
+Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind gesperrt. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, einzelnen aktiven Celsius-Sollwert einstellen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+
+**Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
+
+## 5. Trilateration: Vorbereitung
+
+Die Integration speichert pro Pod optional X/Y/Z-Meterkoordinaten in einem gemeinsamen lokalen Koordinatensystem und eine RSSI-Kalibrierkorrektur dB. Z repräsentiert die Höhe und kann daher mehrere Stockwerke abbilden. Noch keine Positionsberechnung, keine automatische Personenverfolgung.
+
+Das optionale Paket `akudiko/ble_anchor.yaml` wird standardmäßig nicht aufgebaut. Später, nach einem Hardwaretest, kann es in einem einzelnen Geräteprofil aktiviert werden:
+
+```yaml
+substitutions:
+  # zusätzlich zu den bisherigen Profilsubstitutionen:
+  akudiko_beacon_mac: !secret akudiko_beacon_mac
+  akudiko_beacon_label: akudiko-beacon-1
+
+packages:
+  firmware: !include akudiko/firmware.yaml
+  ble_anchor: !include akudiko/ble_anchor.yaml
+```
+
+Lege den MAC-Secret-Eintrag in der privaten secrets.yaml an. Nutze nur einen ausdrücklich vereinbarten Beacon, dieselbe Beacon-ID und MAC für alle Anker einer Messgruppe. Der Messschalter („AKUDIKO Anker Messung“) startet ausgeschaltet und muss bewusst eingeschaltet werden. Passive dreisekündige Scanfenster laufen nur in größeren Abständen, bei verbundenem HA und in bekannten Audio-Ruhephasen; laufende Scans werden bei Assist-/Audio-Aktivität abgebrochen. Es gibt keine allgemeine Bluetooth-Proxy-Funktion oder MAC-Liste. RSSI, Empfangszeit, Beacon-ID und Ankerkoordinaten können in der Integration zusammengeführt werden; nur der letzte Messwert pro Anker ist im Arbeitsspeicher verfügbar. HA kann die RSSI-Diagnoseentität über Recorder separat historisieren; bei Bedarf vom Recorder ausschließen. BLE-Koexistenz, Speicherbedarf und Messgenauigkeit müssen auf dem ersten Pod vor der Aktivierung weiterer Anker erprobt werden.

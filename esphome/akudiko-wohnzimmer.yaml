@@ -1,0 +1,25 @@
+# AKUDIKO Wohnzimmer — first profile, migrates the existing test pod.
+substitutions:
+  device_name: akudiko-wohnzimmer
+  device_label: AKUDIKO Wohnzimmer
+  pod_profile: wohnzimmer
+
+packages:
+  firmware: !include akudiko/firmware.yaml
+  # Optional BLE anchor (only after setting the beacon MAC in this profile).
+  # ble_anchor: !include akudiko/ble_anchor.yaml
+
+api:
+  encryption:
+    # Preserve the existing test pod's credentials for the first OTA.
+    key: !secret akudiko_api_key
+
+ota:
+  - platform: esphome
+    password: !secret akudiko_ota_password
+
+wifi:
+  # First OTA only: old hostname of the test pod.
+  # If mDNS fails, replace with the current IP of that same test pod.
+  # Remove use_address after the successful rename.
+  use_address: akudiko-test-3934e4.local

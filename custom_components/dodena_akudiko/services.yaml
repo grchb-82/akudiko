@@ -1,0 +1,7 @@
+sync_room_sources:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: esphome
