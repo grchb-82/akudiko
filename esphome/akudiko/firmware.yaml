@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.16 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.17 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -36,7 +36,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.16
+    version: 0.1.17
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
