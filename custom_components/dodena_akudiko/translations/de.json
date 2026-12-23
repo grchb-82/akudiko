@@ -20,6 +20,7 @@
           "pod": "Pod hinzufügen oder bearbeiten",
           "remove": "Pod entfernen",
           "beacon": "Beacon registrieren / widerrufen",
+          "calibrate": "Beacon in 1 m Abstand kalibrieren",
           "pi_anchor": "Raspberry Pi Anker",
           "alarm": "Hausalarm und Flurlicht"
         }
@@ -68,8 +69,15 @@
         }
       },
       "beacon": {
+        "title": "Beacon auswählen",
+        "description": "Bestehenden Beacon bearbeiten oder einen neuen registrieren.",
+        "data": {
+          "beacon": "Beacon"
+        }
+      },
+      "beacon_details": {
         "title": "Beacon verwalten",
-        "description": "Nur mit Einwilligung. Gleiche ID erneut eingeben, um zu bearbeiten; Einwilligung deaktivieren, um Registrierung zu entfernen. Wecker-Zielpods nur nach ausdrücklicher Freigabe auswählen.",
+        "description": "Beacon: {beacon}. Die Registrierung wird automatisch an alle Pods übertragen; in ESPHome ist keine Einstellung nötig. Nur mit Einwilligung. Einwilligung deaktivieren, um die Registrierung zu entfernen. Wecker-Zielpods nur nach ausdrücklicher Freigabe auswählen.",
         "data": {
           "label": "Beacon-ID",
           "address": "BLE-MAC",
@@ -79,6 +87,14 @@
           "calibrated": "Kalibrierung bestätigt",
           "reference": "RSSI bei 1 m (dBm)",
           "exponent": "Pfadverlustexponent"
+        }
+      },
+      "calibrate": {
+        "title": "Beacon kalibrieren",
+        "description": "Beacon mit freier Sicht 1 m vor den gewählten Pod legen, mindestens eine Minute warten, dann absenden. Der gemessene Pegel wird als Referenz übernommen.",
+        "data": {
+          "beacon": "Beacon",
+          "device_id": "Pod für die Messung"
         }
       },
       "pi_anchor": {
@@ -110,14 +126,29 @@
       "area": "Der ausgewählte Raum stimmt nicht mit der Gerätezuordnung überein.",
       "duplicate_area": "Für diesen Raum ist bereits ein Pod registriert.",
       "coordinates": "Ungültige Koordinaten oder Kalibrierung.",
-      "beacon_invalid": "Ungültige Beacon-Konfiguration.",
+      "beacon_label": "Beacon-ID ungültig oder bereits vergeben. Erlaubt sind Kleinbuchstaben, Zahlen, Bindestrich und Unterstrich.",
+      "beacon_address": "BLE-MAC ungültig oder bereits registriert (Format AA:BB:CC:DD:EE:FF).",
+      "beacon_pod": "Nur registrierte Pods auswählen.",
+      "beacon_consent": "Ohne Einwilligung ist keine Registrierung möglich.",
+      "beacon_reference": "Der RSSI bei 1 m muss zwischen -100 und -20 dBm liegen.",
+      "beacon_exponent": "Der Pfadverlustexponent muss zwischen 1,5 und 5 liegen.",
+      "beacon_limit": "Es sind höchstens 10 Beacons möglich.",
+      "no_measurement": "Keine aktuelle Messung dieses Beacons an diesem Pod. Abstand, Batterie und den Schalter „AKUDIKO Anker Messung“ prüfen.",
       "anchor_invalid": "Bluetooth-Quelle oder Koordinaten ungültig.",
       "alarm_invalid": "Rauchmelder oder Licht ungültig."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Pods gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
       "no_registered_pods": "Keine Pods registriert.",
-      "no_areas": "Zuerst Räume klassifizieren."
+      "no_areas": "Zuerst Räume klassifizieren.",
+      "no_beacons": "Keine Beacons registriert."
+    }
+  },
+  "selector": {
+    "beacon": {
+      "options": {
+        "new": "Neuen Beacon registrieren"
+      }
     }
   },
   "services": {

@@ -13,7 +13,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 
 from .const import (
     APPLY_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
-    SENSOR_CONFIG_NAME, THERMOSTAT_CONFIG_NAME, RSSI_NAME,
+    SENSOR_CONFIG_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME,
 )
 from .policy import Denied, Target, authorize, origin_area, temperature, valid_entity_id
 from .management import Management
@@ -189,7 +189,7 @@ class Coordinator:
         if pod_id not in self.options.get("pods", {}):
             return
         original_name = getattr(entity, "original_name_unprefixed", None) or entity.original_name
-        if new.domain == "sensor" and original_name == RSSI_NAME:
+        if new.domain == "sensor" and original_name == MEASUREMENT_NAME:
             self.management.record_pod(pod_id, new)
             return
         beacon_request = original_name == "AKUDIKO Beacon Weckanforderung"

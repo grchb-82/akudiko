@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.15 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.16 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -21,9 +21,14 @@ substitutions:
   # Leave blank if no source is installed.
   room_temperature_entity: ""
   room_thermostat_entity: ""
+  # Condensed display typeface, downloaded once while compiling.
+  display_font: gfonts://Antonio@700
   # Maximum wait for network services before showing the offline start page.
-  akudiko_beacon_label: akudiko-beacon-1
   boot_timeout_ms: '60000'
+
+# BLE measurements. Beacons are registered in the Home Assistant integration.
+packages:
+  ble_anchor: !include ble_anchor.yaml
 
 esphome:
   name: ${device_name}
@@ -31,7 +36,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.15
+    version: 0.1.16
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -39,8 +44,10 @@ esphome:
     - akudiko/assets/mic_test.h
     - akudiko/assets/voice_feedback.h
     - akudiko/assets/room_climate.h
-    - akudiko/assets/lcars.h
     - akudiko/assets/alarm_schedule.h
+    - akudiko/assets/beacon_scan.h
+    - akudiko/assets/lcars.h
+    - akudiko/assets/screens.h
   on_boot:
     # Template text preferences are restored at hardware priority (800).
     # Subscribe once before Wi-Fi/API clients can connect. The selected ID
@@ -197,34 +204,10 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: '0'
-  - id: anchor_avg
-    type: float
-    restore_value: false
-    initial_value: 'NAN'
   - id: authorization_at
     type: uint32_t
     restore_value: false
     initial_value: "0"
-  - id: anchor_diag_page
-    type: int
-    restore_value: false
-    initial_value: '0'
-  - id: anchor_scan_state
-    type: int
-    restore_value: false
-    initial_value: '0'
-  - id: anchor_sample_valid
-    type: bool
-    restore_value: false
-    initial_value: 'false'
-  - id: anchor_sample_ms
-    type: uint32_t
-    restore_value: false
-    initial_value: '0'
-  - id: anchor_sample_rssi
-    type: float
-    restore_value: false
-    initial_value: '0'
   # Boot animation is per restart, not restored from flash.
   - id: boot_animation_active
     type: bool
@@ -568,23 +551,30 @@ select:
 # Display and touch / GC9A01, CST816
 
 font:
-  - file: 'gfonts://Roboto'
-    id: small_font
-    size: 15
+  - file: ${display_font}
+    id: label_font
+    size: 14
+    bpp: 4
     glyphsets: [GF_Latin_Kernel]
-    glyphs: ["°"]
-  - file: 'gfonts://Roboto'
-    id: clock_font
-    size: 42
+    glyphs: &display_glyphs ["°", "–", "−", "Ä", "Ö", "Ü", "ß"]
+  - file: ${display_font}
+    id: value_font
+    size: 20
+    bpp: 4
     glyphsets: [GF_Latin_Kernel]
-    glyphs: ["°"]
-
-image:
-  - platform: file
-    file: akudiko/assets/logo_dark.png
-    id: brand_logo
-    type: RGB565
-    transparency: alpha_channel
+    glyphs: *display_glyphs
+  - file: ${display_font}
+    id: title_font
+    size: 28
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: *display_glyphs
+  # Numbers and the two house alert levels only.
+  - file: ${display_font}
+    id: big_font
+    size: 49
+    bpp: 4
+    glyphs: "0123456789:,-+ROTGELB"
 
 display:
   - platform: ili9xxx
@@ -615,144 +605,68 @@ display:
             })) return;
         id(boot_animation_active) = false;
       }
-      const Color white(255,255,255), black(0,0,0), grey(145,150,160);
-      const Color orange(255,153,102), purple(204,153,204), blue(153,204,255);
-      const Color red(227,6,19), yellow(255,208,60);
-      it.fill(black);
-      frame(it, alert==2?red:alert==1?yellow:orange, purple, blue);
-      auto line = [&](int y, const char *label, Color c) {
-        it.print(126, y, id(small_font), c, TextAlign::CENTER, label);
+      akudiko_screens::State state;
+      state.now_ms = ms;
+      state.online = online;
+      state.wifi = esphome::wifi::global_wifi_component->is_connected();
+      state.assist = id(va).get_api_connection() != nullptr;
+      state.profile = "${pod_profile}";
+      state.status = alarm.snoozed ? "PAUSE" : alarm.pending >= 0 ? "WECKER" :
+                     !online ? "OFFLINE" : !state.assist ? "WARTEN" : "BEREIT";
+      const auto now = id(ha_time).now();
+      state.time_valid = now.is_valid();
+      if (state.time_valid) {
+        state.hour = now.hour; state.minute = now.minute; state.second = now.second;
+        state.weekday = (now.day_of_week + 5) % 7;
+        state.day = now.day_of_month; state.month = now.month;
+      }
+      // Alarm schedules
+      const akudiko_alarm::Schedule schedules[] = {
+        {id(alarm_enabled).state, int(id(alarm_minute).state), int(id(alarm_days).state)},
+        {id(alarm_enabled_2).state, int(id(alarm_minute_2).state), int(id(alarm_days_2).state)},
+        {id(alarm_enabled_3).state, int(id(alarm_minute_3).state), int(id(alarm_days_3).state)}
       };
-      auto button = [&](const Segment &arc, const char *label, Color c) {
-        arc.draw(it,c);
-        const auto pt=arc.label();
-        it.print(pt.x,pt.y,id(small_font),black,TextAlign::CENTER,label);
-      };
-      auto now=id(ha_time).now();
-      if (active==View::red_alert || active==View::yellow_alert) {
-        line(60, "SYSTEMALARM", alert==2?red:yellow);
-        it.print(126,112,id(clock_font),alert==2?red:yellow,TextAlign::CENTER,alert==2?"ROT":"GELB");
-        line(155,"Hausalarm",white);
-        line(180,"HA gesteuert",grey);
-        return;
+      if (state.time_valid)
+        state.next_alarm = akudiko_screens::next_alarm(schedules, 3, state.weekday, now.hour * 60 + now.minute);
+      const int slot = id(alarm_slot);
+      state.slot = slot;
+      state.alarm_enabled = schedules[slot].enabled;
+      state.alarm_minute = schedules[slot].minute;
+      state.alarm_days = schedules[slot].days;
+      state.alarm_beacon = (slot == 0 ? id(alarm_mode).current_option() :
+                            slot == 1 ? id(alarm_mode_2).current_option() :
+                                        id(alarm_mode_3).current_option()) == "Beacon";
+      // Room climate
+      auto &room = akudiko_room::controller;
+      state.climate_ready = online && room.matches(id(room_sensor_config).state, id(room_thermostat_config).state);
+      state.climate_adjustable = id(room_thermostat_adjustable).state;
+      state.climate_busy = id(adjust_room_temperature).is_running();
+      state.actual = room.values().actual();
+      state.target = room.values().target;
+      // Microphone diagnostics
+      auto &test = akudiko_mic_test::controller;
+      const auto &statistics = test.statistics();
+      state.mic_status = test.status();
+      state.mic_active = test.active();
+      state.mic_result = test.phase() == akudiko_mic_test::Phase::done && statistics.samples;
+      state.mic_peak = statistics.peak_percent();
+      state.mic_rms = statistics.rms() * 100.0f / 32768.0f;
+      state.mic_clip = statistics.clip_percent();
+      state.mic_auto = id(mic_auto_gain).state;
+      state.mic_gain = akudiko_mic_level::controller.gain_db();
+      // Anchor diagnostics
+      state.scan_enabled = id(anchor_scan_enabled).state;
+      state.scan_active = id(akudiko_anchor_scanning);
+      state.anchor_summary = id(anchor_summary).state;
+      if (const auto *beacon = akudiko_beacon::registry.nearest(ms)) {
+        state.rssi = beacon->rssi;
+        state.rssi_age_ms = ms - beacon->received_ms;
       }
-      if (active==View::wake_alarm) {
-        line(55, "WECKER", orange);
-        if(now.is_valid()) it.strftime(126,105,id(clock_font),white,TextAlign::CENTER,"%H:%M",now);
-        button(minus_button,"5 min",blue);
-        button(plus_button,"STOP",orange);
-        return;
-      }
-      if (active==View::connection) {
-        line(52,"VERBINDUNG",blue);
-        line(90,id(va).get_api_connection()?"Assist online":"Assist offline",white);
-        line(118,online?"HA verbunden":"HA offline",online?orange:grey);
-        line(146,now.is_valid()?"Zeit synchron":"Zeit ausstehend",grey);
-        return;
-      }
-      if (active==View::authorization) {
-        line(55,"AUTORISIERUNG",blue);
-        line(110,id(authorization_status).state.c_str(),white);
-        line(155,"Verwaltung in HA",grey);
-        return;
-      }
-      if (active==View::denied) {
-        // The denial cue is the only spoken/audio feedback.
-        Segment{66,80,40,180}.draw(it,red);
-        Segment{66,80,220,360}.draw(it,red);
-        it.print(120,120,id(clock_font),red,TextAlign::CENTER,"!");
-        return;
-      }
-      if (active==View::voice) {
-        line(52,"SPRACHASSISTENT",blue);
-        Segment{55,66,35,170}.draw(it,orange);
-        Segment{55,66,215,350}.draw(it,purple);
-        line(120,id(voice_phase)==1?"Ich hoere zu":id(voice_phase)==2?"Verarbeitung":
-                 id(voice_phase)==3?"Antwort":"Bereitschaft",white);
-        line(175,"Tippen: Stopp",grey);
-        return;
-      }
-      if (active==View::clock_alarm) {
-        const int slot=id(alarm_slot);
-        const int minute=int(slot==0?id(alarm_minute).state:slot==1?id(alarm_minute_2).state:id(alarm_minute_3).state);
-        const int days=int(slot==0?id(alarm_days).state:slot==1?id(alarm_days_2).state:id(alarm_days_3).state);
-        const bool enabled=slot==0?id(alarm_enabled).state:slot==1?id(alarm_enabled_2).state:id(alarm_enabled_3).state;
-        it.printf(126,48,id(small_font),blue,TextAlign::CENTER,"WECKER %d/3",slot+1);
-        it.printf(126,96,id(clock_font),white,TextAlign::CENTER,"%02d:%02d",minute/60,minute%60);
-        line(128,days==0?"Einmal":days==127?"Taeglich":days==31?"Mo-Fr":days==96?"Sa-So":"Wochentage",grey);
-        const bool beacon=slot==0?id(alarm_mode).current_option()=="Beacon":
-                          slot==1?id(alarm_mode_2).current_option()=="Beacon":id(alarm_mode_3).current_option()=="Beacon";
-        button(secondary_button,beacon?"BLE":"POD",blue);
-        button(days_button,"Tage",purple);
-        button(next_button,"WECH",purple);
-        button(minus_button,"-5",blue);
-        button(plus_button,"+5",orange);
-        button(alarm_toggle,enabled?"AN":"AUS",enabled?orange:grey);
-        return;
-      }
-      if (active==View::anchor) {
-        line(48,"ANKER / BLE",blue);
-        if (id(anchor_diag_page)==0) {
-          line(75,"${pod_profile}",white);
-          line(96,id(anchor_scan_state)==2?"Scan aktiv":id(anchor_scan_state)==1?"Scan bereit":"Scan aus",grey);
-          if(id(anchor_sample_valid) && ms-id(anchor_sample_ms)<35000U) {
-            it.printf(126,124,id(small_font),orange,TextAlign::CENTER,"RSSI %.0f dBm",id(anchor_sample_rssi));
-            it.printf(126,146,id(small_font),white,TextAlign::CENTER,"AVG %.0f dBm",id(anchor_avg));
-            it.printf(126,165,id(small_font),grey,TextAlign::CENTER,"Alter %lus",(unsigned long)((ms-id(anchor_sample_ms))/1000));
-          } else line(132,"Keine Messung",grey);
-        } else {
-          line(75,online?"HA verbunden":"HA offline",white);
-          // Central status has <= 4 short lines; render only valid bounded text.
-          const auto summary=online?id(anchor_summary).state:std::string{};
-          size_t pos=0;
-          for(int row=0; row<4 && pos<summary.size(); ++row) {
-            size_t end=summary.find('|',pos);
-            if(end==std::string::npos) end=summary.size();
-            line(96+row*18,summary.substr(pos,std::min<size_t>(end-pos,22)).c_str(),grey);
-            pos=end+1;
-          }
-          if(summary.empty() || !online) line(130,"Nicht kalibriert",grey);
-        }
-        button(center_button,"INFO",orange);
-        return;
-      }
-      if (active==View::microphone) {
-        auto &test=akudiko_mic_test::controller;
-        line(48,"MIKROFON",blue);
-        line(84,test.status(),white);
-        if(test.phase()==akudiko_mic_test::Phase::done && test.statistics().samples) {
-          const auto &st=test.statistics();
-          it.printf(126,110,id(small_font),white,TextAlign::CENTER,"P%.0f R%.1f C%.1f%%",
-                    st.peak_percent(),st.rms()*100.0f/32768.0f,st.clip_percent());
-        }
-        it.printf(126,140,id(small_font),grey,TextAlign::CENTER,"%s %d dB",
-                  id(mic_auto_gain).state?"Auto":"Manuell",akudiko_mic_level::controller.gain_db());
-        button(center_button,test.active()?"STOP":"REC",orange);
-        return;
-      }
-      if (active==View::climate) {
-        auto &room=akudiko_room::controller;
-        const bool ready=online && room.matches(id(room_sensor_config).state,id(room_thermostat_config).state);
-        const float actual=room.values().actual(), target=room.values().target;
-        line(48,"RAUMKLIMA",blue);
-        if(ready && std::isfinite(actual)) it.printf(126,91,id(clock_font),white,TextAlign::CENTER,"%.1f",actual);
-        else it.print(126,91,id(clock_font),grey,TextAlign::CENTER,"--.-");
-        line(124,"IST °C",grey);
-        if(ready && std::isfinite(target)) {
-          it.printf(126,150,id(small_font),white,TextAlign::CENTER,"SOLL %.1f °C",target);
-          if(id(room_thermostat_adjustable).state && !id(adjust_room_temperature).is_running()) {
-            button(minus_button,"-",blue); button(plus_button,"+",orange);
-          } else line(173,id(adjust_room_temperature).is_running()?"Warte...":"Nur Anzeige",grey);
-        } else line(150,online?"Kein Sollwert":"HA offline",grey);
-        return;
-      }
-      it.image(120,63,id(brand_logo),ImageAlign::CENTER);
-      if(now.is_valid()) {
-        it.strftime(126,111,id(clock_font),white,TextAlign::CENTER,"%H:%M",now);
-        it.strftime(126,145,id(small_font),grey,TextAlign::CENTER,"%d.%m.%Y",now);
-      } else it.print(126,111,id(clock_font),grey,TextAlign::CENTER,"--:--");
-      line(170,"${pod_profile}",blue);
-      line(190,alarm.snoozed?"Schlummern":alarm.pending>=0?"Wecker wartet":!online?"HA offline":id(va).get_api_connection()==nullptr?"Assist offline":"Bereit",grey);
+      state.voice_phase = id(voice_phase);
+      state.authorization = id(authorization_status).state;
+
+      const akudiko_screens::Fonts fonts{id(label_font), id(value_font), id(title_font), id(big_font)};
+      akudiko_screens::render(it, fonts, state, active);
 
 touchscreen:
   - platform: cst816
@@ -799,8 +713,8 @@ touchscreen:
           const bool tap=dx<=18 && dy<=18 && millis()-id(touch_started_ms)<=900;
           if(id(alert_level).current_option()!="Normal") return;
           if(alarm.ringing) {
-            if(tap && minus_button.contains(x,y)) {alarm.snooze(millis()); id(stop_alarm_audio).execute();}
-            else if(tap && plus_button.contains(x,y)) {alarm.stop(); id(stop_alarm_audio).execute();}
+            if(tap && snooze_button.contains(x,y,touch_margin)) {alarm.snooze(millis()); id(stop_alarm_audio).execute();}
+            else if(tap && stop_button.contains(x,y,touch_margin)) {alarm.stop(); id(stop_alarm_audio).execute();}
             return;
           }
           if(id(boot_animation_active)) return;
@@ -816,17 +730,14 @@ touchscreen:
           if(!tap) return;
           if (id(screen_page)==0) {id(toggle_assist).execute(); return;}
           if (id(screen_page)==2) {
-            if(center_button.contains(x,y)) akudiko_mic_test::controller.tap(millis());
+            if(action_button.contains(x,y,touch_margin)) akudiko_mic_test::controller.tap(millis());
             return;
           }
-          if (id(screen_page)==4) {
-            if(center_button.contains(x,y)) id(anchor_diag_page)=(id(anchor_diag_page)+1)%2;
-            return;
-          }
+          if (id(screen_page)==4) return;
           if(id(screen_page)==3) {
             int slot=id(alarm_slot);
             if(next_button.contains(x,y)) {id(alarm_slot)=(slot+1)%3; return;}
-            if(secondary_button.contains(x,y)) {
+            if(mode_button.contains(x,y)) {
               const auto mode=slot==0?id(alarm_mode).current_option():
                               slot==1?id(alarm_mode_2).current_option():id(alarm_mode_3).current_option();
               auto call=slot==0?id(alarm_mode).make_call():
@@ -838,13 +749,13 @@ touchscreen:
               auto call=slot==0?id(alarm_days).make_call():slot==1?id(alarm_days_2).make_call():id(alarm_days_3).make_call();
               call.set_value(d==0?127:d==127?31:d==31?96:0); call.perform(); return;
             }
-            if(alarm_toggle.contains(x,y)) {
+            if(action_button.contains(x,y)) {
               if(slot==0) id(alarm_enabled).toggle();
               else if(slot==1) id(alarm_enabled_2).toggle();
               else id(alarm_enabled_3).toggle();
-            } else if(minus_button.contains(x,y)||plus_button.contains(x,y)) {
+            } else if(minus_button.contains(x,y,touch_margin)||plus_button.contains(x,y,touch_margin)) {
               const int minute=int(slot==0?id(alarm_minute).state:slot==1?id(alarm_minute_2).state:id(alarm_minute_3).state);
-              const int value=(minute+(minus_button.contains(x,y)?-5:5)+1440)%1440;
+              const int value=(minute+(minus_button.contains(x,y,touch_margin)?-5:5)+1440)%1440;
               auto call=slot==0?id(alarm_minute).make_call():slot==1?id(alarm_minute_2).make_call():id(alarm_minute_3).make_call();
               call.set_value(value); call.perform();
             }
@@ -852,8 +763,8 @@ touchscreen:
           }
           if(id(screen_page)!=1 || !id(room_thermostat_adjustable).state ||
              id(adjust_room_temperature).is_running()) return;
-          if(minus_button.contains(x,y)) id(adjust_room_temperature).execute(-1);
-          else if(plus_button.contains(x,y)) id(adjust_room_temperature).execute(1);
+          if(climate_minus.contains(x,y,touch_margin)) id(adjust_room_temperature).execute(-1);
+          else if(climate_plus.contains(x,y,touch_margin)) id(adjust_room_temperature).execute(1);
       - component.update: screen
 
 binary_sensor:
@@ -1089,6 +1000,8 @@ micro_wake_word:
     channels: [0]
     bits_per_sample: 16
   stop_after_detection: true
+  # Bridges short stalls (flash access, display transfer) without losing audio.
+  ring_buffer_duration: 300ms
   models:
     - model: ${computer_model}
       id: computer_wake_model

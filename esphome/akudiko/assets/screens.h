@@ -1,0 +1,341 @@
+#pragma once
+#include <cmath>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include "esphome/components/font/font.h"
+#include "alarm_schedule.h"
+#include "lcars.h"
+
+// Contents of all views. The firmware fills State from its entities; this file
+// only draws and never reads or changes device state.
+namespace akudiko_screens {
+using namespace akudiko_lcars;
+using esphome::font::Font;
+using esphome::display::TextAlign;
+
+struct Fonts {
+  Font *label, *value, *title, *big;
+};
+
+struct State {
+  uint32_t now_ms{0};
+  bool online{false}, wifi{false}, assist{false};
+  bool time_valid{false};
+  int hour{0}, minute{0}, second{0}, weekday{0}, day{0}, month{0};  // weekday: Monday = 0
+  std::string profile;
+  std::string status;              // short text in the lower right segment
+
+  int next_alarm{-1};              // minute of the day, -1 = none
+  int slot{0}, alarm_minute{0}, alarm_days{0};
+  bool alarm_enabled{false}, alarm_beacon{false};
+
+  bool climate_ready{false}, climate_adjustable{false}, climate_busy{false};
+  float actual{NAN}, target{NAN};
+
+  const char *mic_status{""};
+  bool mic_active{false}, mic_result{false}, mic_auto{false};
+  float mic_peak{0}, mic_rms{0}, mic_clip{0};
+  int mic_gain{0};
+
+  bool scan_enabled{false}, scan_active{false};
+  std::string anchor_summary;      // status|beacon|distance|count, see integration
+  float rssi{NAN};
+  uint32_t rssi_age_ms{0};
+
+  int voice_phase{0};
+  std::string authorization;
+};
+
+inline std::string format(const char *pattern, ...) {
+  char buffer[48];
+  va_list arguments;
+  va_start(arguments, pattern);
+  std::vsnprintf(buffer, sizeof(buffer), pattern, arguments);
+  va_end(arguments);
+  return buffer;
+}
+
+// Upper case for ASCII and the German umlauts (UTF-8, second byte after 0xC3).
+inline std::string upper(std::string text) {
+  for (size_t i = 0; i < text.size(); ++i) {
+    const auto c = static_cast<uint8_t>(text[i]);
+    const bool umlaut = i > 0 && static_cast<uint8_t>(text[i - 1]) == 0xC3 && c >= 0xA0 && c <= 0xBE && c != 0xB7;
+    if ((c >= 'a' && c <= 'z') || umlaut) text[i] = static_cast<char>(c - 0x20);
+  }
+  return text;
+}
+
+// One decimal place with a German decimal comma.
+inline std::string decimal(float value) {
+  std::string text = format("%.1f", value);
+  const size_t point = text.find('.');
+  if (point != std::string::npos) text[point] = ',';
+  return text;
+}
+
+inline std::string field(const std::string &text, int index) {
+  size_t begin = 0;
+  for (; index > 0; --index) {
+    begin = text.find('|', begin);
+    if (begin == std::string::npos) return {};
+    ++begin;
+  }
+  return text.substr(begin, text.find('|', begin) - begin);
+}
+
+inline const char *weekday_name(int weekday) {
+  static constexpr const char *names[] = {"MO", "DI", "MI", "DO", "FR", "SA", "SO"};
+  return weekday >= 0 && weekday < 7 ? names[weekday] : "--";
+}
+
+class Screen {
+ public:
+  Screen(Display &it, const Fonts &fonts, const State &state) : it_(it), font_(fonts), s_(state) {}
+
+  void draw(View view) {
+    switch (view) {
+      case View::climate: return climate();
+      case View::microphone: return microphone();
+      case View::clock_alarm: return alarm_settings();
+      case View::anchor: return anchor();
+      case View::voice: return voice();
+      case View::authorization: return authorization();
+      case View::red_alert: return house_alert(red_palette, "ROT");
+      case View::yellow_alert: return house_alert(yellow_palette, "GELB");
+      case View::wake_alarm: return wake_alarm();
+      case View::denied: return denied();
+      case View::connection: return connection();
+      default: return home();
+    }
+  }
+
+ private:
+  static constexpr int left = 60, right = 206;
+
+  // The background colour is needed to smooth the glyph edges.
+  void text(int x, int y, Font *font, Color color, TextAlign align, const std::string &value,
+            Color background = black) {
+    it_.print(x, y, font, color, align, value.c_str(), background);
+  }
+  int width(Font *font, const std::string &value) {
+    int x, y, w, h;
+    it_.get_text_bounds(0, 0, value.c_str(), font, TextAlign::TOP_LEFT, &x, &y, &w, &h);
+    return w;
+  }
+  std::string clock() const { return s_.time_valid ? format("%02d:%02d", s_.hour, s_.minute) : "--:--"; }
+
+  void frame(const Palette &color, const std::string &title, const std::string &corner,
+             const std::string &action, const char *side = nullptr, bool side_active = true) {
+    color_ = &color;
+    // The left segment names the missing connection unless a page uses it.
+    const bool connection = side == nullptr;
+    if (connection) {
+      side = s_.wifi && !s_.online ? "HA" : "WLAN";
+      side_active = s_.online;
+    }
+    const Color side_color = side_active ? color.accent : connection ? offline : inactive;
+    draw_angle(it_, color, side_color);
+    text(154, 42, font_.label, black, TextAlign::BASELINE_RIGHT, title, color.primary);
+    text(166, 42, font_.label, black, TextAlign::BASELINE_LEFT, corner, color.secondary);
+    text(42, 115, font_.label, black, TextAlign::BASELINE_RIGHT, side, side_color);
+    text(130, 214, font_.label, black, TextAlign::BASELINE_LEFT, action, color.primary);
+  }
+  void heading(const std::string &value, const std::string &note = "") {
+    text(left, 70, font_.label, color_->label, TextAlign::BASELINE_LEFT, value);
+    if (!note.empty()) text(right, 70, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, note);
+  }
+  void big(const std::string &value, const std::string &unit = "") {
+    text(left, 123, font_.big, color_->value, TextAlign::BASELINE_LEFT, value);
+    if (!unit.empty())
+      text(left + width(font_.big, value) + 8, 123, font_.value, color_->unit, TextAlign::BASELINE_LEFT, unit);
+  }
+  // Words instead of a number; long texts use the smaller font.
+  void words(const std::string &value) {
+    Font *font = width(font_.title, value) <= 162 ? font_.title : font_.value;
+    text(left, 114, font, color_->value, TextAlign::BASELINE_LEFT, value);
+  }
+  void row(std::string first, const std::string &second = "") {
+    // A long first text switches to the small font and is cut at the second text.
+    const int available = right - left - (second.empty() ? 0 : width(font_.value, second) + 8);
+    Font *font = width(font_.value, first) <= available ? font_.value : font_.label;
+    while (first.size() > 1 && width(font, first) > available) first.pop_back();
+    text(left, 184, font, color_->value, TextAlign::BASELINE_LEFT, first);
+    text(right, 184, font_.value, color_->detail, TextAlign::BASELINE_RIGHT, second);
+  }
+  void button_shape(const Box &box, Color color) {
+    constexpr int radius = 7;
+    it_.filled_rectangle(box.x + radius, box.y, box.width - 2 * radius, box.height, color);
+    it_.filled_rectangle(box.x, box.y + radius, box.width, box.height - 2 * radius, color);
+    for (const int x : {box.x + radius, box.x + box.width - radius - 1})
+      for (const int y : {box.y + radius, box.y + box.height - radius - 1})
+        it_.filled_circle(x, y, radius, color);
+  }
+  void button(const Box &box, Color color, const std::string &value) {
+    button_shape(box, color);
+    text(box.x + box.width / 2, box.y + (box.height + font_.value->get_capheight()) / 2, font_.value, black,
+         TextAlign::BASELINE_CENTER, value, color);
+  }
+  // Large minus or plus sign, independent of the typeface.
+  void sign_button(const Box &box, Color color, bool plus) {
+    constexpr int length = 18, thickness = 4;
+    button_shape(box, color);
+    const int x = box.x + box.width / 2, y = box.y + box.height / 2;
+    it_.filled_rectangle(x - length / 2, y - thickness / 2, length, thickness, black);
+    if (plus) it_.filled_rectangle(x - thickness / 2, y - length / 2, thickness, length, black);
+  }
+
+  void home() {
+    frame(standard_palette, "AKUDIKO", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "--.--.", s_.status);
+    heading(upper(s_.profile));
+    big(clock());
+    draw_bar(it_, *color_, s_.time_valid ? s_.second / 6 + 1 : 0);
+    row(s_.time_valid ? weekday_name(s_.weekday) : "--",
+        s_.next_alarm < 0 ? "KEIN WECKER" : format("WECKER %02d:%02d", s_.next_alarm / 60, s_.next_alarm % 60));
+  }
+
+  void climate() {
+    const Palette &color = standard_palette;
+    draw_double_angle(it_, color);
+    text(62, 37, font_.label, color.accent, TextAlign::BASELINE_LEFT, "RAUMKLIMA");
+    const std::string value = s_.climate_ready && std::isfinite(s_.actual) ? decimal(s_.actual) : "--,-";
+    text(62, 89, font_.big, color.value, TextAlign::BASELINE_LEFT, value);
+    text(62 + width(font_.big, value) + 8, 89, font_.value, color.unit, TextAlign::BASELINE_LEFT, "°C");
+
+    const bool target = s_.climate_ready && std::isfinite(s_.target);
+    text(68, 158, font_.label, color.label, TextAlign::BASELINE_LEFT, "SOLL");
+    text(199, 158, font_.value, color.label, TextAlign::BASELINE_RIGHT, target ? decimal(s_.target) + " °C" : "--,- °C");
+    if (target && s_.climate_adjustable && !s_.climate_busy) {
+      sign_button(climate_minus, color.accent, false);
+      sign_button(climate_plus, color.primary, true);
+    } else {
+      text(68, 190, font_.value, color.value, TextAlign::BASELINE_LEFT,
+           !s_.online ? "HA OFFLINE" : !target ? "KEIN SOLLWERT" : s_.climate_busy ? "ÜBERTRAGUNG" : "NUR ANZEIGE");
+    }
+    text(130, 222, font_.label, color.accent, TextAlign::BASELINE_CENTER, clock());
+  }
+
+  void microphone() {
+    frame(standard_palette, "MIKROFON", s_.mic_gain < 0 ? "-- DB" : format("%d DB", s_.mic_gain),
+          s_.mic_active ? "STOPP" : "TEST", s_.mic_auto ? "AUTO" : "MAN.", s_.mic_auto);
+    heading(upper(s_.mic_status));
+    big(s_.mic_result ? format("%.0f", s_.mic_peak) : "--", "% PEAK");
+    draw_bar(it_, *color_, s_.mic_result ? static_cast<int>(std::ceil(s_.mic_peak / 10.0f)) : 0);
+    row(s_.mic_result ? "RMS " + decimal(s_.mic_rms) : "RMS --",
+        s_.mic_result ? "CLIP " + decimal(s_.mic_clip) : "CLIP --");
+  }
+
+  void alarm_settings() {
+    const int days = s_.alarm_days;
+    frame(standard_palette, format("WECKER %d/3", s_.slot + 1), clock(), s_.alarm_enabled ? "AN" : "AUS",
+          s_.alarm_beacon ? "BLE" : "POD");
+    if (!s_.alarm_enabled) {
+      action_button.draw(it_, inactive);
+      text(130, 214, font_.label, black, TextAlign::BASELINE_LEFT, "AUS", inactive);
+    }
+    text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, "TAGE", color_->highlight);
+    heading(days == 0 ? "EINMALIG" : days == 127 ? "TÄGLICH" : days == 31 ? "MO–FR" : days == 96 ? "SA–SO" : "WOCHENTAGE");
+    big(format("%02d:%02d", s_.alarm_minute / 60, s_.alarm_minute % 60));
+    // Seven weekday segments, Monday first.
+    for (int day = 0; day < 7; ++day)
+      it_.filled_rectangle(left + day * 21, 137, 18, 12, days & (1 << day) ? color_->bar : color_->bar_off);
+    button(minus_button, color_->accent, "−5");
+    button(plus_button, color_->primary, "+5");
+  }
+
+  void anchor() {
+    frame(standard_palette, "ANKER", clock(), !s_.scan_enabled ? "AUS" : s_.scan_active ? "SCAN" : "BEREIT",
+          "BLE", s_.scan_enabled);
+    const std::string summary = s_.online ? s_.anchor_summary : "";
+    const std::string distance = field(summary, 2), count = field(summary, 3);
+    const bool measured = std::isfinite(s_.rssi);
+    text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, count.empty() ? "-" : count, color_->highlight);
+    heading(!s_.online ? "HA OFFLINE" : summary.empty() ? "WARTE AUF HA" : upper(field(summary, 0)),
+            measured ? format("%u S", static_cast<unsigned>(s_.rssi_age_ms / 1000)) : "");
+    if (!measured) big("--", "DBM");
+    else if (distance.empty()) big(format("%.0f", s_.rssi), "DBM");
+    else big(distance, "M");
+    // -100 dBm (no segment) to -40 dBm (all segments).
+    draw_bar(it_, *color_, measured ? std::max(0, std::min(10, static_cast<int>((s_.rssi + 100.0f) / 6.0f))) : 0);
+    const std::string beacon = upper(field(summary, 1));
+    if (measured) row(beacon.empty() ? "BEACON" : beacon, format("%.0f DBM", s_.rssi));
+    else row("KEIN EMPFANG");
+  }
+
+  void voice() {
+    frame(standard_palette, "ASSIST", clock(), "STOPP");
+    heading("SPRACHASSISTENT");
+    const int phase = s_.voice_phase;
+    words(phase == 1 ? "ICH HÖRE ZU" : phase == 2 ? "VERARBEITUNG" : phase == 3 ? "ANTWORT" : "BEREITSCHAFT");
+    draw_bar(it_, *color_, phase == 1 ? 4 : phase == 2 ? 7 : phase == 3 ? 10 : 1);
+    row("TIPPEN", "BEENDET");
+  }
+
+  void authorization() {
+    frame(standard_palette, "ZUGANG", clock(), "HA");
+    heading("AUTORISIERUNG");
+    words(upper(s_.authorization));
+    row("VERWALTUNG", "IN HA");
+  }
+
+  void denied() {
+    frame(red_palette, "ZUGANG", clock(), "FEHLER");
+    heading("ANFRAGE");
+    words("ABGELEHNT");
+    draw_bar(it_, *color_, 10);
+  }
+
+  void connection() {
+    frame(standard_palette, "NETZWERK", clock(), s_.online ? "BEREIT" : "WARTEN");
+    heading("VERBINDUNG");
+    words(s_.online ? "HA VERBUNDEN" : "HA OFFLINE");
+    draw_bar(it_, *color_, (s_.wifi ? 4 : 0) + (s_.online ? 3 : 0) + (s_.assist ? 3 : 0));
+    row(s_.time_valid ? "ZEIT OK" : "ZEIT --", s_.assist ? "ASSIST OK" : "ASSIST --");
+  }
+
+  void house_alert(const Palette &color, const char *level) {
+    frame(color, "SYSTEMALARM", clock(), "ALARM");
+    heading("HAUSALARM");
+    big(level);
+    draw_bar(it_, *color_, 10);
+    row("HA GESTEUERT");
+  }
+
+  void wake_alarm() {
+    frame(standard_palette, "WECKER", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "", "ALARM");
+    heading("WECKER KLINGELT");
+    big(clock());
+    button(snooze_button, color_->accent, "5 MIN");
+    button(stop_button, color_->primary, "STOPP");
+  }
+
+  Display &it_;
+  const Fonts &font_;
+  const State &s_;
+  const Palette *color_{&standard_palette};
+};
+
+inline void render(Display &it, const Fonts &fonts, const State &state, View view) {
+  Screen(it, fonts, state).draw(view);
+}
+
+// Minutes until each enabled schedule decide which alarm is shown as the next one.
+inline int next_alarm(const akudiko_alarm::Schedule *schedules, int count, int weekday, int minute) {
+  int best = -1, best_wait = 8 * 1440;
+  for (int i = 0; i < count; ++i) {
+    const auto &schedule = schedules[i];
+    if (!schedule.enabled) continue;
+    for (int offset = 0; offset <= 7; ++offset) {
+      const int wait = offset * 1440 + schedule.minute - minute;
+      if (wait <= 0 || (schedule.days && !(schedule.days & (1 << ((weekday + offset) % 7))))) continue;
+      if (wait < best_wait) {
+        best_wait = wait;
+        best = schedule.minute;
+      }
+      break;
+    }
+  }
+  return best;
+}
+}  // namespace akudiko_screens

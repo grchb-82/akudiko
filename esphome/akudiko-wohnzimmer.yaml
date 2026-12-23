@@ -6,8 +6,6 @@ substitutions:
 
 packages:
   firmware: !include akudiko/firmware.yaml
-  # Optional BLE anchor (only after setting the beacon MAC in this profile).
-  # ble_anchor: !include akudiko/ble_anchor.yaml
 
 api:
   encryption:

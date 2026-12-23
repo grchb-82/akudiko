@@ -31,6 +31,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         management.start_bluetooth()
         if management.smoke_active():
             await management.broadcast("Rot")
+        # Registrations and revocations reach the pods without waiting.
+        await management.update_summaries()
 
     entry.async_on_unload(entry.add_update_listener(options_updated))
 

@@ -20,6 +20,7 @@
           "pod": "Add or edit pod",
           "remove": "Remove pod",
           "beacon": "Register / revoke beacon",
+          "calibrate": "Calibrate beacon at 1 m",
           "pi_anchor": "Raspberry Pi anchor",
           "alarm": "House alerts and corridor lights"
         }
@@ -68,8 +69,15 @@
         }
       },
       "beacon": {
+        "title": "Choose beacon",
+        "description": "Edit an existing beacon or register a new one.",
+        "data": {
+          "beacon": "Beacon"
+        }
+      },
+      "beacon_details": {
         "title": "Manage beacon",
-        "description": "Consent required. Re-enter the same label to edit; disable consent to remove. Allow alarm destination pods explicitly.",
+        "description": "Beacon: {beacon}. The registration is transferred to all pods automatically; no ESPHome setting is required. Consent required. Disable consent to remove the registration. Allow alarm destination pods explicitly.",
         "data": {
           "label": "Beacon ID",
           "address": "BLE MAC",
@@ -79,6 +87,14 @@
           "calibrated": "Calibration confirmed",
           "reference": "RSSI at 1 m (dBm)",
           "exponent": "Path loss exponent"
+        }
+      },
+      "calibrate": {
+        "title": "Calibrate beacon",
+        "description": "Place the beacon 1 m in front of the selected pod with a clear line of sight, wait at least one minute, then submit. The measured level becomes the reference.",
+        "data": {
+          "beacon": "Beacon",
+          "device_id": "Measuring pod"
         }
       },
       "pi_anchor": {
@@ -110,14 +126,29 @@
       "area": "Selected area does not match the device assignment.",
       "duplicate_area": "A pod is already registered for this area.",
       "coordinates": "Invalid coordinates or calibration.",
-      "beacon_invalid": "Invalid beacon configuration.",
+      "beacon_label": "Beacon ID is invalid or already in use. Lower-case letters, digits, hyphen and underscore are allowed.",
+      "beacon_address": "BLE MAC is invalid or already registered (format AA:BB:CC:DD:EE:FF).",
+      "beacon_pod": "Select registered pods only.",
+      "beacon_consent": "Registration requires consent.",
+      "beacon_reference": "RSSI at 1 m must be between -100 and -20 dBm.",
+      "beacon_exponent": "Path loss exponent must be between 1.5 and 5.",
+      "beacon_limit": "At most 10 beacons are supported.",
+      "no_measurement": "No recent measurement of this beacon at this pod. Check distance, battery and the switch \"AKUDIKO Anker Messung\".",
       "anchor_invalid": "Invalid Bluetooth source or coordinates.",
       "alarm_invalid": "Invalid smoke source or light."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO pods found. Install the current ESPHome firmware first.",
       "no_registered_pods": "No registered pods.",
-      "no_areas": "Classify areas first."
+      "no_areas": "Classify areas first.",
+      "no_beacons": "No beacons registered."
+    }
+  },
+  "selector": {
+    "beacon": {
+      "options": {
+        "new": "Register new beacon"
+      }
     }
   },
   "services": {

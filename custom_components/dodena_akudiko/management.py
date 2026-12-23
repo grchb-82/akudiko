@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 
 from .anchors import Anchors, distance
 from .authorization import Authorizations
+from .beacons import decode_measurements, encode_list
+from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .policy import Denied
 
 _LOGGER = logging.getLogger(__name__)
@@ -17,6 +19,7 @@ BEACON = "AKUDIKO Wecker Beacon-ID"
 REMOTE = "AKUDIKO Beacon Wecker ausloesen"
 ACK = "AKUDIKO Beacon Wecker bestaetigt"
 ALARM_STATUS = "AKUDIKO Wecker Status"
+MEASURING = "AKUDIKO Anker Messung"
 MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}\Z")
 LABEL = re.compile(r"[a-z0-9_-]{1,48}\Z")
 
@@ -28,7 +31,6 @@ class Management:
         self.auth = Authorizations()
         self.cancel_bluetooth = []
         self.routing = set()
-        self.last_summary = {}
         self.alert_level = "Normal"
         self.alert_managed = False
         self.alert_lock = asyncio.Lock()
@@ -40,7 +42,6 @@ class Management:
         self.cancel_bluetooth.clear()
         self.auth.clear()
         self.anchors.clear()
-        self.last_summary.clear()
 
     def authorized_areas(self, pod):
         return frozenset(area for area in self.c.options.get("private_areas", [])
@@ -56,7 +57,9 @@ class Management:
         self.c.verify_origin(pod)
         entity=pod_entity(self.c.hass,pod,domain,name)
         state=self.c.hass.states.get(entity) if entity else None
-        if not state or state.state in {"unavailable","unknown"}:
+        # "unknown" is the regular state of a text that was never written and of
+        # a button that was never pressed. Only "unavailable" means unreachable.
+        if not state or state.state=="unavailable":
             raise Denied("pod endpoint unavailable")
         async with asyncio.timeout(3):
             await self.c.hass.services.async_call(domain,service,{"entity_id":entity,**data},blocking=True)
@@ -112,25 +115,18 @@ class Management:
 
     def record_pod(self,pod,state):
         from .coordinator import pod_entity
-        from .const import BEACON_NAME, RSSI_NAME
         try:
             self.c.verify_origin(pod)
-            if pod_entity(self.c.hass,pod,"sensor",RSSI_NAME)!=state.entity_id:
+            if pod_entity(self.c.hass,pod,"sensor",MEASUREMENT_NAME)!=state.entity_id:
                 return
-            beacon=self.state(pod,"sensor",BEACON_NAME)
-            config=self.c.options.get("beacons",{}).get(beacon,{})
-            if not config.get("consent") or self.state(pod,"switch","AKUDIKO Anker Messung")!="on":
-                self.anchors.samples.pop((pod,beacon),None)
+            if self.state(pod,"switch",MEASURING)!="on":
                 return
             cfg=self.c.options["pods"][pod]
             age=(datetime.now(timezone.utc)-state.last_updated).total_seconds()
             if not 0<=age<=5:
                 return
-            try:
-                raw=float(state.state)
-            except ValueError:
-                raw=float("nan")
-            self.anchors.record(pod,beacon,cfg.get("coordinates"),raw,cfg.get("rssi_offset",0))
+            for beacon,rssi in decode_measurements(state.state,self.c.options.get("beacons",{})).items():
+                self.anchors.record(pod,beacon,cfg.get("coordinates"),rssi,cfg.get("rssi_offset",0))
         except (Denied,TypeError,ValueError):
             return
 
@@ -153,28 +149,56 @@ class Management:
             await self._update_summaries()
 
     async def _update_summaries(self):
-        beacons=self.c.options.get("beacons",{})
-        for pod,cfg in self.c.options.get("pods",{}).items():
-            # Read only this pod's anchor measurement; never send person coordinates to a pod.
-            label=self.state(pod,"sensor","AKUDIKO Anker Beacon-ID")
-            samples=[s for s in self.anchors.fresh(label) if s.anchor==pod and self.state(pod,"switch","AKUDIKO Anker Messung")=="on"]
-            bc=beacons.get(label,{})
-            coords=cfg.get("coordinates")
-            lines=[f"Beacons: {sum(bool(b.get('consent')) for b in beacons.values())}",
-                   label[:20] if bc.get("consent") else "Kein Beacon",
-                   "XYZ "+"/".join(f"{v:.1f}" for v in coords) if coords else "XYZ nicht vermessen",
-                   "Distanz nicht kalibr."]
-            if samples and coords and bc.get("calibrated"):
-                d=distance(samples[0].mean+samples[0].offset,bc["reference"],bc["exponent"])
-                lines[-1]=f"Distanz ca. {d:.1f} m"
-            summary="|".join(lines)
-            if self.last_summary.get(pod)==summary and self.state(pod,"text",SUMMARY)==summary:
-                continue
-            try:
-                await self.set_pod_entity(pod,"text",SUMMARY,"set_value",value=summary)
-                self.last_summary[pod]=summary
-            except Exception:
-                _LOGGER.debug("Pod diagnostic endpoint unavailable")
+        beacon_list=encode_list(self.c.options.get("beacons",{}))
+        for pod in self.c.options.get("pods",{}):
+            # A restarted pod reports "unknown" and receives the list again.
+            await self._sync_text(pod,BEACON_LIST_NAME,beacon_list)
+            await self._sync_text(pod,SUMMARY,self.anchor_summary(pod))
+
+    async def _sync_text(self,pod,name,value):
+        """Write a pod text only if the pod does not already report this value."""
+        if self.state(pod,"text",name)==value:
+            return
+        try:
+            await self.set_pod_entity(pod,"text",name,"set_value",value=value)
+        except Exception:
+            _LOGGER.debug("Pod text endpoint unavailable: %s",name)
+
+    def reference_level(self,pod,beacon):
+        """Latest scan mean of one beacon at one pod, corrected by the pod offset."""
+        sample=next((s for s in self.anchors.fresh(beacon) if s.anchor==pod),None)
+        return round(sample.rssi+sample.offset,1) if sample else None
+
+    async def release_pod(self,pod):
+        """Stop beacon measurements of a pod that is about to be removed."""
+        await self._sync_text(pod,BEACON_LIST_NAME,"")
+
+    def anchor_summary(self,pod):
+        """Return ``status|beacon|distance|count`` for the pod display.
+
+        Reads only this pod's own measurements; positions are never sent to a pod.
+        """
+        beacons={label:b for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")}
+        measuring=self.state(pod,"switch",MEASURING)=="on"
+        samples=[s for s in self.anchors.fresh() if s.anchor==pod and s.beacon in beacons] if measuring else []
+        nearest=max(samples,key=lambda s:s.mean+s.offset,default=None)
+        calibration=beacons.get(nearest.beacon,{}) if nearest else {}
+        beacon_calibrated=(calibration.get("calibrated") if nearest
+                           else any(b.get("calibrated") for b in beacons.values()))
+        # Name the first missing step; reception does not affect calibration.
+        if not beacons:
+            status="Kein Beacon"
+        elif not self.c.options["pods"][pod].get("coordinates"):
+            status="Nicht vermessen"
+        elif not beacon_calibrated:
+            status="Beacon offen"
+        else:
+            status="Kalibriert"
+        reach=""
+        if nearest and calibration.get("calibrated"):
+            meters=distance(nearest.mean+nearest.offset,calibration["reference"],calibration["exponent"])
+            reach=f"{min(meters,99.9):.1f}".replace(".",",")
+        return "|".join((status,nearest.beacon[:14] if nearest else "",reach,str(len(beacons))))
 
     async def route_alarm(self,pod,stamp):
         if pod in self.routing:
@@ -188,7 +212,7 @@ class Management:
             if not config.get("consent") or config.get("owner_pod")!=pod:
                 return
             for sample in self.anchors.fresh(beacon):
-                if sample.anchor!="ha-pi" and self.state(sample.anchor,"switch","AKUDIKO Anker Messung")!="on":
+                if sample.anchor!="ha-pi" and self.state(sample.anchor,"switch",MEASURING)!="on":
                     self.anchors.samples.pop((sample.anchor,beacon),None)
             position=self.anchors.position(beacon,config)
             if position is None:

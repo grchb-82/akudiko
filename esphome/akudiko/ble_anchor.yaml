@@ -1,69 +1,72 @@
-# Optional, not loaded by the shipped profile. Add an explicit beacon MAC in
-# that profile as substitution akudiko_beacon_mac; no discovery of other MACs.
-# Passive short scans; off by default after every boot.
-substitutions:
-  akudiko_beacon_label: akudiko-beacon-1
+# BLE anchor of a pod, loaded by firmware.yaml.
+# Beacons are registered in the Home Assistant integration only. The integration
+# transfers the list to the pod; no MAC address is configured in ESPHome.
+# Passive short scans, paused during voice, microphone test and alarm activity.
+
+# Keep internal RAM available for audio and Wi-Fi.
+esp32_ble:
+  use_psram: true
 
 esp32_ble_tracker:
   id: akudiko_ble
-  on_scan_end:
-    - lambda: |-
-        id(akudiko_anchor_scanning) = false;
-        id(anchor_scan_state)=id(anchor_scan_enabled).state?1:0;
   scan_parameters:
     active: false
     continuous: false
-    duration: 3s
-    interval: 320ms
-    window: 30ms
+    duration: 5s
+  on_ble_advertise:
+    - then:
+        - lambda: akudiko_beacon::registry.sample(x.address_uint64(), x.get_rssi());
+  on_scan_end:
+    - lambda: |-
+        if (!id(akudiko_anchor_scanning)) return;
+        id(akudiko_anchor_scanning) = false;
+        const auto report = akudiko_beacon::registry.finish_scan(millis());
+        if (!report.empty()) id(anchor_measurements).publish_state(report);
+
 globals:
   - id: akudiko_anchor_scanning
     type: bool
     restore_value: false
     initial_value: "false"
-sensor:
-  - platform: ble_rssi
-    id: akudiko_beacon_rssi
-    name: AKUDIKO Anker RSSI
-    entity_category: diagnostic
-    force_update: true
+
+text:
+  # Written by the integration. Not stored in flash: the integration restores
+  # the list after every restart, so a revoked beacon cannot come back.
+  - platform: template
+    id: beacon_list
+    name: AKUDIKO Beacon Liste
+    optimistic: true
+    mode: password
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: config
     on_value:
       - lambda: |-
-          id(anchor_sample_valid) = std::isfinite(x);
-          id(anchor_sample_rssi) = x;
-          if(std::isfinite(x)) id(anchor_avg)=std::isfinite(id(anchor_avg)) ? 0.75f*id(anchor_avg)+0.25f*x : x;
-          id(anchor_sample_ms) = millis();
-    filters:
-      - throttle: 500ms
-    mac_address: ${akudiko_beacon_mac}
+          if (!akudiko_beacon::registry.configure(x)) {
+            ESP_LOGW("akudiko_beacon", "Invalid beacon list rejected");
+          } else {
+            ESP_LOGI("akudiko_beacon", "%u registered beacons",
+                     static_cast<unsigned>(akudiko_beacon::registry.size()));
+          }
+
 text_sensor:
   - platform: template
-    name: AKUDIKO Anker Beacon-ID
+    id: anchor_measurements
+    name: AKUDIKO Anker Messwerte
     entity_category: diagnostic
-    update_interval: 30s
-    lambda: return std::string("${akudiko_beacon_label}");
+    update_interval: never
+
 switch:
+  # Without a registered beacon no scan takes place, regardless of this switch.
   - platform: template
     id: anchor_scan_enabled
     name: AKUDIKO Anker Messung
     entity_category: config
     optimistic: true
-    restore_mode: ALWAYS_OFF
-    turn_on_action:
-      - lambda: id(anchor_scan_state)=1;
-    turn_off_action:
-      - if:
-          condition:
-            lambda: return id(akudiko_anchor_scanning);
-          then:
-            - lambda: |-
-                id(akudiko_anchor_scanning)=false;
-                id(anchor_scan_state)=1;
-            - esp32_ble_tracker.stop_scan: {id: akudiko_ble}
-      - lambda: |-
-          id(anchor_scan_state)=0;
-          id(anchor_avg)=NAN;
-          id(akudiko_beacon_rssi).publish_state(NAN);
+    restore_mode: RESTORE_DEFAULT_ON
+
 interval:
   - interval: 30s
     then:
@@ -73,7 +76,8 @@ interval:
               - switch.is_on: anchor_scan_enabled
               - wifi.connected:
               - lambda: |-
-                  return id(ha_api).is_connected_with_state_subscription() &&
+                  return !akudiko_beacon::registry.empty() &&
+                         id(ha_api).is_connected_with_state_subscription() &&
                          !id(boot_animation_active) &&
                          !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal" &&
                          !id(va).is_running() &&
@@ -82,8 +86,8 @@ interval:
                          id(local_speaker).is_stopped();
           then:
             - lambda: |-
-                id(akudiko_anchor_scanning)=true;
-                id(anchor_scan_state)=2;
+                id(akudiko_anchor_scanning) = true;
+                akudiko_beacon::registry.begin_scan();
             - esp32_ble_tracker.start_scan:
                 id: akudiko_ble
                 continuous: false
@@ -91,18 +95,16 @@ interval:
     then:
       - if:
           condition:
-            and:
-              - switch.is_on: anchor_scan_enabled
-              - lambda: |-
-                  return id(akudiko_anchor_scanning) &&
-                         (!id(ha_api).is_connected_with_state_subscription() ||
-                          akudiko_alarm::runtime.ringing || id(alert_level).current_option()!="Normal" ||
-                          id(va).is_running() ||
-                          id(start_assist_with_cue).is_running() ||
-                          akudiko_mic_test::controller.active() ||
-                          !id(local_speaker).is_stopped());
+            lambda: |-
+              return id(akudiko_anchor_scanning) &&
+                     (!id(anchor_scan_enabled).state ||
+                      !id(ha_api).is_connected_with_state_subscription() ||
+                      akudiko_alarm::runtime.ringing || id(alert_level).current_option()!="Normal" ||
+                      id(va).is_running() ||
+                      id(start_assist_with_cue).is_running() ||
+                      akudiko_mic_test::controller.active() ||
+                      !id(local_speaker).is_stopped());
           then:
-            - lambda: |-
-                id(akudiko_anchor_scanning)=false;
-                id(anchor_scan_state)=1;
+            # An interrupted scan is discarded, not reported.
+            - lambda: id(akudiko_anchor_scanning) = false;
             - esp32_ble_tracker.stop_scan: {id: akudiko_ble}

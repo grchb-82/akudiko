@@ -9,8 +9,8 @@ DENIAL_NAME = "AKUDIKO Sprachsteuerung abgelehnt"
 SENSOR_CONFIG_NAME = "Raum Temperaturfuehler Entity-ID"
 THERMOSTAT_CONFIG_NAME = "Raum Thermostat Entity-ID"
 APPLY_NAME = "Raumzuordnung uebernehmen"
-RSSI_NAME = "AKUDIKO Anker RSSI"
-BEACON_NAME = "AKUDIKO Anker Beacon-ID"
+MEASUREMENT_NAME = "AKUDIKO Anker Messwerte"
+BEACON_LIST_NAME = "AKUDIKO Beacon Liste"
 DENIED = "AKUDIKO_DENIED"
 MAX_EVENT_AGE = 5
 # Deliberately narrow direct-control surface. No arbitrary service, scripts,

@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.15**
-- Home Assistant custom integration: **0.1.2**
+- ESPHome desktop firmware: **0.1.16**
+- Home Assistant custom integration: **0.1.3**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -19,7 +19,7 @@ Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder 
    ├── akudiko-wohnzimmer.yaml
    └── akudiko/
        ├── firmware.yaml
-       ├── ble_anchor.yaml          # optional, nicht aktiviert
+       ├── ble_anchor.yaml          # BLE-Messung, von firmware.yaml geladen
        └── assets/
    ```
 
@@ -55,25 +55,33 @@ Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Mod
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.15 / 0.1.2
+## 5. Update auf 0.1.16 / 0.1.3
 
 Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
+
+Firmware und Integration gemeinsam aktualisieren, da sich die Übertragung der Beacon-Messwerte geändert hat. Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
 
 Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
 
 ## 6. Display und Bedienung
 
-Horizontal wischen wechselt zyklisch durch fünf Ansichten. Die linke Kurve läuft konzentrisch um den Displaymittelpunkt (120,120) und geht am oberen Scheitelpunkt tangential in die horizontale Leiste über. Touchsegmente verwenden dieselbe Geometrie wie die Darstellung.
+Horizontal wischen wechselt zyklisch durch fünf Ansichten. Die Anzeige verwendet zwei Rahmen: den Winkel mit farbigem Band oben, links und unten sowie den Doppelwinkel mit zwei Feldern für das Raumklima. Touchflächen verwenden dieselbe Geometrie wie die Darstellung.
 
-| Ansicht | Bedienung |
+| Ansicht | Anzeige und Bedienung |
 |---|---|
-| Uhr | Zeit, Datum, Logo, Profilname, Verbindungsstatus; tippen für Assist |
-| Raumklima | Isttemperatur, kleiner Sollwert; Minus/Plus bei freigegebenem Thermostat |
-| Mikrofontest | REC startet lokale fünfsekündige Aufnahme, STOP bricht ab; Peak/RMS/Clipping und Gain |
-| Wecker | WECH wechselt Slot; ±5 stellt die Zeit; AN/AUS aktiviert; POD/BLE wählt Modus; Tage wechselt Tagesmuster |
-| Anker | Scanstatus, RSSI, Mittelwert und Alter; INFO wechselt zu zentralen Koordinaten/Kalibrierung, Beacon-ID und Anzahl |
+| Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; tippen für Assist |
+| Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat |
+| Mikrofontest | Feld unten rechts startet die lokale fünfsekündige Aufnahme bzw. bricht ab; Peak, RMS, Clipping und Verstärkung |
+| Wecker | Titel oben wechselt den Wecker; POD/BLE wählt den Modus; TAGE wechselt das Tagesmuster; −5/+5 stellt die Zeit; Feld unten rechts schaltet AN/AUS |
+| Anker | Kalibrierstatus, Distanz oder RSSI, Alter der Messung, stärkster Beacon, Anzahl registrierter Beacons, Scanstatus |
 
-Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte Anfrage (Symbol und vorhandener Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+Das linke blaue Feld zeigt die Verbindung. Es wird rot und nennt WLAN oder HA, wenn diese Verbindung fehlt.
+
+Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte Anfrage (Hinweis und vorhandener Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+
+### Aktivierungswort
+
+Die „Mikrofon Pegelautomatik“ hält die Verstärkung zwischen 36 und 66 dB. Einzelne laute Geräusche verändern sie nicht. Nach anhaltender Übersteuerung kehrt sie in ruhigen Phasen auf mindestens 48 dB zurück. Die Empfindlichkeit lässt sich mit „Computer Erkennungsschwelle“ anpassen: niedriger bei ausbleibender Erkennung, höher bei Fehlauslösungen.
 
 ## 7. Wecker
 
@@ -95,25 +103,26 @@ Nach fünf Fehlversuchen pro Pod innerhalb von zwei Minuten wird die Eingabe ges
 
 ## 9. Beacon und Raspberry Pi als weiterer Anker
 
-In Integrationsoptionen „Beacon registrieren / widerrufen“ eine vereinbarte Beacon-ID (Kleinbuchstaben, Zahlen, Bindestrich/Unterstrich), BLE-MAC, zuständigen Pod, erlaubte Alarm-Zielpods und ausdrückliche Einwilligung wählen. Wiederholte Eingabe derselben ID bearbeitet die Registrierung. Ohne Einwilligung wird sie entfernt. Aktiviere Kalibrierung erst nach Messung des eigenen Beacons (RSSI in 1 m Abstand und Pfadverlustexponent); keine Beispielparameter als echte Kalibrierung markieren.
+Beacons werden ausschließlich in der Integration angelegt. In ESPHome ist keine Einstellung nötig: Die Integration überträgt die Registrierungen an alle Pods, auch nach einem Pod-Neustart. Die Pods messen dann automatisch.
 
-Optionales Scanpaket je ESPHome-Profil:
+1. **Beacon registrieren:** In den Integrationsoptionen „Beacon registrieren / widerrufen“ eine Beacon-ID (Kleinbuchstaben, Zahlen, Bindestrich/Unterstrich), BLE-MAC, zuständigen Pod, erlaubte Alarm-Zielpods und ausdrückliche Einwilligung angeben. Der Beacon muss eine feste MAC-Adresse senden. Bis zu zehn Beacons sind möglich. Zum Bearbeiten den vorhandenen Beacon auswählen; ohne Einwilligung wird er entfernt.
+2. **Anker vermessen:** Unter „Pod hinzufügen oder bearbeiten“ für jeden Pod X/Y/Z in Metern eintragen und „Anker vermessen“ aktivieren.
+3. **Beacon kalibrieren:** Beacon mit freier Sicht 1 m vor einen Pod legen, mindestens eine Minute warten und „Beacon in 1 m Abstand kalibrieren“ ausführen. Der gemessene Pegel wird als Referenz übernommen. Referenz und Pfadverlustexponent lassen sich im Beacon-Dialog auch von Hand eintragen.
 
-```yaml
-substitutions:
-  akudiko_beacon_mac: !secret akudiko_beacon_mac
-  akudiko_beacon_label: akudiko-beacon-1
+Die Anker-Ansicht und die Entität „AKUDIKO Anker Status“ nennen den jeweils nächsten fehlenden Schritt:
 
-packages:
-  firmware: !include akudiko/firmware.yaml
-  ble_anchor: !include akudiko/ble_anchor.yaml
-```
+| Status | Bedeutung |
+|---|---|
+| Kein Beacon | Kein Beacon mit Einwilligung registriert |
+| Nicht vermessen | Für diesen Pod fehlen die Koordinaten |
+| Beacon offen | Beacon noch nicht kalibriert |
+| Kalibriert | Anker vermessen und Beacon kalibriert, unabhängig vom aktuellen Empfang |
 
-Oben sind nur die zusätzlichen Profilwerte gezeigt; vorhandenen Gerätenamen und Secrets nicht ersetzen. Jeder ESPHome-Anker misst derzeit **einen** ausdrücklich konfigurierten Beacon. Die MAC und zentrale Beacon-ID müssen zur selben Registrierung gehören. Der Messschalter startet nach jedem Neustart aus. Bei Sprach-, Mikrofontest- oder Alarmaktivität wird die Messung unterbrochen. Nur aktuelle Messwerte werden zentral verarbeitet; die HA Recorder-Konfiguration kann die RSSI- und Beacon-Entitäten ggf. historisieren, bei Bedarf ausschließen.
+Jeder Pod misst alle 30 Sekunden für fünf Sekunden. Bei Sprach-, Mikrofontest- oder Alarmaktivität wird die Messung unterbrochen; der Schalter „AKUDIKO Anker Messung“ schaltet sie ganz ab. Nicht registrierte BLE-Geräte werden weder gespeichert noch gemeldet. Nur aktuelle Messwerte werden zentral verarbeitet; die HA-Recorder-Konfiguration kann die Entitäten „AKUDIKO Anker Messwerte“ und „AKUDIKO Beacon Liste“ historisieren, bei Bedarf ausschließen.
 
 Für den **Raspberry Pi mit HAOS**: In HA Bluetooth aktivieren, dann in AKUDIKO „Raspberry Pi Anker“ den lokalen Adapter anhand seiner Bluetooth-Quelle auswählen, Bereich und gemessene X/Y/Z-Koordinaten eintragen. Das verwendet HA's per-Quell-Advertisement-API, keine zusätzliche ESPHome-Firmware auf dem Pi. Der Pi kann mehrere registrierte Beacon-Adressen sehen. Falls Adapter oder Quelle nicht verfügbar sind, gibt es keine Pi-Messwerte. Alle Anker benötigen Koordinaten im selben Bezugsrahmen in Metern.
 
-Distanzanzeige nur bei explizit kalibriertem Beacon und vermessenem Anker; RSSI-Distanz ist eine Näherung. Für einen Beacon-Wecker werden mindestens vier räumlich nicht koplanare Anker, ausreichend frische zeitlich zusammenhängende Messwerte und eine widerspruchsarme Lösung gefordert. Bei mehrdeutiger Zuordnung oder einem nicht erlaubten nächstgelegenen Pod wird lokal geweckt. Die aktuelle Position bleibt intern; keine Karte, keine Positionierungshistorie, keine Personenerkennung ohne Einwilligung.
+Distanzanzeige nur bei kalibriertem Beacon; RSSI-Distanz ist eine Näherung. Für einen Beacon-Wecker werden mindestens vier räumlich nicht koplanare Anker, ausreichend frische zeitlich zusammenhängende Messwerte und eine widerspruchsarme Lösung gefordert. Bei mehrdeutiger Zuordnung oder einem nicht erlaubten nächstgelegenen Pod wird lokal geweckt. Die aktuelle Position bleibt intern; keine Karte, keine Positionierungshistorie, keine Personenerkennung ohne Einwilligung.
 
 ## 10. Hausalarm und Flurlicht
 

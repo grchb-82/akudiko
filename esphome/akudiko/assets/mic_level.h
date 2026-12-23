@@ -106,6 +106,14 @@ class Meter {
 // Keep the analogue stage at or below 24 dB to preserve overload headroom.
 constexpr int initial_db = 48;
 constexpr int maximum_db = 66;
+// Automatic control never drops below this level: speech must stay well above
+// the converter's resolution, otherwise the wake word is no longer recognised.
+constexpr int automatic_minimum_db = 36;
+// Overload must persist for this many 500 ms windows; a single bang is ignored.
+constexpr int overload_windows = 2;
+constexpr float overload_clip_percent = 0.1f;
+// Return towards initial_db after this time without overload.
+constexpr uint32_t recovery_ms = 10000;
 struct Gain { uint8_t pga, adc; };  // 3 dB/PGA step, 6 dB/ADC step
 inline Gain stages(int db) {
   constexpr Gain values[] = {{0,0},{2,0},{2,1},{4,1},{4,2},
@@ -154,23 +162,39 @@ class AutoGain {
     if (!automatic || automatic != previous_auto_) {
       desired_db_ = automatic ? initial_db : manual_db(manual);
       low_windows_ = 0;
+      loud_windows_ = 0;
     }
     previous_auto_ = automatic;
-    if (!safe) { low_windows_ = 0; return Result::unchanged; }
+    if (!safe) { low_windows_ = 0; loud_windows_ = 0; return Result::unchanged; }
     if (capturing && window.samples >= 3200) last_ = window;
-    else if (!capturing) { low_windows_ = 0; last_ = {}; }
+    else if (!capturing) { low_windows_ = 0; loud_windows_ = 0; last_ = {}; }
 
     if (applied_db_ >= 0 && automatic && desired_db_ == applied_db_ &&
         capturing && window.samples >= 3200 && now - last_write_ >= 500) {
-      // Cut rapidly on overload. Increase only after sustained, varying,
-      // low-level but meaningful audio; silence/DC and flat tones cannot boost.
-      if (window.peak >= 32112) {
-        desired_db_ = std::max(0, applied_db_ - 12);
+      // Reduce only on sustained overload. Increase above initial_db only after
+      // sustained, varying, low-level but meaningful audio; silence/DC and flat
+      // tones cannot boost.
+      if (window.clip_percent() >= overload_clip_percent) {
         low_windows_ = 0;
-      } else if (window.peak >= 27852) {
-        desired_db_ = std::max(0, applied_db_ - 6);
+        last_overload_ = now;
+        loud_windows_ = std::min(loud_windows_ + 1, overload_windows);
+        if (loud_windows_ >= overload_windows) {
+          // A higher starting gain is reduced first; never raise gain here.
+          desired_db_ = std::min(applied_db_, std::max(automatic_minimum_db, applied_db_ - 6));
+          loud_windows_ = 0;
+        }
+      } else if (applied_db_ < initial_db) {
+        // Independent of the signal level: after a reduction, normal speech can
+        // be too quiet to be measured. Wait for a calm window so that the step
+        // does not fall into a spoken wake word.
+        loud_windows_ = 0;
         low_windows_ = 0;
+        if (window.peak < 11469 && now - last_overload_ >= recovery_ms &&
+            now - last_write_ >= recovery_ms) {
+          desired_db_ = std::min(initial_db, applied_db_ + 6);
+        }
       } else {
+        loud_windows_ = 0;
         const float rms = window.rms();
         // A 6 dB increase doubles amplitude; only raise below 35% peak.
         const bool quiet_signal = window.peak >= 1000 && window.peak < 11469 &&
@@ -209,9 +233,9 @@ class AutoGain {
     return Result::applied;
   }
  private:
-  int desired_db_{initial_db}, applied_db_{-1}, low_windows_{0};
+  int desired_db_{initial_db}, applied_db_{-1}, low_windows_{0}, loud_windows_{0};
   bool previous_auto_{true}, failed_{false};
-  uint32_t last_write_{0}, last_attempt_{0}, last_quiet_{0};
+  uint32_t last_write_{0}, last_attempt_{0}, last_quiet_{0}, last_overload_{0};
   Statistics last_;
 };
 

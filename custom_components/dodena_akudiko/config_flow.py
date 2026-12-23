@@ -10,10 +10,13 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
+from .beacons import MAX_BEACONS
 from .const import DOMAIN, READ_DOMAINS
 from .coordinator import pod_is_valid
-from .policy import Denied, valid_coordinates, entity_enabled, finite_number
+from .policy import Denied, valid_coordinates, entity_enabled
 from .management import LABEL, MAC
+
+NEW_BEACON = "new"
 
 
 def choices(items: list[tuple[str, str]], *, multiple: bool = False):
@@ -64,7 +67,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "pi_anchor", "alarm"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "pi_anchor", "alarm"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -192,6 +195,8 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         if not assigned:
             return self.async_abort(reason="no_registered_pods")
         if user_input is not None:
+            if user_input["device_id"] in assigned and hasattr(self.config_entry, "runtime_data"):
+                await self.config_entry.runtime_data.management.release_pod(user_input["device_id"])
             assigned.pop(user_input["device_id"], None)
             return self.async_create_entry(title="", data=options)
         labels = dict(pods(self.hass))
@@ -200,48 +205,110 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         }))
 
     async def async_step_beacon(self, user_input=None):
-        options=self.current
-        beacons=options.get("beacons",{})
-        assigned=options.get("pods",{})
-        available=[(p,dict(pods(self.hass)).get(p,p)) for p in assigned]
-        if not available:
+        """Choose an existing registration or start a new one."""
+        beacons = self.current.get("beacons", {})
+        if not self.current.get("pods"):
             return self.async_abort(reason="no_registered_pods")
-        errors={}
         if user_input is not None:
-            label=user_input["label"].strip()
-            address=user_input["address"].strip().upper()
-            try:
-                if not LABEL.fullmatch(label):
-                    raise Denied("label")
-                if not user_input["consent"]:
-                    beacons.pop(label,None)
-                    options["beacons"]=beacons
-                    return self.async_create_entry(title="",data=options)
-                if not MAC.fullmatch(address) or any(b.get("address")==address and k!=label for k,b in beacons.items()):
-                    raise Denied("address")
-                owner=user_input["owner_pod"]
-                destinations=user_input.get("alarm_pods",[])
-                if owner not in assigned or not set(destinations)<=assigned.keys():
-                    raise Denied("pod")
-                reference=finite_number(user_input["reference"])
-                exponent=finite_number(user_input["exponent"])
-                if not -100<=reference<=-20 or not 1.5<=exponent<=5:
-                    raise Denied("calibration")
-                beacons[label]={"address":address,"owner_pod":owner,"alarm_pods":destinations,
-                    "consent":True,"calibrated":user_input["calibrated"],"reference":reference,"exponent":exponent}
-                options["beacons"]=beacons
-                return self.async_create_entry(title="",data=options)
-            except (Denied,ValueError,TypeError):
-                errors["base"]="beacon_invalid"
-        return self.async_show_form(step_id="beacon",errors=errors,data_schema=vol.Schema({
-            vol.Required("label"):str,vol.Required("address"):str,
-            vol.Required("owner_pod"):choices(available),
-            vol.Optional("alarm_pods",default=[]):choices(available,multiple=True),
-            vol.Required("consent",default=False):bool,
-            vol.Required("calibrated",default=False):bool,
-            vol.Required("reference",default=-59.0):vol.Coerce(float),
-            vol.Required("exponent",default=2.0):vol.Coerce(float),
+            selected = user_input["beacon"]
+            self._beacon = selected if selected in beacons else None
+            return await self.async_step_beacon_details()
+        if not beacons:
+            self._beacon = None
+            return await self.async_step_beacon_details()
+        return self.async_show_form(step_id="beacon", data_schema=vol.Schema({
+            vol.Required("beacon", default=NEW_BEACON): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[NEW_BEACON, *sorted(beacons)], translation_key="beacon",
+                mode=selector.SelectSelectorMode.DROPDOWN)),
         }))
+
+    async def async_step_beacon_details(self, user_input=None):
+        """Edit one registration; existing values, including calibration, are kept."""
+        options, errors = self.current, {}
+        beacons = options.setdefault("beacons", {})
+        assigned = options.get("pods", {})
+        names = dict(pods(self.hass))
+        available = [(pod_id, names.get(pod_id, pod_id)) for pod_id in assigned]
+        existing = beacons.get(self._beacon, {})
+        if user_input is not None:
+            label = self._beacon or user_input["label"].strip()
+            address = user_input["address"].strip().upper().replace("-", ":")
+            if self._beacon and not user_input["consent"]:
+                beacons.pop(label, None)
+                return self.async_create_entry(title="", data=options)
+            errors = self._beacon_errors(label, address, user_input, beacons, assigned)
+            if not errors:
+                beacons[label] = {
+                    "address": address, "owner_pod": user_input["owner_pod"],
+                    "alarm_pods": user_input.get("alarm_pods", []), "consent": True,
+                    "calibrated": user_input["calibrated"],
+                    "reference": user_input["reference"], "exponent": user_input["exponent"],
+                }
+                return self.async_create_entry(title="", data=options)
+        schema = {} if self._beacon else {vol.Required("label"): str}
+        schema.update({
+            vol.Required("address"): str,
+            vol.Required("owner_pod"): choices(available),
+            vol.Optional("alarm_pods", default=[]): choices(available, multiple=True),
+            vol.Required("consent", default=False): bool,
+            vol.Required("calibrated", default=False): bool,
+            vol.Required("reference", default=-59.0): vol.Coerce(float),
+            vol.Required("exponent", default=2.0): vol.Coerce(float),
+        })
+        suggested = user_input if user_input is not None else {
+            **existing,
+            "alarm_pods": [pod_id for pod_id in existing.get("alarm_pods", []) if pod_id in assigned],
+        }
+        return self.async_show_form(
+            step_id="beacon_details", errors=errors,
+            description_placeholders={"beacon": self._beacon or "–"},
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), suggested))
+
+    def _beacon_errors(self, label, address, user_input, beacons, assigned):
+        """Report the affected field instead of one general error."""
+        errors = {}
+        if self._beacon is None and (not LABEL.fullmatch(label) or label == NEW_BEACON or label in beacons):
+            errors["label"] = "beacon_label"
+        if not MAC.fullmatch(address) or any(
+                b.get("address") == address and other != label for other, b in beacons.items()):
+            errors["address"] = "beacon_address"
+        if user_input["owner_pod"] not in assigned or not set(user_input.get("alarm_pods", [])) <= assigned.keys():
+            errors["owner_pod"] = "beacon_pod"
+        if not user_input["consent"]:
+            errors["consent"] = "beacon_consent"
+        if not -100 <= user_input["reference"] <= -20:
+            errors["reference"] = "beacon_reference"
+        if not 1.5 <= user_input["exponent"] <= 5:
+            errors["exponent"] = "beacon_exponent"
+        if self._beacon is None and len(beacons) >= MAX_BEACONS:
+            errors["base"] = "beacon_limit"
+        return errors
+
+    async def async_step_calibrate(self, user_input=None):
+        """Take the reference level from a measurement at a distance of 1 m."""
+        options, errors = self.current, {}
+        beacons = options.get("beacons", {})
+        assigned = options.get("pods", {})
+        if not assigned:
+            return self.async_abort(reason="no_registered_pods")
+        if not beacons:
+            return self.async_abort(reason="no_beacons")
+        if user_input is not None:
+            label, pod_id = user_input["beacon"], user_input["device_id"]
+            reference = self.config_entry.runtime_data.management.reference_level(pod_id, label)
+            if reference is None:
+                errors["base"] = "no_measurement"
+            elif not -100 <= reference <= -20:
+                errors["base"] = "beacon_reference"
+            else:
+                beacons[label].update(calibrated=True, reference=reference)
+                return self.async_create_entry(title="", data=options)
+        names = dict(pods(self.hass))
+        return self.async_show_form(step_id="calibrate", errors=errors, data_schema=self.add_suggested_values_to_schema(
+            vol.Schema({
+                vol.Required("beacon"): choices([(label, label) for label in sorted(beacons)]),
+                vol.Required("device_id"): choices([(pod_id, names.get(pod_id, pod_id)) for pod_id in assigned]),
+            }), user_input or {}))
 
     async def async_step_pi_anchor(self,user_input=None):
         options=self.current
