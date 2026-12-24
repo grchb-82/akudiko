@@ -194,7 +194,8 @@ class Location:
         now = self.m.anchors.clock()
         if any(pods[pod].get("show_location") for pod in opened) and now - self.fast_scan_at >= FAST_SCAN_REFRESH:
             self.fast_scan_at = now
-            await asyncio.gather(*(self._press_fast_scan(pod) for pod in pods))
+            await asyncio.gather(*(self._press_fast_scan(anchor)
+                                   for anchor in (*pods, *self.c.options.get("anchors", {}))))
 
     def obstacle(self, pod) -> str | None:
         """Why a pod cannot show any location, as a text for its display."""
@@ -219,10 +220,10 @@ class Location:
         return True
 
     def _entity(self, pod, domain, name, verified=True):
-        """Entity object of a reachable pod; everything but a hint needs a verified room."""
+        """Entity object of a reachable pod or anchor; everything but a hint needs a verification."""
         from .coordinator import pod_entity
         if verified:
-            self.c.verify_origin(pod)
+            self.c.verify_station(pod)
         entity_id = pod_entity(self.c.hass, pod, domain, name)
         component = self.c.hass.data.get(domain)
         entity = component.get_entity(entity_id) if entity_id and component else None
@@ -255,7 +256,7 @@ class Location:
 
     def anchors(self) -> list[Anchor]:
         options = self.c.options
-        sources = list(options.get("pods", {}).items())
+        sources = [*options.get("pods", {}).items(), *options.get("anchors", {}).items()]
         if options.get("pi_anchor"):
             sources.append(("ha-pi", options["pi_anchor"]))
         result = []

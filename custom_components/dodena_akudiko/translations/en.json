@@ -21,6 +21,7 @@
           "remove": "Remove pod",
           "beacon": "Register / revoke beacon",
           "calibrate": "Calibrate beacon at 1 m",
+          "anchor": "Further anchor (e.g. scale)",
           "pi_anchor": "Raspberry Pi anchor",
           "room": "Rooms for the location map",
           "weather": "Weather source for the pods",
@@ -105,6 +106,27 @@
           "device_id": "Measuring pod"
         }
       },
+      "anchor": {
+        "title": "Further anchor",
+        "description": "Select an ESPHome device that measures beacons like a pod, e.g. the DODENA Smart Scale from version 0.2.0.",
+        "data": {
+          "device_id": "Device"
+        }
+      },
+      "anchor_details": {
+        "title": "Position of the anchor",
+        "description": "Coordinates in the same system as the pods. Switching off “Active” removes the anchor and clears the beacon list on the device.",
+        "data": {
+          "enabled": "Enabled",
+          "area": "Area",
+          "coordinates_known": "Surveyed",
+          "x": "X (m)",
+          "y": "Y (m)",
+          "z": "Z (m)",
+          "rssi_offset": "RSSI offset (dB)",
+          "deck": "Deck (-1 = basement to 3 = attic)"
+        }
+      },
       "pi_anchor": {
         "title": "HA Bluetooth anchor",
         "description": "Select the local Pi adapter source, not a remote proxy. Use the same coordinate system as the pods.",
@@ -184,13 +206,15 @@
       "room_limit": "No more than 40 rooms are possible.",
       "alarm_invalid": "Invalid smoke source or light.",
       "weather_source": "This weather entity is unavailable or does not offer an hourly and daily forecast.",
-      "agent_invalid": "Please select a language model, not Home Assistant or AKUDIKO itself."
+      "agent_invalid": "Please select a language model, not Home Assistant or AKUDIKO itself.",
+      "anchor_device": "The device is unavailable or not an AKUDIKO anchor."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO pods found. Install the current ESPHome firmware first.",
       "no_registered_pods": "No registered pods.",
       "no_areas": "Classify areas first.",
-      "no_beacons": "No beacons registered."
+      "no_beacons": "No beacons registered.",
+      "no_anchors": "No further anchor found. Install the matching firmware and add the device to Home Assistant first."
     }
   },
   "selector": {

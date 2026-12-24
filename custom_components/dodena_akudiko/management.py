@@ -66,7 +66,7 @@ class Management:
 
     async def set_pod_entity(self,pod,domain,name,service,**data):
         from .coordinator import pod_entity
-        self.c.verify_origin(pod)
+        self.c.verify_station(pod)
         entity=pod_entity(self.c.hass,pod,domain,name)
         state=self.c.hass.states.get(entity) if entity else None
         # "unknown" is the regular state of a text that was never written and of
@@ -168,21 +168,24 @@ class Management:
             return
         self.anchors.record("ha-pi",beacon,config.get("coordinates"),float(info.rssi),config.get("rssi_offset",0))
 
-    def record_pod(self,pod,state):
+    def record_station(self,pod,state):
+        """Measurement of a pod or of a further anchor."""
         from .coordinator import pod_entity
         try:
-            self.c.verify_origin(pod)
+            self.c.verify_station(pod)
             if pod_entity(self.c.hass,pod,"sensor",MEASUREMENT_NAME)!=state.entity_id:
                 return
             if self.state(pod,"switch",MEASURING)!="on":
                 return
-            cfg=self.c.options["pods"][pod]
+            further=self.c.options.get("anchors",{})
+            cfg=further[pod] if pod in further else self.c.options["pods"][pod]
             age=(datetime.now(timezone.utc)-state.last_updated).total_seconds()
             if not 0<=age<=5:
                 return
             for beacon,rssi in decode_measurements(state.state,self.c.options.get("beacons",{})).items():
                 self.anchors.record(pod,beacon,cfg.get("coordinates"),rssi,cfg.get("rssi_offset",0))
-            self.greeting.check(pod)
+            if pod not in further:
+                self.greeting.check(pod)
         except (Denied,TypeError,ValueError):
             return
 
@@ -213,6 +216,8 @@ class Management:
             # A restarted pod reports "unknown" and receives the list again.
             await self.sync_text(pod,BEACON_LIST_NAME,beacon_list)
             await self.sync_text(pod,SUMMARY,self.anchor_summary(pod))
+        for anchor in self.c.options.get("anchors",{}):
+            await self.sync_text(anchor,BEACON_LIST_NAME,beacon_list)
 
     async def sync_text(self,pod,name,value):
         """Write a pod text only if the pod does not already report this value."""
@@ -232,6 +237,10 @@ class Management:
         """Stop beacon measurements of a pod that is about to be removed."""
         await self.sync_text(pod,BEACON_LIST_NAME,"")
         await self.location.release(pod)
+
+    async def release_anchor(self,anchor):
+        """Stop beacon measurements of an anchor that is about to be removed."""
+        await self.sync_text(anchor,BEACON_LIST_NAME,"")
 
     def anchor_summary(self,pod):
         """Return ``status|beacon|distance|count`` for the pod display.

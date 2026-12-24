@@ -14,7 +14,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from .beacons import IBEACON, MAX_BEACONS, identity
 from .const import AGENT_OPTION, DOMAIN, READ_DOMAINS
 from .conversation import own_agent, selectable
-from .coordinator import pod_is_valid
+from .coordinator import anchor_is_valid, pod_is_valid
 from .forecast import suitable
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
@@ -38,6 +38,12 @@ def areas(hass):
 def pods(hass):
     return sorted(((d.id, d.name_by_user or d.name or d.id)
                    for d in dr.async_get(hass).devices if pod_is_valid(hass, d.id)),
+                  key=lambda pair: pair[1].casefold())
+
+
+def anchors(hass):
+    return sorted(((d.id, d.name_by_user or d.name or d.id)
+                   for d in dr.async_get(hass).devices if anchor_is_valid(hass, d.id)),
                   key=lambda pair: pair[1].casefold())
 
 
@@ -78,7 +84,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "pi_anchor", "room", "weather", "voice", "alarm"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "voice", "alarm"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -327,6 +333,60 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
                 vol.Required("beacon"): choices([(label, label) for label in sorted(beacons)]),
                 vol.Required("device_id"): choices([(pod_id, names.get(pod_id, pod_id)) for pod_id in assigned]),
             }), user_input or {}))
+
+    async def async_step_anchor(self, user_input=None):
+        """Select another ESPHome device that measures beacons, e.g. a scale."""
+        available, assigned = dict(anchors(self.hass)), self.current.get("anchors", {})
+        # An unavailable anchor stays selectable, so that it can be removed.
+        available |= {anchor: anchor for anchor in assigned if anchor not in available}
+        if not available:
+            return self.async_abort(reason="no_anchors")
+        if user_input is not None:
+            self._pod_id = user_input["device_id"]
+            return await self.async_step_anchor_details()
+        return self.async_show_form(step_id="anchor", data_schema=vol.Schema({
+            vol.Required("device_id"): choices(list(available.items())),
+        }))
+
+    async def async_step_anchor_details(self, user_input=None):
+        options, errors, anchor = self.current, {}, self._pod_id
+        existing = options.get("anchors", {}).get(anchor, {})
+        device = dr.async_get(self.hass).async_get(anchor)
+        available = areas(self.hass)
+        if not available:
+            return self.async_abort(reason="no_areas")
+        if user_input is not None:
+            if not user_input["enabled"]:
+                if existing:
+                    await self.config_entry.runtime_data.management.release_anchor(anchor)
+                    options["anchors"].pop(anchor)
+                return self.async_create_entry(title="", data=options)
+            try:
+                if not anchor_is_valid(self.hass, anchor) or user_input["area"] not in dict(available):
+                    raise Denied("anchor")
+                geometry = valid_coordinates(user_input["coordinates_known"], user_input["x"],
+                                             user_input["y"], user_input["z"], user_input["rssi_offset"])
+                options.setdefault("anchors", {})[anchor] = {
+                    "area": user_input["area"], **geometry, "deck": valid_deck(user_input.get("deck"))}
+                return self.async_create_entry(title="", data=options)
+            except Denied as err:
+                errors["base"] = "anchor_device" if str(err) == "anchor" else "coordinates"
+        coord = existing.get("coordinates") or [0.0, 0.0, 0.0]
+        area = existing.get("area") or (device.area_id if device else None)
+        area_field = vol.Required("area", default=area) if area in dict(available) else vol.Required("area")
+        schema = vol.Schema({
+            vol.Required("enabled", default=True): bool,
+            area_field: choices(available),
+            vol.Required("coordinates_known", default=bool(existing.get("coordinates"))): bool,
+            vol.Required("x", default=coord[0]): vol.Coerce(float),
+            vol.Required("y", default=coord[1]): vol.Coerce(float),
+            vol.Required("z", default=coord[2]): vol.Coerce(float),
+            vol.Required("rssi_offset", default=existing.get("rssi_offset", 0.0)): vol.Coerce(float),
+            vol.Optional("deck"): deck_selector(),
+        })
+        suggested = user_input if user_input is not None else deck_suggestion(existing)
+        return self.async_show_form(step_id="anchor_details", errors=errors,
+                                    data_schema=self.add_suggested_values_to_schema(schema, suggested))
 
     async def async_step_pi_anchor(self,user_input=None):
         options=self.current

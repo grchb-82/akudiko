@@ -18,6 +18,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "shared_areas":len(options.get("shared_areas",[])),
         "private_areas":len(options.get("private_areas",[])),
         "surveyed_anchors":sum(p.get("coordinates") is not None for p in options.get("pods",{}).values()),
+        "further_anchors":len(options.get("anchors",{})),
         "pi_anchor_configured":bool(pi),
         "pi_anchor_available":pi_available,
         "pi_anchor_surveyed":pi.get("coordinates") is not None,

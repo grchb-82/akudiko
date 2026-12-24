@@ -21,6 +21,7 @@
           "remove": "Pod entfernen",
           "beacon": "Beacon registrieren / widerrufen",
           "calibrate": "Beacon in 1 m Abstand kalibrieren",
+          "anchor": "Weiterer Anker (z. B. Waage)",
           "pi_anchor": "Raspberry Pi Anker",
           "room": "Räume für die Ortungskarte",
           "weather": "Wetterquelle für die Pods",
@@ -105,6 +106,27 @@
           "device_id": "Pod für die Messung"
         }
       },
+      "anchor": {
+        "title": "Weiterer Anker",
+        "description": "ESPHome-Gerät wählen, das Beacons wie ein Pod misst, z. B. die DODENA Smart Scale ab Version 0.2.0.",
+        "data": {
+          "device_id": "Gerät"
+        }
+      },
+      "anchor_details": {
+        "title": "Lage des Ankers",
+        "description": "Koordinaten im selben System wie die Pods. „Aktiv“ ausschalten entfernt den Anker und löscht die Beacon-Liste auf dem Gerät.",
+        "data": {
+          "enabled": "Aktiv",
+          "area": "Bereich",
+          "coordinates_known": "Vermessen",
+          "x": "X (m)",
+          "y": "Y (m)",
+          "z": "Z (m)",
+          "rssi_offset": "RSSI-Korrektur (dB)",
+          "deck": "Deck (-1 = KG bis 3 = DG)"
+        }
+      },
       "pi_anchor": {
         "title": "HA Bluetooth-Anker",
         "description": "Wähle die Quelle des lokalen Pi-Adapters, keinen entfernten Proxy. Koordinaten im selben System wie die Pods.",
@@ -184,13 +206,15 @@
       "room_limit": "Es sind höchstens 40 Räume möglich.",
       "alarm_invalid": "Rauchmelder oder Licht ungültig.",
       "weather_source": "Diese Wetter-Entität ist nicht verfügbar oder liefert keine stündliche und tägliche Vorhersage.",
-      "agent_invalid": "Bitte ein Sprachmodell wählen, nicht Home Assistant oder AKUDIKO selbst."
+      "agent_invalid": "Bitte ein Sprachmodell wählen, nicht Home Assistant oder AKUDIKO selbst.",
+      "anchor_device": "Das Gerät ist nicht erreichbar oder kein AKUDIKO-Anker."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Pods gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
       "no_registered_pods": "Keine Pods registriert.",
       "no_areas": "Zuerst Räume klassifizieren.",
-      "no_beacons": "Keine Beacons registriert."
+      "no_beacons": "Keine Beacons registriert.",
+      "no_anchors": "Kein weiterer Anker gefunden. Zuerst die passende Firmware installieren und das Gerät in Home Assistant hinzufügen."
     }
   },
   "selector": {

@@ -13,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    BUSY_TIMEOUT, CONFIRM_VOLUME_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
+    BEACON_LIST_NAME, BUSY_TIMEOUT, CONFIRM_VOLUME_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
     THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME,
 )
@@ -57,6 +57,13 @@ def pod_is_valid(hass: HomeAssistant, device_id: str) -> bool:
                 and pod_entity(hass, device_id, "event", REQUEST_NAME))
 
 
+def anchor_is_valid(hass: HomeAssistant, device_id: str) -> bool:
+    """Another ESPHome device, e.g. a scale, that measures beacons like a pod."""
+    return bool(dr.async_get(hass).async_get(device_id) and not pod_is_valid(hass, device_id)
+                and pod_entity(hass, device_id, "text", BEACON_LIST_NAME)
+                and pod_entity(hass, device_id, "sensor", MEASUREMENT_NAME))
+
+
 class Coordinator:
     """Read live registry and options for every command; no cached grants."""
 
@@ -83,6 +90,13 @@ class Coordinator:
         if not device or device.area_id != area or not ar.async_get(self.hass).async_get_area(area):
             raise Denied("origin area mismatched")
         return area
+
+    def verify_station(self, device_id: str) -> None:
+        """A pod in its room or a registered further anchor may take part in measurements."""
+        if device_id not in self.options.get("anchors", {}):
+            self.verify_origin(device_id)
+        elif not self.active or not anchor_is_valid(self.hass, device_id):
+            raise Denied("not a registered anchor")
 
     def target(self, entity_id: str) -> Target:
         if not valid_entity_id(entity_id):
@@ -369,6 +383,12 @@ class Coordinator:
             _LOGGER.debug("AKUDIKO local temperature request rejected")
 
     @callback
+    def measured(self, device_id: str, state) -> None:
+        self.management.record_station(device_id, state)
+        self.management.presence.update()
+        self.hass.async_create_task(self.management.location.update())
+
+    @callback
     def state_changed(self, event: Event) -> None:
         if not self.active:
             return
@@ -387,15 +407,17 @@ class Coordinator:
             return
         pod_id = entity.device_id
         original_name = getattr(entity, "original_name_unprefixed", None) or entity.original_name
+        if pod_id in self.options.get("anchors", {}):
+            if new.domain == "sensor" and original_name == MEASUREMENT_NAME:
+                self.measured(pod_id, new)
+            return
         if pod_id not in self.options.get("pods", {}):
             if (original_name == LOCATION_VIEW_NAME and new.state not in {"", "unknown", "unavailable"}
                     and pod_is_valid(self.hass, pod_id)):
                 self.hass.async_create_task(self.management.location.explain(pod_id))
             return
         if new.domain == "sensor" and original_name == MEASUREMENT_NAME:
-            self.management.record_pod(pod_id, new)
-            self.management.presence.update()
-            self.hass.async_create_task(self.management.location.update())
+            self.measured(pod_id, new)
             return
         if new.domain == "sensor" and original_name == LOCATION_VIEW_NAME:
             self.hass.async_create_task(self.management.location.update())
