@@ -1,0 +1,74 @@
+# Night mode, loaded by firmware.yaml: dark red views and a dimmed display.
+# Switched by pressing the button on the back twice, or from Home Assistant.
+
+globals:
+  - id: night_mode
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+  # Display brightness outside night mode.
+  - id: day_brightness
+    type: float
+    restore_value: true
+    initial_value: '1.0'
+
+switch:
+  - platform: template
+    name: Night Mode
+    id: night_mode_switch
+    icon: mdi:weather-night
+    restore_mode: DISABLED
+    lambda: return id(night_mode);
+    turn_on_action:
+      - script.execute: {id: set_night_mode, night: true}
+    turn_off_action:
+      - script.execute: {id: set_night_mode, night: false}
+
+number:
+  - platform: template
+    id: night_brightness
+    name: Night Mode Helligkeit
+    entity_category: config
+    min_value: 5
+    max_value: 100
+    step: 5
+    initial_value: 40
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+    on_value:
+      - if:
+          condition:
+            lambda: return id(night_mode);
+          then:
+            - script.execute: apply_night_brightness
+
+script:
+  - id: set_night_mode
+    mode: restart
+    parameters:
+      night: bool
+    then:
+      - if:
+          condition:
+            lambda: return night != id(night_mode);
+          then:
+            - lambda: |-
+                if (night) id(day_brightness) = id(backlight).remote_values.get_brightness();
+                id(night_mode) = night;
+            - script.execute: apply_night_brightness
+            - component.update: screen
+            - script.execute:
+                id: play_feedback_tone
+                tone: 3
+            - delay: 2s
+            - lambda: global_preferences->sync();
+
+  # Changes the brightness only; a dark display stays dark.
+  - id: apply_night_brightness
+    mode: restart
+    then:
+      - lambda: |-
+          auto call = id(backlight).make_call();
+          call.set_brightness(id(night_mode) ? id(night_brightness).state / 100.0f : id(day_brightness));
+          call.perform();

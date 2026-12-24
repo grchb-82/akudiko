@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.24 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.26 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -15,6 +15,9 @@ substitutions:
   confirm_sound: akudiko/assets/confirm.wav
   red_alert_sound: akudiko/assets/red-alert.wav
   yellow_alert_sound: akudiko/assets/yellow-alert.wav
+  private_sound: akudiko/assets/private.wav
+  display_off_sound: akudiko/assets/display-off.wav
+  night_sound: akudiko/assets/night.wav
   # Two local manifests with distinct TFLite filenames.
   computer_model: akudiko/assets/computer.json
   computer_en_model: akudiko/assets/computer_en.json
@@ -34,6 +37,8 @@ packages:
   location: !include location.yaml
   weather: !include weather.yaml
   greeting: !include greeting.yaml
+  back_button: !include back_button.yaml
+  night_mode: !include night_mode.yaml
 
 esphome:
   name: ${device_name}
@@ -41,7 +46,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.24
+    version: 0.1.26
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -62,6 +67,8 @@ esphome:
     - akudiko/assets/weather_screen.h
     - akudiko/assets/about_screen.h
     - akudiko/assets/greeting.h
+    - akudiko/assets/back_button.h
+    - akudiko/assets/night.h
   on_boot:
     # Template text preferences are restored at hardware priority (800).
     # Subscribe once before Wi-Fi/API clients can connect. The selected ID
@@ -93,6 +100,8 @@ esphome:
             }
             id(assist_volume_sync_ready) = true;
         - script.execute: sync_assist_volume
+        - script.execute: apply_microphone_privacy
+        - light.turn_on: backlight
         - lambda: |-
             id(boot_animation_started_ms) = millis();
             id(boot_animation_frame) = 0;
@@ -732,6 +741,10 @@ display:
             })) return;
         id(boot_animation_active) = false;
       }
+      // Night mode draws the same views in dark red.
+      akudiko_night::use(id(night_mode));
+      akudiko_night::Display red(it);
+      esphome::display::Display &view_target = id(night_mode) ? red : it;
       akudiko_screens::State state;
       state.now_ms = ms;
       state.online = online;
@@ -809,18 +822,16 @@ display:
       const akudiko_screens::Fonts fonts{id(label_font), id(value_font), id(title_font), id(big_font)};
       if (active == View::location) {
         akudiko_location::page.drawn(ms);
-        akudiko_screens::LocationScreen(it, fonts, state, akudiko_location::page, id(location_cube)).draw();
-        return;
+        akudiko_screens::LocationScreen(view_target, fonts, state, akudiko_location::page, id(location_cube)).draw();
+      } else if (active == View::weather) {
+        akudiko_screens::WeatherScreen(view_target, fonts, state, akudiko_weather::current).draw();
+      } else if (active == View::about) {
+        akudiko_screens::AboutScreen(view_target, fonts, state, id(lettering)).draw(ESPHOME_PROJECT_VERSION, ESPHOME_VERSION);
+      } else {
+        akudiko_screens::render(view_target, fonts, state, active);
       }
-      if (active == View::weather) {
-        akudiko_screens::WeatherScreen(it, fonts, state, akudiko_weather::current).draw();
-        return;
-      }
-      if (active == View::about) {
-        akudiko_screens::AboutScreen(it, fonts, state, id(lettering)).draw(ESPHOME_PROJECT_VERSION, ESPHOME_VERSION);
-        return;
-      }
-      akudiko_screens::render(it, fonts, state, active);
+      if (id(private_mode))
+        akudiko_screens::private_badge(view_target, fonts, id(night_mode) ? akudiko_lcars::black : akudiko_lcars::white);
 
 touchscreen:
   - platform: cst816
@@ -833,6 +844,12 @@ touchscreen:
       - lambda: |-
           // Do not interpret touches on the boot logo as device commands.
           if (id(boot_animation_active)) return;
+          // A touch on the dark display only switches it on.
+          if (!id(backlight).remote_values.is_on()) {
+            auto call = id(backlight).turn_on();
+            call.perform();
+            return;
+          }
           id(touch_active) = true;
           id(touch_origin_x) = touch.x;
           id(touch_origin_y) = touch.y;
@@ -925,7 +942,7 @@ touchscreen:
             return;
           }
           if (id(screen_page)==2) {
-            if(action_button.contains(x,y,touch_margin)) akudiko_mic_test::controller.tap(millis());
+            if(!id(private_mode) && action_button.contains(x,y,touch_margin)) akudiko_mic_test::controller.tap(millis());
             return;
           }
           if (id(screen_page)==4) return;
@@ -971,19 +988,6 @@ touchscreen:
       - component.update: screen
 
 binary_sensor:
-  - platform: gpio
-    id: boot_button
-    internal: true
-    pin:
-      number: GPIO0
-      mode: INPUT_PULLUP
-      inverted: true
-      ignore_strapping_warning: true
-    filters:
-      - delayed_on: 50ms
-    on_press:
-      - script.execute: toggle_assist
-
   # Fail closed when a thermostat has no valid single setpoint or limits.
   - platform: template
     id: room_thermostat_adjustable
@@ -1083,6 +1087,12 @@ media_player:
         file: akudiko/assets/denybeep1.wav
       - id: confirm_tone
         file: ${confirm_sound}
+      - id: private_tone
+        file: ${private_sound}
+      - id: night_tone
+        file: ${night_sound}
+      - id: display_off_tone
+        file: ${display_off_sound}
   # Dedicated alarm input preserves public announcement and Assist volume.
   - platform: speaker
     id: alarm_player
@@ -1145,7 +1155,15 @@ voice_assistant:
               duration: 0s
   on_listening:
     - lambda: id(voice_phase) = 1;
+    # Private mode: stop listening that was not started by a tap.
+    - if:
+        condition:
+          lambda: return id(private_mode) && !id(private_listening);
+        then:
+          - lambda: akudiko_feedback::session.cancel();
+          - voice_assistant.stop:
   on_stt_end:
+    - script.execute: close_private_listening
     - lambda: id(voice_phase) = 2;
   on_tts_start:
     - if:
@@ -1197,6 +1215,7 @@ voice_assistant:
           lambda: return akudiko_feedback::session.end();
         then:
           - script.execute: reject_assist_reply
+    - script.execute: close_private_listening
     - lambda: id(voice_phase) = 0;
   on_error:
     - if:
@@ -1204,6 +1223,7 @@ voice_assistant:
           lambda: return akudiko_feedback::session.fail();
         then:
           - script.execute: reject_assist_reply
+    - script.execute: close_private_listening
     - lambda: id(voice_phase) = 0;
   on_client_disconnected:
     - if:
@@ -1213,6 +1233,7 @@ voice_assistant:
           - script.execute: reject_assist_reply
     - micro_wake_word.stop: {id: computer_detector}
     - voice_assistant.stop:
+    - script.execute: close_private_listening
     - lambda: |-
         akudiko_feedback::session.end();
         id(voice_phase) = 0;
@@ -1239,7 +1260,9 @@ micro_wake_word:
         ESP_LOGI("akudiko", "Wake word detected: %s", wake_word.c_str());
     - if:
         condition:
-          switch.is_on: computer_enabled
+          and:
+            - switch.is_on: computer_enabled
+            - lambda: return !id(private_mode);
         then:
           - script.execute:
               id: start_assist_with_cue
@@ -1313,6 +1336,7 @@ interval:
               - not:
                   script.is_running: play_feedback_tone
               - switch.is_on: computer_enabled
+              - lambda: return !id(private_mode);
               - voice_assistant.connected:
               - not:
                   voice_assistant.is_running:
@@ -1625,7 +1649,7 @@ script:
       - lambda: id(voice_phase) = 0;
       - script.execute:
           id: play_feedback_tone
-          confirm: true
+          tone: 1
 
   - id: play_denial_tone
     mode: single
@@ -1633,12 +1657,12 @@ script:
       - lambda: id(denied_until)=millis()+1800U;
       - script.execute:
           id: play_feedback_tone
-          confirm: false
+          tone: 0
 
   - id: play_feedback_tone
     mode: single
     parameters:
-      confirm: bool
+      tone: int  # 0 rejected, 1 confirmed, 2 private mode, 3 night mode, 4 display off
     then:
       - micro_wake_word.stop: {id: computer_detector}
       # Do not stop or replace a normal HA announcement to play the chime.
@@ -1688,25 +1712,55 @@ script:
               - not:
                   media_player.is_muted: player
               - lambda: |-
-                  return (confirm ? id(confirm_volume).state : id(denial_volume).state) > 0;
+                  return (tone == 0 ? id(denial_volume).state : id(confirm_volume).state) > 0;
           then:
             - lambda: |-
                 id(tone_active) = true;
                 id(player).set_announcement_volume(akudiko_tone::volume(
-                    confirm ? id(confirm_volume).state : id(denial_volume).state));
+                    tone == 0 ? id(denial_volume).state : id(confirm_volume).state));
             - if:
                 condition:
-                  lambda: return confirm;
+                  lambda: return tone == 0;
+                then:
+                  - media_player.speaker.play_on_device_media_file:
+                      id: player
+                      media_file: denial_tone
+                      announcement: true
+                      enqueue: true
+            - if:
+                condition:
+                  lambda: return tone == 1;
                 then:
                   - media_player.speaker.play_on_device_media_file:
                       id: player
                       media_file: confirm_tone
                       announcement: true
                       enqueue: true
-                else:
+            - if:
+                condition:
+                  lambda: return tone == 2;
+                then:
                   - media_player.speaker.play_on_device_media_file:
                       id: player
-                      media_file: denial_tone
+                      media_file: private_tone
+                      announcement: true
+                      enqueue: true
+            - if:
+                condition:
+                  lambda: return tone == 3;
+                then:
+                  - media_player.speaker.play_on_device_media_file:
+                      id: player
+                      media_file: night_tone
+                      announcement: true
+                      enqueue: true
+            - if:
+                condition:
+                  lambda: return tone == 4;
+                then:
+                  - media_player.speaker.play_on_device_media_file:
+                      id: player
+                      media_file: display_off_tone
                       announcement: true
                       enqueue: true
             - wait_until:
@@ -1723,7 +1777,7 @@ script:
                 timeout: 5s
             - script.execute: end_signal_tone
 
-  # Touch and BOOT button share the same activation path as the wake word.
+  # Touch shares the activation path of the wake word.
   - id: toggle_assist
     mode: single
     then:
@@ -1862,7 +1916,7 @@ script:
                         and:
                           - voice_assistant.connected:
                           - lambda: return id(readiness_confirmed);
-                          - lambda: return detected_word.empty() || id(computer_enabled).state;
+                          - lambda: return detected_word.empty() || (id(computer_enabled).state && !id(private_mode));
                           - not:
                               micro_wake_word.is_running: {id: computer_detector}
                           - not:
@@ -1877,7 +1931,11 @@ script:
                           - not:
                               media_player.is_announcing: assist_reply_player
                       then:
-                        - lambda: akudiko_feedback::session.begin();
+                        - lambda: |-
+                            akudiko_feedback::session.begin();
+                            // A tap on the clock opens the microphone for this one request.
+                            if (id(private_mode)) id(private_listening) = true;
+                        - script.execute: apply_microphone_privacy
                         - mixer_speaker.apply_ducking:
                             id: assist_reply_speaker
                             decibel_reduction: 0

@@ -1,0 +1,119 @@
+# Button on the back of the pod (BOOT, GPIO0), loaded by firmware.yaml.
+# Press once: private mode on or off. Press twice: night mode on or off.
+# Held for 1 s: display off or on.
+#
+# Private mode keeps the microphone muted and the wake word stopped. Only a tap
+# on the clock opens the microphone, until the spoken request has been heard.
+
+globals:
+  - id: private_mode
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+  # A request started by tapping the clock while private mode is on.
+  - id: private_listening
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+
+binary_sensor:
+  - platform: gpio
+    id: boot_button
+    internal: true
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on_off: 30ms
+
+switch:
+  - platform: template
+    name: Private Mode
+    id: private_mode_switch
+    icon: mdi:microphone-off
+    restore_mode: DISABLED
+    lambda: return id(private_mode);
+    turn_on_action:
+      - script.execute: {id: set_private_mode, enable: true}
+    turn_off_action:
+      - script.execute: {id: set_private_mode, enable: false}
+
+script:
+  - id: apply_microphone_privacy
+    mode: restart
+    then:
+      - lambda: id(mic).set_mute_state(id(private_mode) && !id(private_listening));
+
+  - id: close_private_listening
+    mode: restart
+    then:
+      - lambda: id(private_listening) = false;
+      - script.execute: apply_microphone_privacy
+
+  - id: set_private_mode
+    mode: restart
+    parameters:
+      enable: bool
+    then:
+      - if:
+          condition:
+            lambda: return enable != id(private_mode);
+          then:
+            - lambda: id(private_mode) = enable;
+            - script.execute: close_private_listening
+            # Ends a running request, the wake word detector and the microphone test.
+            - if:
+                condition:
+                  lambda: return enable;
+                then:
+                  - script.execute: cancel_voice_for_alarm
+            - component.update: screen
+            - script.execute:
+                id: play_feedback_tone
+                tone: 2
+            # Keep the state even if power is lost shortly afterwards.
+            - delay: 2s
+            - lambda: global_preferences->sync();
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using akudiko_button::Gesture;
+          const Gesture gesture = akudiko_button::button.update(id(boot_button).state, millis());
+          if (gesture == Gesture::none) return;
+          if (gesture == Gesture::hold) {
+            const bool off = id(backlight).remote_values.is_on();
+            id(backlight).toggle().perform();
+            if (off) id(play_feedback_tone).execute(4);
+            return;
+          }
+          // Show the result of a press on a dark display.
+          if (!id(backlight).remote_values.is_on()) id(backlight).turn_on().perform();
+          if (gesture == Gesture::single) id(set_private_mode).execute(!id(private_mode));
+          else id(set_night_mode).execute(!id(night_mode));
+
+  - interval: 100ms
+    then:
+      - script.execute: apply_microphone_privacy
+      # A request that ended without any event must not leave the microphone open.
+      - if:
+          condition:
+            and:
+              - lambda: return id(private_listening);
+              - not:
+                  voice_assistant.is_running:
+              - not:
+                  script.is_running: start_assist_with_cue
+          then:
+            - script.execute: close_private_listening
+      # An alarm is always visible.
+      - if:
+          condition:
+            and:
+              - lambda: return akudiko_alarm::runtime.ringing || id(alert_level).current_option() != "Normal";
+              - light.is_off: backlight
+          then:
+            - light.turn_on: backlight

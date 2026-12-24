@@ -1,6 +1,6 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.24**
+- ESPHome desktop firmware: **0.1.26**
 - Home Assistant custom integration: **0.1.11**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
@@ -122,11 +122,11 @@ Auskunft gibt es nur an Pods mit freigegebener Ortungsansicht und nur über Pers
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.24 / 0.1.11
+## 5. Update auf 0.1.26 / 0.1.11
 
 Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
 
-Dieses Update setzt Integration 0.1.10 voraus. Für Pods mit Firmware 0.1.24 genügt die Aktualisierung der Integration. Falls noch nicht geschehen, nach dem Neustart den Gesprächsagenten einrichten (Abschnitt 4, „Licht und Wecker ohne Sprachmodell“). Pods mit Firmware 0.1.21 funktionieren mit der neuen Integration weiter; der Bestätigungston und die Substitution `confirm_sound` benötigen Firmware 0.1.22. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
+Für Firmware 0.1.26 den Ordner `esphome/akudiko/` kopieren (neue Dateien, unter anderem `night_mode.yaml` und drei Töne) und die Pods neu flashen; eigene Töne danach erneut darüberkopieren. Der bisherige Binärsensor „Private Mode“ wird durch einen Schalter ersetzt und kann in Home Assistant gelöscht werden; die Integration 0.1.11 bleibt. Integration 0.1.11 setzt 0.1.10 voraus; für Pods ab Firmware 0.1.24 genügt dafür die Aktualisierung der Integration. Falls noch nicht geschehen, nach dem Neustart den Gesprächsagenten einrichten (Abschnitt 4, „Licht und Wecker ohne Sprachmodell“). Pods mit Firmware 0.1.21 funktionieren mit der neuen Integration weiter; der Bestätigungston und die Substitution `confirm_sound` benötigen Firmware 0.1.22. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
 
 Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
 
@@ -146,6 +146,22 @@ Horizontal wischen wechselt zyklisch durch sechs Ansichten. Die Anzeige verwende
 Das linke blaue Feld zeigt die Verbindung. Es wird rot und nennt WLAN oder HA, wenn diese Verbindung fehlt.
 
 Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte Anfrage (Hinweis und vorhandener Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+
+### Taste auf der Rückseite, Private Mode, Night Mode
+
+| Bedienung | Wirkung |
+|---|---|
+| Einmal drücken | Private Mode an oder aus |
+| Zweimal drücken | Night Mode an oder aus |
+| 1 Sekunde halten | Display aus oder an |
+
+Ein einzelner Druck wirkt nach etwa 0,4 Sekunden, weil der Pod auf einen zweiten wartet. Jeder Wechsel hat einen eigenen Ton, beim Display nur das Ausschalten.
+
+Im **Private Mode** steht oben in Rot „PRIVAT“. Das Aktivierungswort ist aus und das Mikrofon stummgeschaltet, auch gegenüber Anforderungen aus Home Assistant und für den Mikrofontest. Nur ein Tippen auf den Uhrenbildschirm öffnet es für eine Anfrage, bis diese verstanden wurde; Rückfragen werden dort erneut per Tippen beantwortet. Uhr, Wecker, Durchsagen, Touch-Bedienung und Ortung laufen weiter. Der Schalter „Private Mode“ in Home Assistant schaltet ihn ebenfalls ein **und aus**; wer diesen Schalter bedienen darf, kann also auch das Mikrofon wieder freigeben. Die Sperre erfolgt in der Firmware und trennt das Mikrofon nicht elektrisch.
+
+Der **Night Mode** zeigt alle Ansichten im LCARS-Aufbau in dunklem Rot auf Schwarz, auch den Hausalarm; welcher Alarm gilt, steht als Wort da. Die Helligkeit wird auf den Wert „Night Mode Helligkeit“ (Vorgabe 40 %) gesenkt und beim Ausschalten auf den vorherigen Wert zurückgesetzt. Der Schalter „Night Mode“ eignet sich für Zeitpläne; er schaltet ein dunkles Display nicht ein, sein Ton erklingt aber auch dann.
+
+Beide Zustände bleiben nach einem Neustart erhalten. Bei **dunklem Display** schaltet ein Antippen nur die Anzeige ein. Ein klingelnder Wecker und ein Hausalarm schalten sie ebenfalls ein. Nach einem Neustart ist sie an. Die Taste nicht gedrückt halten, während der Pod startet: Er wartet dann auf eine Übertragung per USB.
 
 ### Ortung
 
@@ -317,4 +333,4 @@ In den AKUDIKO-Optionen „Wetterquelle für die Pods“ eine Wetter-Entität w�
 
 In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren Pods Rot aus. Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. Pods, die sich wieder verbinden, übernehmen den aktiven Alarm.
 
-Die mitgelieferten roten und gelben Töne sowie der Bestätigungston sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound` und `confirm_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Der Weckton `alarm.wav` stammt vom Betreiber und ist kein eigenes Signal des Projekts; vor einer Veröffentlichung die Nutzungsrechte klären. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.
+Die mitgelieferten roten und gelben Töne der Bestätigungston sowie die Töne für Private Mode, Night Mode und Display aus sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound`, `confirm_sound`, `private_sound`, `night_sound` und `display_off_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Der Weckton `alarm.wav` stammt vom Betreiber und ist kein eigenes Signal des Projekts; vor einer Veröffentlichung die Nutzungsrechte klären. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.

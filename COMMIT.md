@@ -1,5 +1,6 @@
-# Support further ESPHome devices as anchors
+# feat: night mode, private mode switch and button sounds
 
-- Register another ESPHome device that measures beacons, such as the DODENA Smart Scale, with its area, deck and coordinates.
-- Send the list of registered beacons to further anchors and use their measurements for the room, the location page and spoken answers.
-- Clear the beacon list on an anchor when it is removed.
+- Add a night mode with all views in dark red on black and a dimmed display
+- Toggle night mode by pressing the back button twice or with the "Night Mode" switch
+- Replace the "Private Mode" sensor with a switch
+- Add separate sounds for private mode, night mode and display off

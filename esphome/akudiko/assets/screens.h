@@ -359,6 +359,17 @@ inline void render(Display &it, const Fonts &fonts, const State &state, View vie
   Screen(it, fonts, state).draw(view);
 }
 
+// Drawn above every view while private mode is on.
+inline void private_badge(Display &it, const Fonts &fonts, Color label) {
+  using namespace akudiko_lcars;
+  const Color red(225, 0, 0);
+  constexpr Box box{86, 5, 68, 20};
+  Box{box.x - 2, box.y - 2, box.width + 4, box.height + 4}.draw(it, black);
+  box.draw(it, red);
+  it.print(box.x + box.width / 2, box.y + (box.height + fonts.label->get_capheight()) / 2, fonts.label, label,
+           TextAlign::BASELINE_CENTER, "PRIVAT", red);
+}
+
 struct UpcomingAlarm { int slot, minute, wait; };  // wait in minutes
 
 // Active alarms in the order in which they ring.

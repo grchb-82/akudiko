@@ -1,0 +1,172 @@
+#pragma once
+#include <algorithm>
+#include <cstdint>
+#include "esphome/components/display/display.h"
+
+// Shared geometry of the round 240 x 240 display. Drawing and touch use the
+// same rectangles, so a visible button is always the active button.
+namespace akudiko_lcars {
+using esphome::Color;
+using esphome::display::Display;
+
+constexpr int size = 240;
+constexpr int gap = 4;
+
+struct Box {
+  int x, y, width, height;
+  // Touch areas may extend beyond the drawn shape for reliable operation.
+  bool contains(int px, int py, int margin = 0) const {
+    return px >= x - margin && px < x + width + margin && py >= y - margin && py < y + height + margin;
+  }
+  void draw(Display &it, Color color) const { it.filled_rectangle(x, y, width, height, color); }
+};
+
+struct Palette {
+  Color primary, secondary, accent, highlight;  // coloured frame
+  Color label, value, unit, detail;             // text on black
+  Color bar, bar_off;
+};
+inline const Color black(0, 0, 0);
+// The night mode exchanges these colours, see night.h.
+inline Color white(255, 255, 255), offline(255, 85, 68), inactive(110, 100, 130);
+inline Color orange(255, 153, 102), purple(204, 153, 204), blue(153, 153, 255), peach(255, 204, 153);
+inline Palette standard_palette{orange, purple, blue, peach, purple, peach, orange, blue, peach, Color(61, 51, 80)};
+inline const Palette red_palette{Color(255, 85, 68), Color(255, 170, 153), Color(255, 170, 153), Color(255, 85, 68),
+                               Color(255, 170, 153), white, Color(255, 85, 68), Color(255, 170, 153),
+                               Color(255, 85, 68), Color(74, 31, 28)};
+inline const Palette yellow_palette{Color(255, 204, 51), Color(255, 230, 153), Color(255, 230, 153), Color(255, 204, 51),
+                                  Color(255, 230, 153), white, Color(255, 204, 51), Color(255, 230, 153),
+                                  Color(255, 204, 51), Color(74, 60, 20)};
+
+// ---- Angle frame ("Winkel"): coloured band on the top, left and bottom ------
+namespace angle {
+constexpr int band = 46;
+constexpr int radius = 16;
+constexpr Box header{0, 0, 158, 88};
+constexpr Box corner{162, 0, size - 162, band};
+constexpr Box accent{0, 91, band, 36};
+constexpr Box highlight{0, 131, band, 24};
+constexpr Box footer{0, 159, 118, size - 159};
+constexpr Box action{122, 195, size - 122, size - 195};
+constexpr Box panel{band, band, size - band, 195 - band};
+}  // namespace angle
+
+// ---- Double angle frame ("Doppelwinkel"): two panels with a centre bar ------
+namespace double_angle {
+constexpr int band = 52;
+constexpr int inner_radius = 12;
+constexpr int outer_radius = 16;
+constexpr Box top_accent{0, 0, band, 58};
+constexpr Box upper{0, 62, band, 51};
+constexpr Box upper_bar{band, 102, 78, 11};
+constexpr Box upper_middle{134, 102, 40, 11};
+constexpr Box upper_end{178, 102, size - 178, 11};
+constexpr Box lower{0, 117, band, 56};
+constexpr Box lower_bar{band, 117, 49, 10};
+constexpr Box lower_middle{105, 117, 85, 10};
+constexpr Box lower_end{194, 117, size - 194, 10};
+constexpr Box bottom{0, 177, band, size - 177};
+}  // namespace double_angle
+
+// ---- Touch controls ---------------------------------------------------------
+constexpr int touch_margin = 4;  // half the space between two buttons
+constexpr Box minus_button{60, 163, 68, 28};
+constexpr Box plus_button{136, 163, 68, 28};
+constexpr Box hours_field{54, 72, 60, 82};         // alarm time: swipe up or down
+constexpr Box minutes_field{114, 72, 80, 82};
+constexpr Box climate_minus{62, 169, 64, 32};
+constexpr Box climate_plus{134, 169, 64, 32};
+constexpr Box climate_power{0, 175, 54, 65};      // bottom left segment
+constexpr Box snooze_button{60, 137, 72, 50};
+constexpr Box stop_button{140, 137, 76, 50};
+constexpr Box action_button{angle::action};       // bottom right segment
+constexpr Box next_button{40, 0, 118, 48};        // header: next alarm slot
+constexpr Box mode_button{0, 88, 52, 41};         // accent segment
+constexpr Box days_button{0, 129, 52, 40};        // highlight segment
+constexpr Box alarm_switch{days_button};          // clock: next active alarm
+constexpr Box mode_switch{days_button};           // location: cube or list
+constexpr Box floor_plan{62, 76, 151, 87};        // location: map, opens the zoom
+constexpr Box beacon_button{0, 172, 118, 68};     // location: next beacon, bottom left segment
+
+inline void draw_angle(Display &it, const Palette &color, Color accent) {
+  using namespace angle;
+  it.fill(black);
+  header.draw(it, color.primary);
+  corner.draw(it, color.secondary);
+  angle::accent.draw(it, accent);
+  highlight.draw(it, color.highlight);
+  footer.draw(it, color.secondary);
+  action.draw(it, color.primary);
+  // Black panel with two rounded corners on the left.
+  const int bottom = panel.y + panel.height;
+  it.filled_rectangle(panel.x + radius, panel.y, panel.width - radius, panel.height, black);
+  it.filled_rectangle(panel.x, panel.y + radius, radius, panel.height - 2 * radius, black);
+  it.filled_circle(panel.x + radius, panel.y + radius, radius, black);
+  it.filled_circle(panel.x + radius, bottom - radius - 1, radius, black);
+}
+
+inline void draw_double_angle(Display &it, const Palette &color) {
+  using namespace double_angle;
+  it.fill(black);
+  top_accent.draw(it, color.accent);
+  upper.draw(it, color.primary);
+  upper_bar.draw(it, color.primary);
+  upper_middle.draw(it, color.highlight);
+  upper_end.draw(it, color.secondary);
+  lower.draw(it, color.secondary);
+  lower_bar.draw(it, color.secondary);
+  lower_middle.draw(it, color.accent);
+  lower_end.draw(it, color.primary);
+  bottom.draw(it, color.highlight);
+  // Outer corners where both angles meet at the left edge.
+  const int upper_end_y = upper.y + upper.height;
+  it.filled_rectangle(0, upper_end_y - outer_radius, outer_radius, outer_radius, black);
+  it.filled_circle(outer_radius, upper_end_y - outer_radius - 1, outer_radius, color.primary);
+  it.filled_rectangle(0, lower.y, outer_radius, outer_radius, black);
+  it.filled_circle(outer_radius, lower.y + outer_radius, outer_radius, color.secondary);
+  // Inner corners between band and centre bar.
+  it.filled_rectangle(band, upper_bar.y - inner_radius, inner_radius, inner_radius, color.primary);
+  it.filled_circle(band + inner_radius, upper_bar.y - inner_radius - 1, inner_radius, black);
+  const int lower_bar_end = lower_bar.y + lower_bar.height;
+  it.filled_rectangle(band, lower_bar_end, inner_radius, inner_radius, color.secondary);
+  it.filled_circle(band + inner_radius, lower_bar_end + inner_radius, inner_radius, black);
+}
+
+// Level display; `lit` segments of `count` are active.
+inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10) {
+  constexpr int left = 60, top = 141, width = 147, height = 12, space = 3;
+  const int segment = (width - (count - 1) * space) / count;
+  for (int i = 0; i < count; ++i)
+    it.filled_rectangle(left + i * (segment + space), top, segment, height, i < lit ? color.bar : color.bar_off);
+}
+
+// ---- View selection -----------------------------------------------------------
+constexpr int pages = 8;  // the first views are the pages
+enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about,
+                  voice, authorization, red_alert, yellow_alert, wake_alarm,
+                  startup, denied, connection };
+// Pages in the swipe order. The microphone test (2) and the anchor page (4) are hidden.
+constexpr int shown_pages[] = {0, 1, 3, 5, 6, 7};
+constexpr int shown_count = sizeof(shown_pages) / sizeof(shown_pages[0]);
+// Position of a page in the swipe order; a hidden page counts as the first one.
+inline int shown_index(int page) {
+  for (int i = 0; i < shown_count; ++i)
+    if (shown_pages[i] == page) return i;
+  return 0;
+}
+inline int neighbour(int page, int step) {
+  return shown_pages[(shown_index(page) + step + shown_count) % shown_count];
+}
+inline View view(int page, bool boot, int alert, bool alarm, bool auth, bool denied, int voice,
+                 bool connection) {
+  if (alert == 2) return View::red_alert;
+  if (alert == 1) return View::yellow_alert;
+  if (alarm) return View::wake_alarm;
+  if (boot) return View::startup;
+  if (denied) return View::denied;
+  if (auth) return View::authorization;
+  if (voice) return View::voice;
+  if (connection) return View::connection;
+  return static_cast<View>(std::max(0,std::min(pages-1,page)));
+}
+}  // namespace akudiko_lcars

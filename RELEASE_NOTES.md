@@ -1,11 +1,17 @@
-# DODENA AKUDIKO — Integration 0.1.11
+# DODENA AKUDIKO — Firmware 0.1.26
 
-## Further anchors
-- Other ESPHome devices can now act as anchors. The DODENA Smart Scale supports this from version 0.2.0.
-- New option "Further anchor (e.g. scale)" with area, deck, coordinates and signal correction.
-- An anchor receives the list of registered beacons and reports only their signal strength. It takes no voice commands and no alarms.
-- An anchor names its room for the device tracker, the location page and answers to "Wo ist …?".
+## Night mode
+- All views in the LCARS layout in dark red on black.
+- Press the back button twice, or use the "Night Mode" switch in Home Assistant.
+- The display dims to "Night Mode Helligkeit" (default 40 %) and returns to the previous brightness afterwards.
+
+## Private mode
+- "Private Mode" is now a switch that Home Assistant can turn on and off. Anyone who may operate it can also re-enable the microphone.
+
+## Sounds
+- Separate sounds for private mode, night mode and display off. Replace them with the substitutions `private_sound`, `night_sound` and `display_off_sound`.
 
 ## Upgrade notes
-- Install on top of Integration 0.1.10: copy `custom_components/dodena_akudiko` and restart Home Assistant.
-- Add the scale under "Further anchor (e.g. scale)" in the options of the integration.
+- Copy the folder `esphome/akudiko`, then flash the pods. Copy your own sound files over it again afterwards.
+- Delete the old "Private Mode" binary sensor in Home Assistant.
+- A single press on the back button now takes effect after about 0.4 s.
