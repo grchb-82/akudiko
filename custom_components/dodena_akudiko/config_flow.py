@@ -4,19 +4,22 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
+import uuid
 
 import probatio as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
-from .beacons import MAX_BEACONS
+from .beacons import IBEACON, MAX_BEACONS, identity
 from .const import DOMAIN, READ_DOMAINS
 from .coordinator import pod_is_valid
-from .policy import Denied, valid_coordinates, entity_enabled
+from .location import DECKS, ROOM_CODE, MAX_ROOMS
+from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle, entity_enabled
 from .management import LABEL, MAC
 
 NEW_BEACON = "new"
+NEW_IBEACON = "new_ibeacon"
 
 
 def choices(items: list[tuple[str, str]], *, multiple: bool = False):
@@ -43,6 +46,15 @@ def entity_selector(domains, *, multiple=False, temperature_only=False):
     return selector.EntitySelector(selector.EntitySelectorConfig(**config))
 
 
+def deck_selector():
+    return choices([(str(deck), f"Deck {deck}") for deck in DECKS])
+
+
+def deck_suggestion(existing):
+    """The selector works with strings; an unknown deck stays empty."""
+    return {"deck": str(existing["deck"])} if existing.get("deck") is not None else {}
+
+
 class AkudikoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -67,7 +79,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "pi_anchor", "alarm"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "pi_anchor", "room", "alarm"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -166,6 +178,8 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
                                              user_input["y"], user_input["z"], user_input["rssi_offset"])
                 options.setdefault("pods", {})[pod_id] = {
                     "area": area, "sensor": sensor, "thermostat": thermostat, **geometry,
+                    "deck": valid_deck(user_input.get("deck")),
+                    "show_location": user_input["show_location"],
                 }
                 return self.async_create_entry(title="", data=options)
             except Denied as err:
@@ -180,12 +194,14 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
             vol.Required("y", default=coord[1]): vol.Coerce(float),
             vol.Required("z", default=coord[2]): vol.Coerce(float),
             vol.Required("rssi_offset", default=existing.get("rssi_offset", 0.0)): vol.Coerce(float),
+            vol.Optional("deck"): deck_selector(),
+            vol.Required("show_location", default=existing.get("show_location", False)): bool,
         }
         # A nullable selector is optional. Suggested values (not schema
         # defaults) make clearing an assignment possible in the frontend.
         schema[vol.Optional("sensor")] = entity_selector(["sensor"], temperature_only=True)
         schema[vol.Optional("thermostat")] = entity_selector(["climate"])
-        suggested = {k: existing[k] for k in ("sensor", "thermostat") if existing.get(k)}
+        suggested = {k: existing[k] for k in ("sensor", "thermostat") if existing.get(k)} | deck_suggestion(existing)
         return self.async_show_form(step_id="pod_details", errors=errors,
             data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), suggested))
 
@@ -212,13 +228,11 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             selected = user_input["beacon"]
             self._beacon = selected if selected in beacons else None
-            return await self.async_step_beacon_details()
-        if not beacons:
-            self._beacon = None
+            self._kind = beacons[selected].get("kind") if self._beacon else IBEACON if selected == NEW_IBEACON else None
             return await self.async_step_beacon_details()
         return self.async_show_form(step_id="beacon", data_schema=vol.Schema({
             vol.Required("beacon", default=NEW_BEACON): selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[NEW_BEACON, *sorted(beacons)], translation_key="beacon",
+                options=[NEW_BEACON, NEW_IBEACON, *sorted(beacons)], translation_key="beacon",
                 mode=selector.SelectSelectorMode.DROPDOWN)),
         }))
 
@@ -232,25 +246,31 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         existing = beacons.get(self._beacon, {})
         if user_input is not None:
             label = self._beacon or user_input["label"].strip()
-            address = user_input["address"].strip().upper().replace("-", ":")
             if self._beacon and not user_input["consent"]:
                 beacons.pop(label, None)
                 return self.async_create_entry(title="", data=options)
-            errors = self._beacon_errors(label, address, user_input, beacons, assigned)
+            transmitter = self._transmitter(user_input)
+            errors = self._beacon_errors(label, transmitter, user_input, beacons, assigned)
             if not errors:
                 beacons[label] = {
-                    "address": address, "owner_pod": user_input["owner_pod"],
+                    **transmitter, "owner_pod": user_input["owner_pod"],
                     "alarm_pods": user_input.get("alarm_pods", []), "consent": True,
                     "calibrated": user_input["calibrated"],
                     "reference": user_input["reference"], "exponent": user_input["exponent"],
+                    "show_location": user_input["show_location"],
                 }
                 return self.async_create_entry(title="", data=options)
         schema = {} if self._beacon else {vol.Required("label"): str}
+        if self._kind == IBEACON:
+            schema.update({vol.Required("uuid"): str, vol.Required("major"): vol.Coerce(int),
+                           vol.Required("minor"): vol.Coerce(int)})
+        else:
+            schema[vol.Required("address")] = str
         schema.update({
-            vol.Required("address"): str,
             vol.Required("owner_pod"): choices(available),
             vol.Optional("alarm_pods", default=[]): choices(available, multiple=True),
             vol.Required("consent", default=False): bool,
+            vol.Required("show_location", default=False): bool,
             vol.Required("calibrated", default=False): bool,
             vol.Required("reference", default=-59.0): vol.Coerce(float),
             vol.Required("exponent", default=2.0): vol.Coerce(float),
@@ -264,14 +284,31 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
             description_placeholders={"beacon": self._beacon or "–"},
             data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), suggested))
 
-    def _beacon_errors(self, label, address, user_input, beacons, assigned):
+    def _transmitter(self, user_input):
+        """Identification of the beacon; an empty result is invalid."""
+        if self._kind != IBEACON:
+            address = user_input["address"].strip().upper().replace("-", ":")
+            return {"address": address} if MAC.fullmatch(address) else {}
+        try:
+            identifier = str(uuid.UUID(user_input["uuid"].strip()))
+        except ValueError:
+            return {}
+        major, minor = user_input["major"], user_input["minor"]
+        if not 0 <= major <= 0xFFFF or not 0 <= minor <= 0xFFFF:
+            return {}
+        return {"kind": IBEACON, "uuid": identifier, "major": major, "minor": minor}
+
+    def _beacon_errors(self, label, transmitter, user_input, beacons, assigned):
         """Report the affected field instead of one general error."""
         errors = {}
-        if self._beacon is None and (not LABEL.fullmatch(label) or label == NEW_BEACON or label in beacons):
+        if self._beacon is None and (not LABEL.fullmatch(label) or label in (NEW_BEACON, NEW_IBEACON) or label in beacons):
             errors["label"] = "beacon_label"
-        if not MAC.fullmatch(address) or any(
-                b.get("address") == address and other != label for other, b in beacons.items()):
-            errors["address"] = "beacon_address"
+        if not transmitter or any(
+                identity(b) == identity(transmitter) and other != label for other, b in beacons.items()):
+            if self._kind == IBEACON:
+                errors["uuid"] = "beacon_ibeacon"
+            else:
+                errors["address"] = "beacon_address"
         if user_input["owner_pod"] not in assigned or not set(user_input.get("alarm_pods", [])) <= assigned.keys():
             errors["owner_pod"] = "beacon_pod"
         if not user_input["consent"]:
@@ -331,7 +368,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
                 if source not in {scanner.source for scanner in scanners}:
                     raise Denied("source")
                 geometry=valid_coordinates(user_input["coordinates_known"],user_input["x"],user_input["y"],user_input["z"],user_input["rssi_offset"])
-                options["pi_anchor"]={"source":source,"area":area,**geometry}
+                options["pi_anchor"]={"source":source,"area":area,**geometry,"deck":valid_deck(user_input.get("deck"))}
                 return self.async_create_entry(title="",data=options)
             except (Denied,ValueError,TypeError):
                 errors["base"]="anchor_invalid"
@@ -347,7 +384,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
             scanners.append((existing["source"],existing["source"]+" (offline)"))
         source_field=choices(scanners) if scanners else str
         source_key=vol.Optional("source",default=existing["source"]) if existing.get("source") else vol.Optional("source")
-        return self.async_show_form(step_id="pi_anchor",errors=errors,data_schema=vol.Schema({
+        return self.async_show_form(step_id="pi_anchor",errors=errors,data_schema=self.add_suggested_values_to_schema(vol.Schema({
             vol.Required("enabled",default=bool(existing)):bool,
             source_key:source_field,
             vol.Optional("area",default=existing.get("area",available[0][0])):choices(available),
@@ -356,7 +393,57 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
             vol.Required("y",default=coords[1]):vol.Coerce(float),
             vol.Required("z",default=coords[2]):vol.Coerce(float),
             vol.Required("rssi_offset",default=existing.get("rssi_offset",0.0)):vol.Coerce(float),
+            vol.Optional("deck"):deck_selector(),
+        }),deck_suggestion(existing)))
+
+    async def async_step_room(self, user_input=None):
+        """Choose the room whose outline is entered for the location display."""
+        available = areas(self.hass)
+        if not available:
+            return self.async_abort(reason="no_areas")
+        if user_input is not None and user_input["area"] in dict(available):
+            self._area = user_input["area"]
+            return await self.async_step_room_details()
+        drawn = self.current.get("rooms", {})
+        return self.async_show_form(step_id="room", data_schema=vol.Schema({
+            vol.Required("area"): choices([(a, f"{name} (Deck {drawn[a]['deck']})" if a in drawn else name)
+                                           for a, name in available]),
         }))
+
+    async def async_step_room_details(self, user_input=None):
+        """Rectangle of one room in the coordinate system of the anchors."""
+        options, errors = self.current, {}
+        rooms = options.setdefault("rooms", {})
+        existing = rooms.get(self._area, {})
+        name = dict(areas(self.hass)).get(self._area, "")
+        if user_input is not None:
+            if user_input["remove"]:
+                rooms.pop(self._area, None)
+                return self.async_create_entry(title="", data=options)
+            code = user_input["code"].strip().upper()
+            if not ROOM_CODE.fullmatch(code):
+                errors["code"] = "room_code"
+            if not existing and len(rooms) >= MAX_ROOMS:
+                errors["base"] = "room_limit"
+            try:
+                room = {"deck": valid_deck(user_input["deck"]), "code": code,
+                        **valid_rectangle(*(user_input[k] for k in ("x", "y", "width", "depth")))}
+            except Denied:
+                errors["base"] = "room_outline"
+            if not errors:
+                rooms[self._area] = room
+                return self.async_create_entry(title="", data=options)
+        suggested = user_input or {"code": name[:8].strip().upper(), **existing, **deck_suggestion(existing)}
+        return self.async_show_form(step_id="room_details", errors=errors, description_placeholders={"room": name},
+            data_schema=self.add_suggested_values_to_schema(vol.Schema({
+                vol.Required("deck"): deck_selector(),
+                vol.Required("code"): str,
+                vol.Required("x"): vol.Coerce(float),
+                vol.Required("y"): vol.Coerce(float),
+                vol.Required("width"): vol.Coerce(float),
+                vol.Required("depth"): vol.Coerce(float),
+                vol.Required("remove", default=False): bool,
+            }), suggested))
 
     async def async_step_alarm(self,user_input=None):
         options=self.current

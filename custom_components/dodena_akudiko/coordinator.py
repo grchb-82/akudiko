@@ -14,6 +14,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from .const import (
     APPLY_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
     SENSOR_CONFIG_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME,
+    LOCATION_VIEW_NAME,
 )
 from .policy import Denied, Target, authorize, origin_area, temperature, valid_entity_id
 from .management import Management
@@ -191,6 +192,10 @@ class Coordinator:
         original_name = getattr(entity, "original_name_unprefixed", None) or entity.original_name
         if new.domain == "sensor" and original_name == MEASUREMENT_NAME:
             self.management.record_pod(pod_id, new)
+            self.hass.async_create_task(self.management.location.update())
+            return
+        if new.domain == "sensor" and original_name == LOCATION_VIEW_NAME:
+            self.hass.async_create_task(self.management.location.update())
             return
         beacon_request = original_name == "AKUDIKO Beacon Weckanforderung"
         if new.domain != "event" or original_name not in {REQUEST_NAME, "AKUDIKO Beacon Weckanforderung"} or old.state == new.state:

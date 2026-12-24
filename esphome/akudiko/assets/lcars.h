@@ -78,6 +78,8 @@ constexpr Box action_button{angle::action};       // bottom right segment
 constexpr Box next_button{40, 0, 118, 48};        // header: next alarm slot
 constexpr Box mode_button{0, 88, 52, 41};         // accent segment
 constexpr Box days_button{0, 129, 52, 40};        // highlight segment
+constexpr Box mode_switch{days_button};           // location: cube or list
+constexpr Box floor_plan{62, 76, 151, 87};        // location: map, opens the zoom
 
 inline void draw_angle(Display &it, const Palette &color, Color accent) {
   using namespace angle;
@@ -132,7 +134,8 @@ inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10)
 }
 
 // ---- View selection -----------------------------------------------------------
-enum class View { home, climate, microphone, clock_alarm, anchor,
+constexpr int pages = 6;  // the first views are the pages of the swipe order
+enum class View { home, climate, microphone, clock_alarm, anchor, location,
                   voice, authorization, red_alert, yellow_alert, wake_alarm,
                   startup, denied, connection };
 inline View view(int page, bool boot, int alert, bool alarm, bool auth, bool denied, int voice,
@@ -145,6 +148,6 @@ inline View view(int page, bool boot, int alert, bool alarm, bool auth, bool den
   if (auth) return View::authorization;
   if (voice) return View::voice;
   if (connection) return View::connection;
-  return static_cast<View>(std::max(0,std::min(4,page)));
+  return static_cast<View>(std::max(0,std::min(pages-1,page)));
 }
 }  // namespace akudiko_lcars

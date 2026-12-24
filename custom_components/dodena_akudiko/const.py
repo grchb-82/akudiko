@@ -11,6 +11,10 @@ THERMOSTAT_CONFIG_NAME = "Raum Thermostat Entity-ID"
 APPLY_NAME = "Raumzuordnung uebernehmen"
 MEASUREMENT_NAME = "AKUDIKO Anker Messwerte"
 BEACON_LIST_NAME = "AKUDIKO Beacon Liste"
+LOCATION_VIEW_NAME = "AKUDIKO Ortung Ansicht"
+LOCATION_PLAN_NAME = "AKUDIKO Ortung Plan"
+LOCATION_POSITION_NAME = "AKUDIKO Ortung Position"
+FAST_SCAN_NAME = "AKUDIKO Schnellmessung"
 DENIED = "AKUDIKO_DENIED"
 MAX_EVENT_AGE = 5
 # Deliberately narrow direct-control surface. No arbitrary service, scripts,

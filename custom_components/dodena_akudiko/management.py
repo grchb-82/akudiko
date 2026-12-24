@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 
 from .anchors import Anchors, distance
 from .authorization import Authorizations
-from .beacons import decode_measurements, encode_list
+from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
+from .location import Location
 from .policy import Denied
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ class Management:
         self.c = coordinator
         self.anchors = Anchors()
         self.auth = Authorizations()
+        self.location = Location(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -42,6 +44,7 @@ class Management:
         self.cancel_bluetooth.clear()
         self.auth.clear()
         self.anchors.clear()
+        self.location.clear()
 
     def authorized_areas(self, pod):
         return frozenset(area for area in self.c.options.get("private_areas", [])
@@ -86,8 +89,13 @@ class Management:
         from homeassistant.components import bluetooth
         from homeassistant.core import callback
         for label, config in options["beacons"].items():
+            if not config.get("consent"):
+                continue
+            if config.get("kind")==IBEACON:
+                self._follow_ibeacon(label,config)
+                continue
             address=config.get("address","")
-            if not MAC.fullmatch(address) or not config.get("consent"):
+            if not MAC.fullmatch(address):
                 continue
             @callback
             def received(info, beacon=label):
@@ -97,6 +105,40 @@ class Management:
                     self.c.hass,received,address))
             except (AttributeError,RuntimeError,ValueError):
                 _LOGGER.warning("Bluetooth anchor callback unavailable")
+
+    def _follow_ibeacon(self,label,config):
+        """Record an iBeacon at the Pi, also after it has changed its address."""
+        from homeassistant.components import bluetooth
+        from homeassistant.core import callback
+        current={"address":None,"cancel":None}
+
+        @callback
+        def received(info):
+            self.record_pi(info,label)
+
+        @callback
+        def found(info,_change):
+            # HA reports only new contents here, so follow the address for every packet.
+            if info.address!=current["address"]:
+                stop()
+                current["cancel"]=bluetooth.async_register_advertisement_callback(self.c.hass,received,info.address)
+                current["address"]=info.address
+            received(info)
+
+        @callback
+        def stop():
+            if current["cancel"]:
+                current["cancel"]()
+            current.update(address=None,cancel=None)
+
+        matcher={"connectable":False,"manufacturer_id":76,
+                 "manufacturer_data_start":[0x02,0x15,*ibeacon_payload(config)]}
+        try:
+            cancel=bluetooth.async_register_callback(self.c.hass,found,matcher,bluetooth.BluetoothScanningMode.PASSIVE)
+        except (AttributeError,RuntimeError,ValueError):
+            _LOGGER.warning("Bluetooth anchor callback unavailable")
+            return
+        self.cancel_bluetooth.extend((cancel,stop))
 
     def record_pi(self,info,beacon):
         config=self.c.options.get("pi_anchor",{})
@@ -147,6 +189,7 @@ class Management:
                             except Exception:
                                 _LOGGER.debug("Could not reconcile alert endpoint")
             await self._update_summaries()
+        await self.location.update()
 
     async def _update_summaries(self):
         beacon_list=encode_list(self.c.options.get("beacons",{}))
@@ -172,11 +215,12 @@ class Management:
     async def release_pod(self,pod):
         """Stop beacon measurements of a pod that is about to be removed."""
         await self._sync_text(pod,BEACON_LIST_NAME,"")
+        await self.location.release(pod)
 
     def anchor_summary(self,pod):
         """Return ``status|beacon|distance|count`` for the pod display.
 
-        Reads only this pod's own measurements; positions are never sent to a pod.
+        Reads only this pod's own measurements and contains no position.
         """
         beacons={label:b for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")}
         measuring=self.state(pod,"switch",MEASURING)=="on"

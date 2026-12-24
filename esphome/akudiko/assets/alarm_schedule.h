@@ -33,7 +33,8 @@ struct Runtime {
     }
     if(ringing && now-started>=300000U) stop();
   }
-  float volume(uint32_t now) const {return std::min(0.8f,0.25f+0.05f*((now-started)/10000));}
+  // Share of the configured volume: audible from the start, full after 90 s.
+  float progress(uint32_t now) const {return std::min(1.0f,0.25f+0.75f*float(now-started)/90000.0f);}
 };
 inline Runtime runtime;
 }

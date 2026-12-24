@@ -1,0 +1,67 @@
+# Location page of a pod, loaded by firmware.yaml.
+# Home Assistant calculates the location and sends it only while the page is
+# open. The pod keeps it in RAM and forgets it when the page is closed.
+
+globals:
+  - id: location_cube
+    type: bool
+    restore_value: true
+    initial_value: "true"
+
+text:
+  # Without "optimistic" the contents never become a Home Assistant state and
+  # therefore never reach its history.
+  - platform: template
+    name: AKUDIKO Ortung Plan
+    mode: password
+    min_length: 0
+    max_length: 255
+    entity_category: config
+    set_action:
+      - lambda: akudiko_location::page.plan = akudiko_location::parse_plan(x);
+  - platform: template
+    name: AKUDIKO Ortung Position
+    mode: password
+    min_length: 0
+    max_length: 255
+    entity_category: config
+    set_action:
+      - lambda: akudiko_location::page.receive(x, millis());
+      - if:
+          condition:
+            lambda: return akudiko_location::page.open;
+          then:
+            - component.update: screen
+
+text_sensor:
+  # Index of the requested beacon, empty while the page is closed.
+  - platform: template
+    id: location_view
+    name: AKUDIKO Ortung Ansicht
+    entity_category: diagnostic
+    update_interval: 250ms
+    lambda: |-
+      auto &page = akudiko_location::page;
+      page.close_if_hidden(millis());
+      const std::string state = page.open ? std::to_string(page.beacon) : "";
+      if (id(location_view).has_state() && state == id(location_view).state) return {};
+      return state;
+
+interval:
+  - interval: 200ms
+    then:
+      - if:
+          condition:
+            lambda: |-
+              auto &page = akudiko_location::page;
+              if (id(screen_page) == 5 && page.idle(millis())) {
+                id(screen_page) = 0;
+                return true;
+              }
+              // Turn the cube only while it is actually visible.
+              if (!page.open || millis() - page.drawn_ms > 1500U || !id(location_cube) ||
+                  page.level != akudiko_location::Level::overview || page.position.label.empty()) return false;
+              page.rotate();
+              return true;
+          then:
+            - component.update: screen

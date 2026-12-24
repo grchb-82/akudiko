@@ -1,7 +1,8 @@
 #pragma once
 
 // Beacons registered centrally in Home Assistant. The integration sends the
-// complete list as "id=AABBCCDDEEFF;id=...". Every other address is ignored:
+// complete list as "id=AABBCCDDEEFF;id=I0123456789ABCDEF;...": a MAC address, or
+// "I" and the key of an iBeacon (see ibeacon_key). Every other device is ignored:
 // it is neither stored, logged nor reported. Main loop only.
 #include <algorithm>
 #include <array>
@@ -15,11 +16,14 @@ namespace akudiko_beacon {
 constexpr size_t max_beacons = 10;
 constexpr size_t id_length = 4;
 constexpr size_t mac_length = 12;
+constexpr size_t ibeacon_key_length = 16;
+constexpr size_t ibeacon_payload_length = 20;  // UUID, major and minor
 constexpr uint32_t fresh_ms = 40000;
 
 struct Beacon {
   std::string id;
-  uint64_t address{0};
+  bool ibeacon{false};
+  uint64_t key{0};          // MAC address or iBeacon key
   int32_t scan_sum{0};      // running scan
   uint32_t scan_count{0};
   float rssi{NAN};          // mean of the last scan that received this beacon
@@ -30,6 +34,13 @@ inline int hex_digit(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'A' && c <= 'F') return c - 'A' + 10;
   return -1;
+}
+
+// FNV-1a over UUID, major and minor as transmitted. Must match beacons.py.
+inline uint64_t ibeacon_key(const uint8_t *payload) {
+  uint64_t hash = 0xCBF29CE484222325ULL;
+  for (size_t i = 0; i < ibeacon_payload_length; ++i) hash = (hash ^ payload[i]) * 0x100000001B3ULL;
+  return hash;
 }
 
 class Registry {
@@ -62,14 +73,11 @@ class Registry {
       beacon.scan_count = 0;
     }
   }
-  void sample(uint64_t address, int rssi) {
-    if (rssi < -127 || rssi > 0) return;
-    for (size_t i = 0; i < count_; ++i) {
-      if (beacons_[i].address != address) continue;
-      beacons_[i].scan_sum += rssi;
-      ++beacons_[i].scan_count;
-      return;
-    }
+  void sample(uint64_t address, int rssi) { record(false, address, rssi); }
+  // Apple manufacturer data without the company ID: 02 15, UUID, major, minor, power.
+  void sample_manufacturer_data(const uint8_t *data, size_t size, int rssi) {
+    if (data == nullptr || size < 2 + ibeacon_payload_length || data[0] != 0x02 || data[1] != 0x15) return;
+    record(true, ibeacon_key(data + 2), rssi);
   }
   // Returns "sequence|id=-67.3;id=-71.0", or an empty string if no registered
   // beacon was received. The sequence makes equal measurements distinguishable.
@@ -102,18 +110,30 @@ class Registry {
   }
 
  private:
+  void record(bool ibeacon, uint64_t key, int rssi) {
+    if (rssi < -127 || rssi > 0) return;
+    for (size_t i = 0; i < count_; ++i) {
+      if (beacons_[i].ibeacon != ibeacon || beacons_[i].key != key) continue;
+      beacons_[i].scan_sum += rssi;
+      ++beacons_[i].scan_count;
+      return;
+    }
+  }
   bool add(const std::string &entry) {
-    if (count_ == max_beacons || entry.size() != id_length + 1 + mac_length ||
-        entry[id_length] != '=') return false;
-    uint64_t address = 0;
-    for (size_t i = id_length + 1; i < entry.size(); ++i) {
+    if (count_ == max_beacons || entry.size() < id_length + 2 || entry[id_length] != '=') return false;
+    const bool ibeacon = entry[id_length + 1] == 'I';
+    const size_t start = id_length + (ibeacon ? 2 : 1);
+    if (entry.size() - start != (ibeacon ? ibeacon_key_length : mac_length)) return false;
+    uint64_t key = 0;
+    for (size_t i = start; i < entry.size(); ++i) {
       const int digit = hex_digit(entry[i]);
       if (digit < 0) return false;
-      address = (address << 4) | uint64_t(digit);
+      key = (key << 4) | uint64_t(digit);
     }
-    if (address == 0) return false;
+    if (key == 0) return false;
     beacons_[count_].id = entry.substr(0, id_length);
-    beacons_[count_].address = address;
+    beacons_[count_].ibeacon = ibeacon;
+    beacons_[count_].key = key;
     ++count_;
     return true;
   }

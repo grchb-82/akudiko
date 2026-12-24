@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.17 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.19 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -26,9 +26,11 @@ substitutions:
   # Maximum wait for network services before showing the offline start page.
   boot_timeout_ms: '60000'
 
-# BLE measurements. Beacons are registered in the Home Assistant integration.
+# BLE measurements and the location page. Beacons, rooms and permissions are
+# configured in the Home Assistant integration.
 packages:
   ble_anchor: !include ble_anchor.yaml
+  location: !include location.yaml
 
 esphome:
   name: ${device_name}
@@ -36,7 +38,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.17
+    version: 0.1.19
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -44,10 +46,13 @@ esphome:
     - akudiko/assets/mic_test.h
     - akudiko/assets/voice_feedback.h
     - akudiko/assets/room_climate.h
+    - akudiko/assets/tone_level.h
     - akudiko/assets/alarm_schedule.h
     - akudiko/assets/beacon_scan.h
     - akudiko/assets/lcars.h
     - akudiko/assets/screens.h
+    - akudiko/assets/location.h
+    - akudiko/assets/location_screens.h
   on_boot:
     # Template text preferences are restored at hardware priority (800).
     # Subscribe once before Wi-Fi/API clients can connect. The selected ID
@@ -69,7 +74,15 @@ esphome:
             ESP_LOGI("akudiko_room", "Sensor: %s; thermostat: %s", room.sensor().c_str(), room.thermostat().c_str());
     - priority: -100
       then:
-        - lambda: id(assist_volume_sync_ready) = true;
+        - lambda: |-
+            // Once per device: keep the loudness of the existing readiness tone.
+            if (!id(tone_scale_converted)) {
+              auto call = id(readiness_volume).make_call();
+              call.set_value(akudiko_tone::from_direct_percent(id(readiness_volume).state));
+              call.perform();
+              id(tone_scale_converted) = true;
+            }
+            id(assist_volume_sync_ready) = true;
         - script.execute: sync_assist_volume
         - lambda: |-
             id(boot_animation_started_ms) = millis();
@@ -233,14 +246,20 @@ globals:
     type: int
     restore_value: false
     initial_value: '0'
-  - id: volume_before_cue
-    type: float
-    restore_value: false
-    initial_value: '0.8'
-  - id: cue_volume_overridden
+  # A signal tone uses the public player with its own volume.
+  - id: tone_active
     type: bool
     restore_value: false
-    initial_value: "false"
+    initial_value: 'false'
+  - id: tone_scale_converted
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+  # Output volume of the tone that alarm_player is playing.
+  - id: alarm_tone_volume
+    type: float
+    restore_value: false
+    initial_value: '0.0'
   - id: readiness_confirmed
     type: bool
     restore_value: false
@@ -457,7 +476,63 @@ number:
     min_value: 0
     max_value: 100
     step: 5
-    initial_value: 60
+    initial_value: 60  # former scale; converted to 20 on the first start
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+  # Every signal tone has its own volume. Alarms cannot be turned down to silence.
+  - platform: template
+    id: denial_volume
+    name: Fehlerton Lautstaerke
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 25
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+  - platform: template
+    id: test_volume
+    name: Testton Lautstaerke
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 50
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+  - platform: template
+    id: wake_volume
+    name: Wecker Lautstaerke
+    entity_category: config
+    min_value: 30
+    max_value: 100
+    step: 5
+    initial_value: 80
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+  - platform: template
+    id: yellow_volume
+    name: Alarm Gelb Lautstaerke
+    entity_category: config
+    min_value: 30
+    max_value: 100
+    step: 5
+    initial_value: 100
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+  - platform: template
+    id: red_volume
+    name: Alarm Rot Lautstaerke
+    entity_category: config
+    min_value: 50
+    max_value: 100
+    step: 5
+    initial_value: 100
     restore_value: true
     optimistic: true
     unit_of_measurement: "%"
@@ -533,8 +608,10 @@ select:
     id: computer_language
     entity_category: config
     options:
+      # The device stores the position: append new options at the end only.
       - "Deutsch"
       - "Englisch (US)"
+      - "Deutsch + Englisch"
     initial_option: "Deutsch"
     restore_value: true
     optimistic: true
@@ -556,7 +633,7 @@ font:
     size: 14
     bpp: 4
     glyphsets: [GF_Latin_Kernel]
-    glyphs: &display_glyphs ["°", "–", "−", "Ä", "Ö", "Ü", "ß"]
+    glyphs: &display_glyphs ["°", "–", "−", "Ä", "Ö", "Ü", "ß", "±"]
   - file: ${display_font}
     id: value_font
     size: 20
@@ -666,6 +743,11 @@ display:
       state.authorization = id(authorization_status).state;
 
       const akudiko_screens::Fonts fonts{id(label_font), id(value_font), id(title_font), id(big_font)};
+      if (active == View::location) {
+        akudiko_location::page.drawn(ms);
+        akudiko_screens::LocationScreen(it, fonts, state, akudiko_location::page, id(location_cube)).draw();
+        return;
+      }
       akudiko_screens::render(it, fonts, state, active);
 
 touchscreen:
@@ -724,7 +806,7 @@ touchscreen:
           if(tap && id(screen_page)==0 && id(connection_changed_ms) && millis()-id(connection_changed_ms)<4000U) return;
           if (dx >= 50 && dx * 4 >= dy * 5) {
             if (id(screen_page) == 2) akudiko_mic_test::controller.cancel();
-            id(screen_page) = (id(screen_page) + (id(touch_signed_dx) < 0 ? 1 : 4)) % 5;
+            id(screen_page) = (id(screen_page) + (id(touch_signed_dx) < 0 ? 1 : pages - 1)) % pages;
             return;
           }
           if(!tap) return;
@@ -734,6 +816,11 @@ touchscreen:
             return;
           }
           if (id(screen_page)==4) return;
+          if (id(screen_page)==5) {
+            akudiko_location::page.touched_ms = millis();
+            akudiko_screens::touch_location(akudiko_location::page, id(location_cube), x, y);
+            return;
+          }
           if(id(screen_page)==3) {
             int slot=id(alarm_slot);
             if(next_button.contains(x,y)) {id(alarm_slot)=(slot+1)%3; return;}
@@ -1119,30 +1206,21 @@ interval:
                       }
                       const uint8_t cutoff_value =
                           static_cast<uint8_t>(cutoff * 255.0f / 100.0f);
-                      const bool english =
-                          id(computer_language).current_option() == "Englisch (US)";
+                      const auto language = id(computer_language).current_option();
+                      const bool english = language != "Deutsch";
+                      const bool german = language != "Englisch (US)";
 
-                      // Disable the other model first and avoid redundant flash writes.
-                      // The model flags are reconciled on every rearm, including after boot.
-                      if (english) {
-                        if (id(computer_wake_model).is_enabled()) {
-                          id(computer_wake_model).disable();
-                        }
-                        id(computer_wake_model_en).set_probability_cutoff(cutoff_value);
-                        if (!id(computer_wake_model_en).is_enabled()) {
-                          id(computer_wake_model_en).enable();
-                        }
-                      } else {
-                        if (id(computer_wake_model_en).is_enabled()) {
-                          id(computer_wake_model_en).disable();
-                        }
-                        id(computer_wake_model).set_probability_cutoff(cutoff_value);
-                        if (!id(computer_wake_model).is_enabled()) {
-                          id(computer_wake_model).enable();
-                        }
-                      }
+                      // Avoid redundant flash writes. The model flags are
+                      // reconciled on every rearm, including after boot.
+                      const auto select_model = [cutoff_value](auto *model, bool enabled) {
+                        model->set_probability_cutoff(cutoff_value);
+                        if (enabled && !model->is_enabled()) model->enable();
+                        if (!enabled && model->is_enabled()) model->disable();
+                      };
+                      select_model(id(computer_wake_model), german);
+                      select_model(id(computer_wake_model_en), english);
                       ESP_LOGD("akudiko", "Computer model: %s, threshold: %.0f%%",
-                               english ? "EN" : "DE", cutoff);
+                               language.c_str(), cutoff);
                   - micro_wake_word.start: {id: computer_detector}
           else:
             - if:
@@ -1217,6 +1295,15 @@ interval:
             alarm.next_tone=ms+5000U;
             id(play_pod_alarm).execute();
           }
+          // All players share one output. Alarms sound even if the public
+          // player is muted; afterwards its mute and volume apply again.
+          const bool alarm_active=alarm.ringing || id(alert_level).current_option()!="Normal";
+          const bool muted=!alarm_active && id(player).is_muted();
+          if(id(local_speaker).get_mute_state()!=muted) id(local_speaker).set_mute_state(muted);
+          if(!alarm_active && id(assist_volume_sync_ready) &&
+             fabsf(id(alarm_player).volume-id(player).volume)>0.001f) id(sync_assist_volume).execute();
+          // The tone volume must not apply to later Home Assistant announcements.
+          if(!id(tone_active)) id(end_signal_tone).execute();
 
 script:
   - id: cancel_voice_for_alarm
@@ -1228,13 +1315,10 @@ script:
       - script.stop: diagnostic_audio
       - if:
           condition:
-            lambda: return id(cue_volume_overridden);
+            lambda: return id(tone_active);
           then:
             - media_player.stop: {id: player, announcement: true}
-            - media_player.volume_set:
-                id: player
-                volume: !lambda return id(volume_before_cue);
-            - lambda: id(cue_volume_overridden)=false;
+            - script.execute: end_signal_tone
       - lambda: |-
           akudiko_feedback::session.cancel();
           akudiko_mic_test::controller.cancel();
@@ -1247,6 +1331,22 @@ script:
     then:
       - script.stop: play_pod_alarm
       - media_player.stop: {id: alarm_player, announcement: true}
+  - id: end_signal_tone
+    mode: restart
+    then:
+      - lambda: |-
+          id(tone_active) = false;
+          if (id(player).state != esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING)
+            id(player).set_announcement_volume(NAN);
+  - id: set_alarm_tone_volume
+    mode: restart
+    parameters:
+      percent: float
+    then:
+      - lambda: |-
+          id(alarm_tone_volume) = akudiko_tone::volume(percent);
+          id(alarm_player).set_announcement_volume(id(alarm_tone_volume));
+          id(local_speaker).set_mute_state(false);
   - id: play_pod_alarm
     mode: single
     then:
@@ -1258,9 +1358,9 @@ script:
               - not:
                   media_player.is_announcing: alarm_player
           then:
-            - media_player.volume_set:
-                id: alarm_player
-                volume: !lambda return akudiko_alarm::runtime.volume(millis());
+            - script.execute:
+                id: set_alarm_tone_volume
+                percent: !lambda return id(wake_volume).state * akudiko_alarm::runtime.progress(millis());
             - media_player.speaker.play_on_device_media_file:
                 id: alarm_player
                 media_file: alarm_tone
@@ -1271,7 +1371,6 @@ script:
     then:
       - script.execute: stop_alarm_audio
       - script.execute: cancel_voice_for_alarm
-      - media_player.volume_set: {id: alarm_player, volume: 80%}
       - while:
           condition:
             lambda: return id(alert_level).current_option()!="Normal";
@@ -1290,6 +1389,10 @@ script:
                   not:
                     media_player.is_announcing: alarm_player
                 then:
+                  - script.execute:
+                      id: set_alarm_tone_volume
+                      percent: !lambda |-
+                        return id(alert_level).current_option()=="Rot" ? id(red_volume).state : id(yellow_volume).state;
                   - if:
                       condition:
                         lambda: return id(alert_level).current_option()=="Rot";
@@ -1304,7 +1407,7 @@ script:
                             media_file: yellow_tone
                             announcement: true
             - delay: 5s
-  # Sync the private Assist player to the existing public volume/mute controls.
+  # Sync the private players to the existing public volume/mute controls.
   # Setup triggers may fire before both players are initialized.
   - id: sync_assist_volume
     mode: restart
@@ -1331,6 +1434,20 @@ script:
                         - media_player.mute: {id: assist_reply_player}
                       else:
                         - media_player.unmute: {id: assist_reply_player}
+            - if:
+                condition:
+                  media_player.is_announcing: alarm_player
+                then:
+                  # The public slider has just changed the shared output.
+                  - lambda: id(alarm_player).set_announcement_volume(id(alarm_tone_volume));
+                else:
+                  - if:
+                      condition:
+                        lambda: return fabsf(id(alarm_player).volume - id(player).volume) > 0.001f;
+                      then:
+                        - media_player.volume_set:
+                            id: alarm_player
+                            volume: !lambda return id(player).volume;
 
   - id: reject_assist_reply
     mode: single
@@ -1397,8 +1514,11 @@ script:
               - speaker.is_stopped: mic_test_speaker
               - not:
                   media_player.is_muted: player
-              - lambda: return id(player).volume > 0.0f;
+              - lambda: return id(denial_volume).state > 0;
           then:
+            - lambda: |-
+                id(tone_active) = true;
+                id(player).set_announcement_volume(akudiko_tone::volume(id(denial_volume).state));
             - media_player.speaker.play_on_device_media_file:
                 id: player
                 media_file: denial_tone
@@ -1416,6 +1536,7 @@ script:
                     - speaker.is_stopped: local_speaker
                     - speaker.is_stopped: ha_audio_speaker
                 timeout: 5s
+            - script.execute: end_signal_tone
 
   # Touch and BOOT button share the same activation path as the wake word.
   - id: toggle_assist
@@ -1505,11 +1626,8 @@ script:
                       then:
                         - lambda: |-
                             id(readiness_confirmed) = false;
-                            id(volume_before_cue) = id(player).volume;
-                            id(cue_volume_overridden) = true;
-                        - media_player.volume_set:
-                            id: player
-                            volume: !lambda return id(readiness_volume).state / 100.0f;
+                            id(tone_active) = true;
+                            id(player).set_announcement_volume(akudiko_tone::volume(id(readiness_volume).state));
                         - media_player.speaker.play_on_device_media_file:
                             id: player
                             media_file: readiness_tone
@@ -1552,10 +1670,7 @@ script:
                               - logger.log:
                                   level: WARN
                                   format: "Readiness cue did not report playback"
-                        - media_player.volume_set:
-                            id: player
-                            volume: !lambda return id(volume_before_cue);
-                        - lambda: id(cue_volume_overridden) = false;
+                        - script.execute: end_signal_tone
                   # No recording during playback, even after timeout/disconnect.
                   - if:
                       condition:
@@ -1651,6 +1766,9 @@ script:
                     - not:
                         media_player.is_announcing: assist_reply_player
                 then:
+                  - lambda: |-
+                      id(tone_active) = true;
+                      id(player).set_announcement_volume(akudiko_tone::volume(id(test_volume).state));
                   - media_player.speaker.play_on_device_media_file:
                       id: player
                       media_file: test_tone
@@ -1671,6 +1789,7 @@ script:
                           - not:
                               media_player.is_announcing: assist_reply_player
                       timeout: 5s
+                  - script.execute: end_signal_tone
 
   # Send a single target change; no on-device optimistic temperature update.
   # Home Assistant must confirm the new value through the imported sensor.

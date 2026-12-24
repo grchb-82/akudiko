@@ -2,16 +2,39 @@
 import hashlib
 import math
 import re
+import uuid
 
 MAX_BEACONS = 10
 ID_LENGTH = 4
+IBEACON = "ibeacon"  # value of "kind"; registrations without it use a BLE MAC
 MEASUREMENT = re.compile(r"([0-9a-f]{4})=(-?\d{1,3}(?:\.\d)?)\Z")
+
+
+def ibeacon_payload(config: dict) -> bytes:
+    """UUID, major and minor exactly as an iBeacon transmits them (20 bytes)."""
+    return (uuid.UUID(config["uuid"]).bytes + config["major"].to_bytes(2, "big")
+            + config["minor"].to_bytes(2, "big"))
+
+
+def ibeacon_key(config: dict) -> int:
+    """FNV-1a of the payload. Must match ``ibeacon_key`` in beacon_scan.h."""
+    value = 0xCBF29CE484222325
+    for byte in ibeacon_payload(config):
+        value = ((value ^ byte) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return value
+
+
+def identity(config: dict) -> str:
+    """What the pods recognise this beacon by."""
+    if config.get("kind") == IBEACON:
+        return f"{config['uuid']}/{config['major']}/{config['minor']}"
+    return config["address"]
 
 
 def beacon_ids(beacons: dict) -> dict[str, str]:
     """Map a short, stable transfer ID to every consented beacon label.
 
-    The ID changes with the address, so measurements of a replaced beacon can
+    The ID changes with the address or iBeacon identity, so measurements of a replaced beacon can
     never be attributed to its successor.
     """
     result: dict[str, str] = {}
@@ -19,7 +42,7 @@ def beacon_ids(beacons: dict) -> dict[str, str]:
         config = beacons[label]
         if not config.get("consent"):
             continue
-        digest = hashlib.sha256(f"{label}|{config['address']}".encode()).hexdigest()
+        digest = hashlib.sha256(f"{label}|{identity(config)}".encode()).hexdigest()
         candidates = (digest[i:i + ID_LENGTH] for i in range(0, len(digest), ID_LENGTH))
         transfer_id = next((c for c in candidates if c not in result), None)
         if transfer_id is not None and len(result) < MAX_BEACONS:
@@ -28,8 +51,12 @@ def beacon_ids(beacons: dict) -> dict[str, str]:
 
 
 def encode_list(beacons: dict) -> str:
-    """Complete list for the pod, e.g. ``1a2b=AABBCCDDEEFF;...``."""
-    return ";".join(f"{transfer_id}={beacons[label]['address'].replace(':', '')}"
+    """Complete list for the pod, e.g. ``1a2b=AABBCCDDEEFF;3c4d=I<16 hex digits>``."""
+    def key(config):
+        if config.get("kind") == IBEACON:
+            return f"I{ibeacon_key(config):016X}"
+        return config["address"].replace(":", "")
+    return ";".join(f"{transfer_id}={key(beacons[label])}"
                     for transfer_id, label in beacon_ids(beacons).items())
 
 

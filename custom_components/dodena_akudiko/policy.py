@@ -127,3 +127,20 @@ def valid_coordinates(known: bool, x: object, y: object, z: object, offset: obje
     if any(abs(v) > 1000 for v in coords):
         raise Denied("coordinates out of range")
     return {"coordinates": coords, "rssi_offset": offset_value}
+
+
+def valid_deck(value: object) -> int | None:
+    """Floor of the house: -1 (basement) to 3 (attic); empty means unknown."""
+    if value in (None, ""):
+        return None
+    if str(value) not in {"-1", "0", "1", "2", "3"}:
+        raise Denied("invalid deck")
+    return int(str(value))
+
+
+def valid_rectangle(x: object, y: object, width: object, depth: object) -> dict:
+    """Outline of a room in metres; x and y are its south-west corner."""
+    values = [finite_number(v) for v in (x, y, width, depth)]
+    if any(abs(v) > 1000 for v in values[:2]) or any(not 0.5 <= v <= 100 for v in values[2:]):
+        raise Denied("invalid outline")
+    return dict(zip(("x", "y", "width", "depth"), values))

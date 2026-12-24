@@ -1,6 +1,6 @@
 # BLE anchor of a pod, loaded by firmware.yaml.
 # Beacons are registered in the Home Assistant integration only. The integration
-# transfers the list to the pod; no MAC address is configured in ESPHome.
+# transfers the list to the pod; no beacon is configured in ESPHome.
 # Passive short scans, paused during voice, microphone test and alarm activity.
 
 # Keep internal RAM available for audio and Wi-Fi.
@@ -15,7 +15,13 @@ esp32_ble_tracker:
     duration: 5s
   on_ble_advertise:
     - then:
-        - lambda: akudiko_beacon::registry.sample(x.address_uint64(), x.get_rssi());
+        - lambda: |-
+            akudiko_beacon::registry.sample(x.address_uint64(), x.get_rssi());
+            static const auto apple = esphome::esp32_ble_tracker::ESPBTUUID::from_uint16(0x004C);
+            for (const auto &entry : x.get_manufacturer_datas()) {
+              if (entry.uuid == apple)
+                akudiko_beacon::registry.sample_manufacturer_data(entry.data.data(), entry.data.size(), x.get_rssi());
+            }
   on_scan_end:
     - lambda: |-
         if (!id(akudiko_anchor_scanning)) return;
@@ -28,6 +34,18 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  # More frequent scans while a location view is open; ends by itself.
+  - id: akudiko_fast_scan_until
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+
+button:
+  - platform: template
+    name: AKUDIKO Schnellmessung
+    entity_category: diagnostic
+    on_press:
+      - lambda: id(akudiko_fast_scan_until) = millis() + 30000U;
 
 text:
   # Written by the integration. Not stored in flash: the integration restores
@@ -68,11 +86,16 @@ switch:
     restore_mode: RESTORE_DEFAULT_ON
 
 interval:
-  - interval: 30s
+  # Every 30 s, or every 10 s while a location view is open.
+  - interval: 10s
     then:
       - if:
           condition:
             and:
+              - lambda: |-
+                  static uint8_t tick = 0;
+                  tick = (tick + 1) % 3;
+                  return tick == 0 || int32_t(id(akudiko_fast_scan_until) - millis()) > 0;
               - switch.is_on: anchor_scan_enabled
               - wifi.connected:
               - lambda: |-

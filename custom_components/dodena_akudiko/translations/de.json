@@ -22,6 +22,7 @@
           "beacon": "Beacon registrieren / widerrufen",
           "calibrate": "Beacon in 1 m Abstand kalibrieren",
           "pi_anchor": "Raspberry Pi Anker",
+          "room": "Räume für die Ortungskarte",
           "alarm": "Hausalarm und Flurlicht"
         }
       },
@@ -50,7 +51,7 @@
       },
       "pod_details": {
         "title": "Pod konfigurieren",
-        "description": "Der Raum muss mit der Home-Assistant-Gerätezuordnung übereinstimmen. Raumquellen müssen freigegeben sein. Die Ankerkoordinaten erst aktivieren, wenn sie vermessen wurden.",
+        "description": "Der Raum muss mit der Home-Assistant-Gerätezuordnung übereinstimmen. Raumquellen müssen freigegeben sein. Die Ankerkoordinaten erst aktivieren, wenn sie vermessen wurden. Für die Ortungsansicht das Deck angeben und die Anzeige auf diesem Pod freigeben.",
         "data": {
           "area": "Raum",
           "sensor": "Temperaturfühler (optional)",
@@ -59,7 +60,9 @@
           "x": "X in Metern",
           "y": "Y in Metern",
           "z": "Z in Metern",
-          "rssi_offset": "RSSI-Kalibrierkorrektur in dB"
+          "rssi_offset": "RSSI-Kalibrierkorrektur in dB",
+          "deck": "Deck (-1 = KG bis 3 = DG)",
+          "show_location": "Ortungsansicht auf diesem Pod freigeben"
         }
       },
       "remove": {
@@ -70,7 +73,7 @@
       },
       "beacon": {
         "title": "Beacon auswählen",
-        "description": "Bestehenden Beacon bearbeiten oder einen neuen registrieren.",
+        "description": "Bestehenden Beacon bearbeiten oder einen neuen registrieren. iBeacon wählen, wenn der Sender UUID, Major und Minor verwendet oder seine MAC wechselt.",
         "data": {
           "beacon": "Beacon"
         }
@@ -81,9 +84,13 @@
         "data": {
           "label": "Beacon-ID",
           "address": "BLE-MAC",
+          "uuid": "iBeacon-UUID",
+          "major": "Major (0–65535)",
+          "minor": "Minor (0–65535)",
           "owner_pod": "Zuständiger Pod",
           "alarm_pods": "Erlaubte Wecker-Zielpods",
           "consent": "Einwilligung zur Messung",
+          "show_location": "Ort dieses Beacons auf freigegebenen Pods anzeigen",
           "calibrated": "Kalibrierung bestätigt",
           "reference": "RSSI bei 1 m (dBm)",
           "exponent": "Pfadverlustexponent"
@@ -108,7 +115,28 @@
           "x": "X (m)",
           "y": "Y (m)",
           "z": "Z (m)",
-          "rssi_offset": "RSSI-Korrektur (dB)"
+          "rssi_offset": "RSSI-Korrektur (dB)",
+          "deck": "Deck (-1 = KG bis 3 = DG)"
+        }
+      },
+      "room": {
+        "title": "Raum auswählen",
+        "description": "Umriss eines Raums für die Karte der Ortungsansicht eingeben oder ändern.",
+        "data": {
+          "area": "Raum"
+        }
+      },
+      "room_details": {
+        "title": "Raum einzeichnen",
+        "description": "Raum: {room}. Rechteck im selben Koordinatensystem wie die Anker. X und Y bezeichnen die Ecke mit den kleinsten Werten. Alle Decks verwenden denselben Nullpunkt.",
+        "data": {
+          "deck": "Deck (-1 = KG bis 3 = DG)",
+          "code": "Kürzel auf der Karte (höchstens 8 Zeichen)",
+          "x": "X in Metern",
+          "y": "Y in Metern",
+          "width": "Breite in X-Richtung (m)",
+          "depth": "Tiefe in Y-Richtung (m)",
+          "remove": "Raum von der Karte entfernen"
         }
       },
       "alarm": {
@@ -128,6 +156,7 @@
       "coordinates": "Ungültige Koordinaten oder Kalibrierung.",
       "beacon_label": "Beacon-ID ungültig oder bereits vergeben. Erlaubt sind Kleinbuchstaben, Zahlen, Bindestrich und Unterstrich.",
       "beacon_address": "BLE-MAC ungültig oder bereits registriert (Format AA:BB:CC:DD:EE:FF).",
+      "beacon_ibeacon": "iBeacon ungültig oder bereits registriert. UUID mit 32 Hexadezimalziffern, Major und Minor von 0 bis 65535.",
       "beacon_pod": "Nur registrierte Pods auswählen.",
       "beacon_consent": "Ohne Einwilligung ist keine Registrierung möglich.",
       "beacon_reference": "Der RSSI bei 1 m muss zwischen -100 und -20 dBm liegen.",
@@ -135,6 +164,9 @@
       "beacon_limit": "Es sind höchstens 10 Beacons möglich.",
       "no_measurement": "Keine aktuelle Messung dieses Beacons an diesem Pod. Abstand, Batterie und den Schalter „AKUDIKO Anker Messung“ prüfen.",
       "anchor_invalid": "Bluetooth-Quelle oder Koordinaten ungültig.",
+      "room_code": "Kürzel mit 1 bis 8 Buchstaben, Ziffern, Leerzeichen oder Bindestrichen eingeben.",
+      "room_outline": "Umriss ungültig. Breite und Tiefe müssen zwischen 0,5 und 100 m liegen.",
+      "room_limit": "Es sind höchstens 40 Räume möglich.",
       "alarm_invalid": "Rauchmelder oder Licht ungültig."
     },
     "abort": {
@@ -147,7 +179,8 @@
   "selector": {
     "beacon": {
       "options": {
-        "new": "Neuen Beacon registrieren"
+        "new": "Neuen Beacon mit MAC registrieren",
+        "new_ibeacon": "Neuen iBeacon registrieren"
       }
     }
   },

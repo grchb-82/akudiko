@@ -111,7 +111,7 @@ class Screen {
     }
   }
 
- private:
+ protected:
   static constexpr int left = 60, right = 206;
 
   // The background colour is needed to smooth the glyph edges.
@@ -123,6 +123,14 @@ class Screen {
     int x, y, w, h;
     it_.get_text_bounds(0, 0, value.c_str(), font, TextAlign::TOP_LEFT, &x, &y, &w, &h);
     return w;
+  }
+  std::string cut(Font *font, std::string value, int available) {
+    while (value.size() > 1 && width(font, value) > available) {
+      // Never leave half of a two-byte umlaut behind.
+      while ((static_cast<uint8_t>(value.back()) & 0xC0) == 0x80) value.pop_back();
+      value.pop_back();
+    }
+    return value;
   }
   std::string clock() const { return s_.time_valid ? format("%02d:%02d", s_.hour, s_.minute) : "--:--"; }
 
@@ -143,7 +151,8 @@ class Screen {
     text(130, 214, font_.label, black, TextAlign::BASELINE_LEFT, action, color.primary);
   }
   void heading(const std::string &value, const std::string &note = "") {
-    text(left, 70, font_.label, color_->label, TextAlign::BASELINE_LEFT, value);
+    const int available = right - left - (note.empty() ? 0 : width(font_.label, note) + 8);
+    text(left, 70, font_.label, color_->label, TextAlign::BASELINE_LEFT, cut(font_.label, value, available));
     if (!note.empty()) text(right, 70, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, note);
   }
   void big(const std::string &value, const std::string &unit = "") {
@@ -156,12 +165,11 @@ class Screen {
     Font *font = width(font_.title, value) <= 162 ? font_.title : font_.value;
     text(left, 114, font, color_->value, TextAlign::BASELINE_LEFT, value);
   }
-  void row(std::string first, const std::string &second = "") {
+  void row(const std::string &first, const std::string &second = "") {
     // A long first text switches to the small font and is cut at the second text.
     const int available = right - left - (second.empty() ? 0 : width(font_.value, second) + 8);
     Font *font = width(font_.value, first) <= available ? font_.value : font_.label;
-    while (first.size() > 1 && width(font, first) > available) first.pop_back();
-    text(left, 184, font, color_->value, TextAlign::BASELINE_LEFT, first);
+    text(left, 184, font, color_->value, TextAlign::BASELINE_LEFT, cut(font, first, available));
     text(right, 184, font_.value, color_->detail, TextAlign::BASELINE_RIGHT, second);
   }
   void button_shape(const Box &box, Color color) {

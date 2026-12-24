@@ -22,6 +22,7 @@
           "beacon": "Register / revoke beacon",
           "calibrate": "Calibrate beacon at 1 m",
           "pi_anchor": "Raspberry Pi anchor",
+          "room": "Rooms for the location map",
           "alarm": "House alerts and corridor lights"
         }
       },
@@ -50,7 +51,7 @@
       },
       "pod_details": {
         "title": "Configure pod",
-        "description": "The area must match the Home Assistant device assignment. Room sources must be approved. Enable anchor coordinates only after surveying them.",
+        "description": "The area must match the Home Assistant device assignment. Room sources must be approved. Enable anchor coordinates only after surveying them. For the location view, enter the deck and enable the view on this pod.",
         "data": {
           "area": "Area",
           "sensor": "Temperature sensor (optional)",
@@ -59,7 +60,9 @@
           "x": "X in metres",
           "y": "Y in metres",
           "z": "Z in metres",
-          "rssi_offset": "RSSI calibration correction in dB"
+          "rssi_offset": "RSSI calibration correction in dB",
+          "deck": "Deck (-1 = basement to 3 = attic)",
+          "show_location": "Enable the location view on this pod"
         }
       },
       "remove": {
@@ -70,7 +73,7 @@
       },
       "beacon": {
         "title": "Choose beacon",
-        "description": "Edit an existing beacon or register a new one.",
+        "description": "Edit an existing beacon or register a new one. Choose iBeacon if the transmitter uses UUID, major and minor or changes its MAC.",
         "data": {
           "beacon": "Beacon"
         }
@@ -81,9 +84,13 @@
         "data": {
           "label": "Beacon ID",
           "address": "BLE MAC",
+          "uuid": "iBeacon UUID",
+          "major": "Major (0–65535)",
+          "minor": "Minor (0–65535)",
           "owner_pod": "Owner pod",
           "alarm_pods": "Allowed alarm destination pods",
           "consent": "Consent to measurement",
+          "show_location": "Show the location of this beacon on enabled pods",
           "calibrated": "Calibration confirmed",
           "reference": "RSSI at 1 m (dBm)",
           "exponent": "Path loss exponent"
@@ -108,7 +115,28 @@
           "x": "X (m)",
           "y": "Y (m)",
           "z": "Z (m)",
-          "rssi_offset": "RSSI offset (dB)"
+          "rssi_offset": "RSSI offset (dB)",
+          "deck": "Deck (-1 = basement to 3 = attic)"
+        }
+      },
+      "room": {
+        "title": "Select a room",
+        "description": "Enter or change the outline of a room for the map in the location view.",
+        "data": {
+          "area": "Room"
+        }
+      },
+      "room_details": {
+        "title": "Draw the room",
+        "description": "Room: {room}. Rectangle in the coordinate system of the anchors. X and Y are the corner with the smallest values. All decks share the same origin.",
+        "data": {
+          "deck": "Deck (-1 = basement to 3 = attic)",
+          "code": "Short name on the map (8 characters at most)",
+          "x": "X in metres",
+          "y": "Y in metres",
+          "width": "Width along X (m)",
+          "depth": "Depth along Y (m)",
+          "remove": "Remove the room from the map"
         }
       },
       "alarm": {
@@ -128,6 +156,7 @@
       "coordinates": "Invalid coordinates or calibration.",
       "beacon_label": "Beacon ID is invalid or already in use. Lower-case letters, digits, hyphen and underscore are allowed.",
       "beacon_address": "BLE MAC is invalid or already registered (format AA:BB:CC:DD:EE:FF).",
+      "beacon_ibeacon": "Invalid or already registered iBeacon. Enter a UUID with 32 hexadecimal digits and major and minor from 0 to 65535.",
       "beacon_pod": "Select registered pods only.",
       "beacon_consent": "Registration requires consent.",
       "beacon_reference": "RSSI at 1 m must be between -100 and -20 dBm.",
@@ -135,6 +164,9 @@
       "beacon_limit": "At most 10 beacons are supported.",
       "no_measurement": "No recent measurement of this beacon at this pod. Check distance, battery and the switch \"AKUDIKO Anker Messung\".",
       "anchor_invalid": "Invalid Bluetooth source or coordinates.",
+      "room_code": "Enter a short name with 1 to 8 letters, digits, spaces or hyphens.",
+      "room_outline": "Invalid outline. Width and depth must be between 0.5 and 100 m.",
+      "room_limit": "No more than 40 rooms are possible.",
       "alarm_invalid": "Invalid smoke source or light."
     },
     "abort": {
@@ -147,7 +179,8 @@
   "selector": {
     "beacon": {
       "options": {
-        "new": "Register new beacon"
+        "new": "Register a new beacon by MAC",
+        "new_ibeacon": "Register a new iBeacon"
       }
     }
   },
