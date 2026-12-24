@@ -5,7 +5,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .const import BLOCKED_PLATFORMS, READ_DOMAINS, WRITE_DOMAINS
+from .const import BLOCKED_PLATFORMS, INDIRECT_PLATFORMS, READ_DOMAINS, WRITE_DOMAINS
 
 ENTITY_PATTERN = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+\Z")
 
@@ -64,6 +64,11 @@ def entity_enabled(options: Mapping, entity_id: str, domain: str) -> bool:
             domain in options.get("automatic_domains", []))
 
 
+def needs_individual_release(platform: str, device_id: str | None) -> bool:
+    """Helpers have no device that could confirm their room."""
+    return not device_id or platform in INDIRECT_PLATFORMS
+
+
 def authorize(options: Mapping, device_id: str | None, target: Target, *, write: bool,
               local_only: bool = False, temporary_areas: frozenset[str] = frozenset()) -> None:
     origin = origin_area(options, device_id)
@@ -74,9 +79,12 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
         raise Denied("target not approved")
     if target.domain not in (WRITE_DOMAINS if write else READ_DOMAINS):
         raise Denied("unsupported domain")
-    if (not target.available or not target.device_id or target.grouped or target.config_entity
+    if (not target.available or target.grouped or target.config_entity
             or target.platform in BLOCKED_PLATFORMS):
-        raise Denied("not a direct, available device entity")
+        raise Denied("not a direct, available entity")
+    if (needs_individual_release(target.platform, target.device_id)
+            and target.entity_id not in options.get("allowed_entities", [])):
+        raise Denied("individual release required")
     # Conflicting assignments are ambiguous; never let an entity override
     # a private device's area by assigning itself to a shared area.
     if target.area and target.device_area and target.area != target.device_area:
@@ -114,6 +122,27 @@ def temperature(attributes: Mapping, mode: str, *, value: object = None,
             raise Denied("unsupported setpoint increment")
     if not lower <= proposed <= upper:
         raise Denied("setpoint outside limits")
+    return proposed
+
+
+def option(attributes: Mapping, value: object) -> str:
+    """One of the options offered by a select entity."""
+    if not isinstance(value, str) or value not in (attributes.get("options") or ()):
+        raise Denied("unknown option")
+    return value
+
+
+def number(attributes: Mapping, value: object) -> float:
+    """Value of a number entity within its limits and increments."""
+    proposed = finite_number(value)
+    lower, upper = finite_number(attributes.get("min")), finite_number(attributes.get("max"))
+    if not lower <= proposed <= upper:
+        raise Denied("number outside limits")
+    step = attributes.get("step")
+    if isinstance(step, (int, float)) and step > 0:
+        steps = (proposed - lower) / step
+        if abs(steps - round(steps)) > 0.001:
+            raise Denied("unsupported increment")
     return proposed
 
 

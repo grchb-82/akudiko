@@ -31,10 +31,12 @@ class LocationScreen : public Screen {
 
   // ---- Common parts -------------------------------------------------------------
   void location_frame(const std::string &side, const std::string &action) {
-    const std::string title = pos_.count > 1 ? format("ORTUNG %d/%d", pos_.index, pos_.count) : "ORTUNG";
     const std::string heard = format("%d/%d", pos_.heard, pos_.total);
-    frame(standard_palette, title, clock(), action, heard.c_str(), pos_.heard > 0);
+    frame(standard_palette, "ORTUNG", clock(), action, heard.c_str(), pos_.heard > 0);
     text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, side, color_->highlight);
+    if (pos_.count > 1)
+      text(112, 214, font_.label, black, TextAlign::BASELINE_RIGHT, format("ZIEL %d/%d", pos_.index, pos_.count),
+           color_->secondary);
   }
   void unavailable() {
     location_frame("-", "");
@@ -49,7 +51,10 @@ class LocationScreen : public Screen {
     return format("VOR %u S", std::min(seconds, 999U));
   }
   void location_heading() { heading(upper(pos_.label), pos_.heard ? age() : ""); }
+  // The chosen deck is not the deck of the beacon.
+  bool elsewhere() const { return page_.deck >= 0 && !(pos_.heard && page_.deck == pos_.deck); }
   void place() {
+    if (elsewhere()) return row(deck_name(page_.deck), pos_.heard ? "ZIEL " + deck_name(pos_.deck) : "KEIN EMPFANG");
     if (!pos_.heard) return row("KEIN EMPFANG");
     row(pos_.room.empty() ? deck_name(pos_.deck) : deck_name(pos_.deck) + " " + upper(pos_.room));
   }
@@ -72,6 +77,16 @@ class LocationScreen : public Screen {
     it_.circle(p.x, p.y, radius, color_->primary);
     it_.circle(p.x, p.y, radius - 1, color_->primary);
     if (pos_.fix == Fix::measured) it_.filled_circle(p.x, p.y, 2, white);
+  }
+  // Name of the beacon or its person above the target.
+  void name_tag(Pixel p) {
+    constexpr int height = 17, lowest_x = 58, highest_x = 180;
+    const std::string name = cut(font_.label, upper(pos_.label), 70);
+    const int wide = width(font_.label, name) + 8;
+    const int x = std::max(lowest_x, std::min(highest_x - wide, p.x - wide / 2));
+    const int y = std::max(75, p.y - 10 - height);
+    it_.filled_rectangle(x, y, wide, height, color_->primary);
+    text(x + 4, y + 14, font_.label, black, TextAlign::BASELINE_LEFT, name, color_->primary);
   }
   bool received(size_t anchor) const { return page_.consistent() && std::isfinite(pos_.ranges[anchor]); }
 
@@ -149,7 +164,11 @@ class LocationScreen : public Screen {
     edge_line({wall_x, near_y, 0}, {wall_x, near_y, 1}, front);
     edge_line({near_x, 0, 0}, {near_x, 1, 0}, front);
     edge_line({0, near_y, 0}, {1, near_y, 0}, front);
-    if (known && pos_.fix != Fix::none) target(project(pos_.x, pos_.y, height), 7);
+    if (known && pos_.fix != Fix::none) {
+      const Pixel at = project(pos_.x, pos_.y, height);
+      target(at, 7);
+      name_tag(at);
+    }
     for (int i = 0; i < decks; ++i) {
       const int y = 87 + (decks - 1 - i) * 18;
       const bool active = known && i == pos_.deck;
@@ -187,7 +206,10 @@ class LocationScreen : public Screen {
         star(on_plane(0.1f + anchor.x * 0.8f, 0.25f + anchor.y * 0.5f), received(a) ? color_->value : muted, received(a), 4);
       }
       if (active && pos_.fix != Fix::none) target(on_plane(0.1f + pos_.x * 0.8f, 0.25f + pos_.y * 0.5f), 5);
-      text(161, y + 13, font_.label, active ? color_->value : muted, TextAlign::BASELINE_LEFT, deck_name(i));
+      const bool chosen = i == page_.deck;
+      if (chosen) it_.filled_rectangle(158, y - 1, 43, 17, color_->value);
+      text(161, y + 13, font_.label, chosen ? black : active ? color_->value : muted, TextAlign::BASELINE_LEFT,
+           deck_name(i), chosen ? color_->value : black);
       for (int bar = 0; bar < 5; ++bar)
         it_.filled_rectangle(204 + bar * 5, y + 3, 4, 9,
                              bar < pos_.levels[i] ? (active ? color_->bar : color_->accent) : color_->bar_off);
@@ -195,18 +217,20 @@ class LocationScreen : public Screen {
     place();
   }
 
-  // ---- Map of the current deck ---------------------------------------------------------
+  // ---- Map of the beacon's or the chosen deck ---------------------------------------------------------
   Pixel on_map(float x, float y) const {
     return {origin_x_ + int(std::lround(x * plan_.width * scale_)),
             origin_y_ - int(std::lround(y * plan_.depth * scale_))};
   }
   bool contains_beacon(const akudiko_location::Room &room) const {
-    return pos_.fix != Fix::none && pos_.x >= room.x && pos_.x <= room.x + room.width &&
+    return !elsewhere() && pos_.fix != Fix::none && pos_.x >= room.x && pos_.x <= room.x + room.width &&
            pos_.y >= room.y && pos_.y <= room.y + room.height;
   }
   void map() {
-    location_frame(deck_name(pos_.deck), "ZURÜCK");
-    heading(upper(pos_.label), pos_.fix == Fix::measured ? age() : pos_.heard ? "UNGENAU" : "");
+    const int deck = page_.shown_deck();
+    const bool here = !elsewhere();
+    location_frame(deck_name(deck), "ZURÜCK");
+    heading(upper(pos_.label), !here ? "" : pos_.fix == Fix::measured ? age() : pos_.heard ? "UNGENAU" : "");
     if (plan_.empty()) {
       words("KEIN GRUNDRISS");
       return place();
@@ -219,7 +243,7 @@ class LocationScreen : public Screen {
     for (int x = 0; x <= int(plan_.width); ++x)
       for (int y = 0; y <= int(plan_.depth); ++y)
         it_.draw_pixel_at(origin_x_ + int(x * scale_), origin_y_ - int(y * scale_), net);
-    const bool rooms = plan_.deck == pos_.deck;
+    const bool rooms = plan_.deck == deck;
     if (rooms) {
       for (const auto &room : plan_.rooms) {
         const Pixel corner = on_map(room.x, room.y + room.height), end = on_map(room.x + room.width, room.y);
@@ -227,10 +251,10 @@ class LocationScreen : public Screen {
         it_.rectangle(corner.x, corner.y, end.x - corner.x + 1, end.y - corner.y + 1, edge);
       }
     }
-    // Measured distances of the pods on this deck.
-    for (size_t i = 0; i < plan_.anchors.size(); ++i) {
+    // Measured distances of the pods on the deck of the beacon.
+    for (size_t i = 0; here && i < plan_.anchors.size(); ++i) {
       const auto &anchor = plan_.anchors[i];
-      if (!anchor.placed || anchor.deck != pos_.deck || !received(i)) continue;
+      if (!anchor.placed || anchor.deck != deck || !received(i)) continue;
       const Pixel p = on_map(anchor.x, anchor.y);
       it_.circle(p.x, p.y, std::min(200, int(std::lround(pos_.ranges[i] * scale_))), color_->accent);
     }
@@ -244,10 +268,10 @@ class LocationScreen : public Screen {
     }
     for (size_t i = 0; i < plan_.anchors.size(); ++i) {
       const auto &anchor = plan_.anchors[i];
-      if (anchor.placed && anchor.deck == pos_.deck)
+      if (anchor.placed && anchor.deck == deck)
         star(on_map(anchor.x, anchor.y), received(i) ? color_->value : muted, received(i));
     }
-    if (pos_.fix != Fix::none) {
+    if (here && pos_.fix != Fix::none) {
       const Pixel p = on_map(pos_.x, pos_.y);
       if (pos_.fix == Fix::measured) {
         it_.horizontal_line(floor_plan.x, p.y, floor_plan.width, color_->primary);
@@ -256,7 +280,7 @@ class LocationScreen : public Screen {
       target(p, pos_.fix == Fix::measured ? std::max(6, std::min(40, int(pos_.error * scale_))) : 8);
     }
     it_.end_clipping();
-    if (pos_.fix == Fix::measured) row(pos_.room.empty() ? deck_name(pos_.deck) : upper(pos_.room), "± " + decimal(pos_.error) + " M");
+    if (here && pos_.fix == Fix::measured) row(pos_.room.empty() ? deck_name(pos_.deck) : upper(pos_.room), "± " + decimal(pos_.error) + " M");
     else place();
   }
 
@@ -329,10 +353,11 @@ inline void touch_location(akudiko_location::Page &page, bool &cube, int x, int 
   if (page.position.label.empty()) return;
   if (next_button.contains(x, y)) return page.next_beacon();
   const bool action = action_button.contains(x, y, touch_margin);
+  if (!action && beacon_button.contains(x, y)) return page.next_beacon();
   switch (page.level) {
     case Level::map:
       if (action) page.level = Level::overview;
-      else if (floor_plan.contains(x, y)) page.level = Level::zoom;
+      else if (floor_plan.contains(x, y) && page.shown_deck() == page.position.deck) page.level = Level::zoom;
       return;
     case Level::zoom:
       if (action) page.level = Level::map;

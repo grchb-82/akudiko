@@ -34,7 +34,7 @@ text:
             - component.update: screen
 
 text_sensor:
-  # Index of the requested beacon, empty while the page is closed.
+  # Requested beacon and deck, empty while the page is closed.
   - platform: template
     id: location_view
     name: AKUDIKO Ortung Ansicht
@@ -43,7 +43,7 @@ text_sensor:
     lambda: |-
       auto &page = akudiko_location::page;
       page.close_if_hidden(millis());
-      const std::string state = page.open ? std::to_string(page.beacon) : "";
+      const std::string state = page.open ? page.request() : "";
       if (id(location_view).has_state() && state == id(location_view).state) return {};
       return state;
 

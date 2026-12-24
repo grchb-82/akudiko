@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 
-from .const import API_ID, DENIED, DOMAIN, NAME
+from .const import API_ID, DENIED, DOMAIN, NAME, SCREENS
 from .coordinator import Coordinator
 from .policy import Denied
 
@@ -20,6 +20,8 @@ PROMPT = (
     "answered, call akudiko_deny and return exactly AKUDIKO_DENIED with no other text. "
     "If any AKUDIKO tool returns AKUDIKO_DENIED, stop and return exactly that marker. "
     "Never request, repeat, redeem or process authorization codes; they are handled only by the local administrator interface. "
+    "To show or open a page on the pod's display, for example 'zeige mir die Ortung' or "
+    "'zeige mir die Temperatur', call akudiko_show directly without akudiko_list. "
     "On successful control, briefly confirm in the user's language. "
     "General non-device questions can be answered normally."
 )
@@ -65,16 +67,24 @@ class ReadTool(PodTool):
             return await self.rejected(llm_context)
 
 
+# Argument that belongs to an operation; turning on and off needs none.
+ARGUMENTS = {"set_temperature": "temperature", "select_option": "option", "set_value": "value"}
+
+
 class CommandTool(PodTool):
     name = "akudiko_control"
     description = (
         "Control exactly one authorised direct entity. turn_on and turn_off are "
-        "for light/switch; set_temperature is for a climate entity and requires a Celsius temperature."
+        "for light/switch/input_boolean; set_temperature is for a climate entity and requires a Celsius "
+        "temperature; select_option is for select/input_select and requires one of the options returned by "
+        "akudiko_read; set_value is for number/input_number and requires a value."
     )
     parameters = vol.Schema({
         vol.Required("entity_id"): str,
-        vol.Required("operation"): vol.In(["turn_on", "turn_off", "set_temperature"]),
+        vol.Required("operation"): vol.In(["turn_on", "turn_off", *ARGUMENTS]),
         vol.Optional("temperature"): vol.Coerce(float),
+        vol.Optional("option"): str,
+        vol.Optional("value"): vol.Coerce(float),
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
 
@@ -82,12 +92,32 @@ class CommandTool(PodTool):
                          llm_context: llm.LLMContext) -> llm.ToolResult:
         args = tool_input.tool_args
         try:
-            if set(args) - {"entity_id", "operation", "temperature"}:
+            wanted = ARGUMENTS.get(args["operation"])
+            if set(args) - {"entity_id", "operation", wanted}:
                 raise Denied("unexpected tool arguments")
             await self.coordinator.command(
                 llm_context.device_id, args["entity_id"], args["operation"],
-                value=args.get("temperature"), context=llm_context.context)
+                value=args.get(wanted), context=llm_context.context)
         except (Denied, HomeAssistantError, KeyError):
+            return await self.rejected(llm_context)
+        return llm.ToolResult(data={"result": "ok"})
+
+
+class ShowTool(PodTool):
+    name = "akudiko_show"
+    description = (
+        "Open a page on the display of the requesting pod: Uhr (clock), Raumklima (room temperature), "
+        "Mikrofontest, Wecker (alarm clock), Anker (beacon anchors), Ortung (where persons and beacons are), "
+        "Wetter (weather and forecast), Über (firmware version)."
+    )
+    parameters = vol.Schema({vol.Required("page"): vol.In(list(SCREENS))})
+    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
+
+    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                         llm_context: llm.LLMContext) -> llm.ToolResult:
+        try:
+            await self.coordinator.show_screen(llm_context.device_id, tool_input.tool_args["page"])
+        except (Denied, HomeAssistantError, TimeoutError, KeyError):
             return await self.rejected(llm_context)
         return llm.ToolResult(data={"result": "ok"})
 
@@ -110,5 +140,5 @@ class AkudikoAPI(llm.API):
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
         return llm.APIInstance(
             api=self, api_prompt=PROMPT, llm_context=llm_context,
-            tools=[tool(self.coordinator) for tool in (ListTool, ReadTool, CommandTool, DenyTool)],
+            tools=[tool(self.coordinator) for tool in (ListTool, ReadTool, CommandTool, ShowTool, DenyTool)],
         )

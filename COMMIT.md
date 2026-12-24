@@ -1,7 +1,9 @@
-# Add location view, iBeacon support and separate tone volumes
+# Add weather, about page, person tracking and voice-opened pages
 
-- Give every signal tone its own volume and a loudness scale, because all players share one hardware output.
-- Start the alarm clock at an audible level and sound alarms even if the speaker is muted.
-- Add a location page with a rotating cube, deck list, map and zoom.
-- Calculate deck, room and position in the integration and send them only to enabled pods with an open location page.
-- Register iBeacons by UUID, major and minor, so that beacons with a changing MAC are recognised.
+- Copy the boot animation to the display in whole strips, because single pixels slowed it down to a third of its speed.
+- Name the affected field and the missing step when a room source is rejected, and keep the entered values.
+- Provide a device tracker per beacon with the room as its state, so that a beacon can be assigned to a person.
+- Add a weather page with the next five hours and tomorrow, fed by a weather entity of Home Assistant.
+- Let the voice assistant open pages on the requesting pod.
+- Swipe through the decks and step through the beacons on the location page.
+- Allow entities without a device, selects and numbers after an individual release.

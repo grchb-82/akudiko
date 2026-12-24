@@ -80,6 +80,7 @@ constexpr Box mode_button{0, 88, 52, 41};         // accent segment
 constexpr Box days_button{0, 129, 52, 40};        // highlight segment
 constexpr Box mode_switch{days_button};           // location: cube or list
 constexpr Box floor_plan{62, 76, 151, 87};        // location: map, opens the zoom
+constexpr Box beacon_button{0, 172, 118, 68};     // location: next beacon, bottom left segment
 
 inline void draw_angle(Display &it, const Palette &color, Color accent) {
   using namespace angle;
@@ -134,8 +135,8 @@ inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10)
 }
 
 // ---- View selection -----------------------------------------------------------
-constexpr int pages = 6;  // the first views are the pages of the swipe order
-enum class View { home, climate, microphone, clock_alarm, anchor, location,
+constexpr int pages = 8;  // the first views are the pages of the swipe order
+enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about,
                   voice, authorization, red_alert, yellow_alert, wake_alarm,
                   startup, denied, connection };
 inline View view(int page, bool boot, int alert, bool alarm, bool auth, bool denied, int voice,

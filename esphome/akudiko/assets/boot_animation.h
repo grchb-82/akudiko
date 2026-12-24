@@ -36548,7 +36548,8 @@ inline constexpr uint32_t runs[] = {
 };
 
 // Decode one bounded strip at a time: no second full-frame buffer and
-// no dynamic allocation. The ESP32-S3 uses little-endian uint16_t pixels.
+// no dynamic allocation. Pixels are stored high byte first, the layout of the
+// display, so the driver copies whole strips instead of single pixels.
 // Sink receives an RGB565 strip, its top coordinate, and its height.
 template <typename Sink>
 bool decode_runs(const uint32_t *begin, const uint32_t *end, Sink &&sink) {
@@ -36562,7 +36563,7 @@ bool decode_runs(const uint32_t *begin, const uint32_t *end, Sink &&sink) {
         if (begin == end) return false;
         const uint32_t run = *begin++;
         remaining = run >> 16;
-        pixel = static_cast<uint16_t>(run);
+        pixel = __builtin_bswap16(static_cast<uint16_t>(run));
         if (remaining == 0) return false;
       }
       const std::size_t n = std::min<std::size_t>(remaining, strip.size() - filled);

@@ -12,10 +12,13 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
 from .beacons import IBEACON, MAX_BEACONS, identity
-from .const import DOMAIN, READ_DOMAINS
+from .const import BLOCKED_PLATFORMS, DOMAIN, READ_DOMAINS
 from .coordinator import pod_is_valid
+from .forecast import suitable
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
-from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle, entity_enabled
+from .policy import (
+    Denied, entity_enabled, needs_individual_release, valid_coordinates, valid_deck, valid_rectangle,
+)
 from .management import LABEL, MAC
 
 NEW_BEACON = "new"
@@ -35,7 +38,7 @@ def areas(hass):
 
 def pods(hass):
     return sorted(((d.id, d.name_by_user or d.name or d.id)
-                   for d in dr.async_get(hass).devices.values() if pod_is_valid(hass, d.id)),
+                   for d in dr.async_get(hass).devices if pod_is_valid(hass, d.id)),
                   key=lambda pair: pair[1].casefold())
 
 
@@ -53,6 +56,30 @@ def deck_selector():
 def deck_suggestion(existing):
     """The selector works with strings; an unknown deck stays empty."""
     return {"deck": str(existing["deck"])} if existing.get("deck") is not None else {}
+
+
+def source_error(hass, options, area, entity_id, domain) -> str | None:
+    """First reason why an entity cannot be a room source of this pod."""
+    entity = er.async_get(hass).async_get(entity_id)
+    if not entity or entity.domain != domain or entity.platform in BLOCKED_PLATFORMS or entity.entity_category:
+        return "source_type"
+    device = dr.async_get(hass).async_get(entity.device_id) if entity.device_id else None
+    device_area = device.area_id if device else None
+    if entity.area_id and device_area and entity.area_id != device_area:
+        return "source_conflict"
+    if (entity.area_id or device_area) != area:
+        return "source_area"
+    if entity_id in options.get("blocked_entities", []):
+        return "source_blocked"
+    if not entity_enabled(options, entity_id, domain) or (
+            needs_individual_release(entity.platform, entity.device_id)
+            and entity_id not in options.get("allowed_entities", [])):
+        return "source_release"
+    state = hass.states.get(entity_id)
+    if domain == "sensor" and state and (state.attributes.get("device_class") != "temperature"
+                                         or state.attributes.get("unit_of_measurement") != "°C"):
+        return "source_unit"
+    return None
 
 
 class AkudikoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -79,7 +106,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "pi_anchor", "room", "alarm"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "pi_anchor", "room", "weather", "alarm"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -101,13 +128,14 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         }))
 
     async def async_step_entities(self, user_input=None):
-        options = self.current
+        options, invalid = self.current, []
         if user_input is not None:
             ids = user_input.get("allowed_entities", [])
             blocked = user_input.get("blocked_entities", [])
             domains = user_input.get("automatic_domains", [])
             registry = er.async_get(self.hass)
-            if all((e := registry.async_get(i)) and e.domain in READ_DOMAINS for i in ids + blocked) and set(domains) <= READ_DOMAINS:
+            invalid = [i for i in ids + blocked if not (e := registry.async_get(i)) or e.domain not in READ_DOMAINS]
+            if not invalid and set(domains) <= READ_DOMAINS:
                 options["allowed_entities"] = sorted(set(ids))
                 options["blocked_entities"] = sorted(set(blocked))
                 options["automatic_domains"] = sorted(set(domains))
@@ -115,7 +143,8 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
             errors = {"base": "invalid_entity"}
         else:
             errors = {}
-        return self.async_show_form(step_id="entities", errors=errors, data_schema=vol.Schema({
+        return self.async_show_form(step_id="entities", errors=errors,
+            description_placeholders={"entities": ", ".join(invalid)}, data_schema=vol.Schema({
             vol.Optional("automatic_domains", default=options.get("automatic_domains", [])):
                 choices([(d, d) for d in sorted(READ_DOMAINS)], multiple=True),
             vol.Optional("blocked_entities", default=options.get("blocked_entities", [])):
@@ -153,27 +182,14 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
             area = user_input["area"]
             sensor = user_input.get("sensor") or ""
             thermostat = user_input.get("thermostat") or ""
+            errors = {field: error for field, entity_id, domain in (
+                          ("sensor", sensor, "sensor"), ("thermostat", thermostat, "climate"))
+                      if entity_id and (error := source_error(self.hass, options, area, entity_id, domain))}
             try:
                 if area not in classified or device.area_id != area or area not in {v for v, _ in available}:
                     raise Denied("area")
                 if any(k != pod_id and p.get("area") == area for k, p in options.get("pods", {}).items()):
                     raise Denied("duplicate_area")
-                registry = er.async_get(self.hass)
-                for entity_id, domain in ((sensor, "sensor"), (thermostat, "climate")):
-                    if not entity_id:
-                        continue
-                    e = registry.async_get(entity_id)
-                    d = dr.async_get(self.hass).async_get(e.device_id) if e and e.device_id else None
-                    if (not e or e.domain != domain or not d
-                            or (e.area_id or d.area_id) != area
-                            or (e.area_id and d.area_id and e.area_id != d.area_id)
-                            or not entity_enabled(options, entity_id, domain)):
-                        raise Denied("invalid_entity")
-                    if domain == "sensor":
-                        state = self.hass.states.get(entity_id)
-                        if state and (state.attributes.get("device_class") != "temperature"
-                                      or state.attributes.get("unit_of_measurement") != "°C"):
-                            raise Denied("invalid_entity")
                 geometry = valid_coordinates(user_input["coordinates_known"], user_input["x"],
                                              user_input["y"], user_input["z"], user_input["rssi_offset"])
                 options.setdefault("pods", {})[pod_id] = {
@@ -181,9 +197,10 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
                     "deck": valid_deck(user_input.get("deck")),
                     "show_location": user_input["show_location"],
                 }
-                return self.async_create_entry(title="", data=options)
+                if not errors:
+                    return self.async_create_entry(title="", data=options)
             except Denied as err:
-                errors["base"] = str(err) if str(err) in {"area", "duplicate_area", "invalid_entity"} else "coordinates"
+                errors["base"] = str(err) if str(err) in {"area", "duplicate_area"} else "coordinates"
         coord = existing.get("coordinates") or [0.0, 0.0, 0.0]
         area_default = existing.get("area") or device.area_id
         area_field = vol.Required("area", default=area_default) if area_default in {v for v, _ in available} else vol.Required("area")
@@ -201,7 +218,9 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         # defaults) make clearing an assignment possible in the frontend.
         schema[vol.Optional("sensor")] = entity_selector(["sensor"], temperature_only=True)
         schema[vol.Optional("thermostat")] = entity_selector(["climate"])
-        suggested = {k: existing[k] for k in ("sensor", "thermostat") if existing.get(k)} | deck_suggestion(existing)
+        # After an error the entered values stay in the form.
+        suggested = user_input if user_input is not None else (
+            {k: existing[k] for k in ("sensor", "thermostat") if existing.get(k)} | deck_suggestion(existing))
         return self.async_show_form(step_id="pod_details", errors=errors,
             data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), suggested))
 
@@ -257,7 +276,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
                     "alarm_pods": user_input.get("alarm_pods", []), "consent": True,
                     "calibrated": user_input["calibrated"],
                     "reference": user_input["reference"], "exponent": user_input["exponent"],
-                    "show_location": user_input["show_location"],
+                    "show_location": user_input["show_location"], "tracker": user_input["tracker"],
                 }
                 return self.async_create_entry(title="", data=options)
         schema = {} if self._beacon else {vol.Required("label"): str}
@@ -271,6 +290,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
             vol.Optional("alarm_pods", default=[]): choices(available, multiple=True),
             vol.Required("consent", default=False): bool,
             vol.Required("show_location", default=False): bool,
+            vol.Required("tracker", default=False): bool,
             vol.Required("calibrated", default=False): bool,
             vol.Required("reference", default=-59.0): vol.Coerce(float),
             vol.Required("exponent", default=2.0): vol.Coerce(float),
@@ -444,6 +464,20 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
                 vol.Required("depth"): vol.Coerce(float),
                 vol.Required("remove", default=False): bool,
             }), suggested))
+
+    async def async_step_weather(self, user_input=None):
+        """Source of the weather page on all pods; an empty field removes it."""
+        options, errors = self.current, {}
+        if user_input is not None:
+            source = user_input.get("weather")
+            if source and not suitable(self.hass.states.get(source)):
+                errors["weather"] = "weather_source"
+            else:
+                options["weather"] = source or ""
+                return self.async_create_entry(title="", data=options)
+        suggested = user_input if user_input is not None else {"weather": options.get("weather") or None}
+        return self.async_show_form(step_id="weather", errors=errors, data_schema=self.add_suggested_values_to_schema(
+            vol.Schema({vol.Optional("weather"): entity_selector(["weather"])}), suggested))
 
     async def async_step_alarm(self,user_input=None):
         options=self.current

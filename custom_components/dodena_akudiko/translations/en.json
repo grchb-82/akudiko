@@ -16,13 +16,14 @@
         "title": "Manage AKUDIKO",
         "menu_options": {
           "areas": "Shared areas and private quarters",
-          "entities": "Approve individual entities",
+          "entities": "Release entities",
           "pod": "Add or edit pod",
           "remove": "Remove pod",
           "beacon": "Register / revoke beacon",
           "calibrate": "Calibrate beacon at 1 m",
           "pi_anchor": "Raspberry Pi anchor",
           "room": "Rooms for the location map",
+          "weather": "Weather source for the pods",
           "alarm": "House alerts and corridor lights"
         }
       },
@@ -35,8 +36,8 @@
         }
       },
       "entities": {
-        "title": "Approve direct device entities",
-        "description": "Room boundaries always apply. Blocks take precedence. Approve direct devices only.",
+        "title": "Release entities",
+        "description": "Room boundaries always apply. Blocks take precedence. Entities without a device, e.g. helpers, need an area and must be released individually here. Groups, scripts, scenes and automations remain blocked.",
         "data": {
           "allowed_entities": "Approved individual entities",
           "automatic_domains": "Automatically approved domains",
@@ -80,7 +81,7 @@
       },
       "beacon_details": {
         "title": "Manage beacon",
-        "description": "Beacon: {beacon}. The registration is transferred to all pods automatically; no ESPHome setting is required. Consent required. Disable consent to remove the registration. Allow alarm destination pods explicitly.",
+        "description": "Beacon: {beacon}. The registration is transferred to all pods automatically; no ESPHome setting is required. Consent required. Disable consent to remove the registration. Allow alarm destination pods explicitly. With the device tracker the beacon can be assigned to a person under Settings → People; the room is then stored as its state.",
         "data": {
           "label": "Beacon ID",
           "address": "BLE MAC",
@@ -91,6 +92,7 @@
           "alarm_pods": "Allowed alarm destination pods",
           "consent": "Consent to measurement",
           "show_location": "Show the location of this beacon on enabled pods",
+          "tracker": "Provide a device tracker with the room as its location",
           "calibrated": "Calibration confirmed",
           "reference": "RSSI at 1 m (dBm)",
           "exponent": "Path loss exponent"
@@ -139,6 +141,13 @@
           "remove": "Remove the room from the map"
         }
       },
+      "weather": {
+        "title": "Weather source",
+        "description": "Source of the weather page on all pods, e.g. Open-Meteo. Leave empty to remove it.",
+        "data": {
+          "weather": "Weather entity"
+        }
+      },
       "alarm": {
         "title": "House alerts",
         "description": "Supplementary alert only, not a replacement for smoke alarms. Smoke triggers red alert; reset manually. Corridor lights remain on after reset.",
@@ -150,7 +159,13 @@
     },
     "error": {
       "area_overlap": "Areas cannot be both private and shared.",
-      "invalid_entity": "Entity must belong to this area and be explicitly approved.",
+      "invalid_entity": "Cannot be released: {entities}. Only entities with a unique ID and a supported type are possible.",
+      "source_type": "This entity is not suitable: wrong type, group or no unique ID.",
+      "source_conflict": "Entity and device are assigned to different areas. Align the area in the settings of the entity.",
+      "source_area": "The entity is not assigned to the area of this pod. Choose the area in the settings of the entity.",
+      "source_blocked": "The entity is blocked under \"Release entities\".",
+      "source_release": "The entity is not released yet. First select it individually under \"Release entities\" and save.",
+      "source_unit": "The sensor must have the device class temperature and the unit °C.",
       "area": "Selected area does not match the device assignment.",
       "duplicate_area": "A pod is already registered for this area.",
       "coordinates": "Invalid coordinates or calibration.",
@@ -167,7 +182,8 @@
       "room_code": "Enter a short name with 1 to 8 letters, digits, spaces or hyphens.",
       "room_outline": "Invalid outline. Width and depth must be between 0.5 and 100 m.",
       "room_limit": "No more than 40 rooms are possible.",
-      "alarm_invalid": "Invalid smoke source or light."
+      "alarm_invalid": "Invalid smoke source or light.",
+      "weather_source": "This weather entity is unavailable or does not offer an hourly and daily forecast."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO pods found. Install the current ESPHome firmware first.",

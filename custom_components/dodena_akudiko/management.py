@@ -9,8 +9,10 @@ from .anchors import Anchors, distance
 from .authorization import Authorizations
 from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
+from .forecast import WeatherReport
 from .location import Location
 from .policy import Denied
+from .presence import Presence
 
 _LOGGER = logging.getLogger(__name__)
 SUMMARY = "AKUDIKO Anker Status"
@@ -31,6 +33,8 @@ class Management:
         self.anchors = Anchors()
         self.auth = Authorizations()
         self.location = Location(self)
+        self.presence = Presence(self)
+        self.weather = WeatherReport(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -45,6 +49,7 @@ class Management:
         self.auth.clear()
         self.anchors.clear()
         self.location.clear()
+        self.weather.clear()
 
     def authorized_areas(self, pod):
         return frozenset(area for area in self.c.options.get("private_areas", [])
@@ -189,16 +194,18 @@ class Management:
                             except Exception:
                                 _LOGGER.debug("Could not reconcile alert endpoint")
             await self._update_summaries()
+        self.presence.update()
         await self.location.update()
+        await self.weather.update()
 
     async def _update_summaries(self):
         beacon_list=encode_list(self.c.options.get("beacons",{}))
         for pod in self.c.options.get("pods",{}):
             # A restarted pod reports "unknown" and receives the list again.
-            await self._sync_text(pod,BEACON_LIST_NAME,beacon_list)
-            await self._sync_text(pod,SUMMARY,self.anchor_summary(pod))
+            await self.sync_text(pod,BEACON_LIST_NAME,beacon_list)
+            await self.sync_text(pod,SUMMARY,self.anchor_summary(pod))
 
-    async def _sync_text(self,pod,name,value):
+    async def sync_text(self,pod,name,value):
         """Write a pod text only if the pod does not already report this value."""
         if self.state(pod,"text",name)==value:
             return
@@ -214,7 +221,7 @@ class Management:
 
     async def release_pod(self,pod):
         """Stop beacon measurements of a pod that is about to be removed."""
-        await self._sync_text(pod,BEACON_LIST_NAME,"")
+        await self.sync_text(pod,BEACON_LIST_NAME,"")
         await self.location.release(pod)
 
     def anchor_summary(self,pod):

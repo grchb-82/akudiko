@@ -16,13 +16,14 @@
         "title": "AKUDIKO verwalten",
         "menu_options": {
           "areas": "Raumfreigaben und Privatquartiere",
-          "entities": "Einzelentitäten freigeben",
+          "entities": "Entitäten freigeben",
           "pod": "Pod hinzufügen oder bearbeiten",
           "remove": "Pod entfernen",
           "beacon": "Beacon registrieren / widerrufen",
           "calibrate": "Beacon in 1 m Abstand kalibrieren",
           "pi_anchor": "Raspberry Pi Anker",
           "room": "Räume für die Ortungskarte",
+          "weather": "Wetterquelle für die Pods",
           "alarm": "Hausalarm und Flurlicht"
         }
       },
@@ -35,8 +36,8 @@
         }
       },
       "entities": {
-        "title": "Direkte Geräteentitäten freigeben",
-        "description": "Raumgrenzen gelten immer. Sperren haben Vorrang. Nur direkte Geräte freigeben.",
+        "title": "Entitäten freigeben",
+        "description": "Raumgrenzen gelten immer. Sperren haben Vorrang. Entitäten ohne Gerät, z. B. Helfer, brauchen einen Raum und müssen hier einzeln freigegeben werden. Gruppen, Skripte, Szenen und Automationen bleiben gesperrt.",
         "data": {
           "allowed_entities": "Freigegebene Einzelentitäten",
           "automatic_domains": "Automatisch freigegebene Gerätetypen",
@@ -80,7 +81,7 @@
       },
       "beacon_details": {
         "title": "Beacon verwalten",
-        "description": "Beacon: {beacon}. Die Registrierung wird automatisch an alle Pods übertragen; in ESPHome ist keine Einstellung nötig. Nur mit Einwilligung. Einwilligung deaktivieren, um die Registrierung zu entfernen. Wecker-Zielpods nur nach ausdrücklicher Freigabe auswählen.",
+        "description": "Beacon: {beacon}. Die Registrierung wird automatisch an alle Pods übertragen; in ESPHome ist keine Einstellung nötig. Nur mit Einwilligung. Einwilligung deaktivieren, um die Registrierung zu entfernen. Wecker-Zielpods nur nach ausdrücklicher Freigabe auswählen. Mit dem Gerätetracker lässt sich der Beacon unter Einstellungen → Personen einer Person zuordnen; der Raum wird dann als Zustand gespeichert.",
         "data": {
           "label": "Beacon-ID",
           "address": "BLE-MAC",
@@ -91,6 +92,7 @@
           "alarm_pods": "Erlaubte Wecker-Zielpods",
           "consent": "Einwilligung zur Messung",
           "show_location": "Ort dieses Beacons auf freigegebenen Pods anzeigen",
+          "tracker": "Gerätetracker mit dem Raum als Aufenthaltsort bereitstellen",
           "calibrated": "Kalibrierung bestätigt",
           "reference": "RSSI bei 1 m (dBm)",
           "exponent": "Pfadverlustexponent"
@@ -139,6 +141,13 @@
           "remove": "Raum von der Karte entfernen"
         }
       },
+      "weather": {
+        "title": "Wetterquelle",
+        "description": "Quelle der Wetteransicht auf allen Pods, z. B. Open-Meteo. Leer lassen, um sie zu entfernen.",
+        "data": {
+          "weather": "Wetter-Entität"
+        }
+      },
       "alarm": {
         "title": "Hausalarm",
         "description": "Zusätzlicher Alarm, kein Ersatz für Rauchwarnmelder. Roter Alarm wird bei Rauch ausgelöst; Rücksetzung manuell. Flurlicht bleibt bei Rücksetzung an.",
@@ -150,7 +159,13 @@
     },
     "error": {
       "area_overlap": "Räume dürfen nicht gleichzeitig privat und gemeinschaftlich sein.",
-      "invalid_entity": "Entität muss zum Raum gehören und ausdrücklich freigegeben sein.",
+      "invalid_entity": "Nicht freigebbar: {entities}. Nur Entitäten mit eindeutiger ID und unterstütztem Typ sind möglich.",
+      "source_type": "Diese Entität eignet sich nicht: falscher Typ, Gruppe oder keine eindeutige ID.",
+      "source_conflict": "Entität und Gerät sind verschiedenen Räumen zugeordnet. In den Einstellungen der Entität den Raum angleichen.",
+      "source_area": "Die Entität ist nicht dem Raum dieses Pods zugeordnet. In den Einstellungen der Entität den Raum wählen.",
+      "source_blocked": "Die Entität ist unter „Entitäten freigeben“ gesperrt.",
+      "source_release": "Die Entität ist noch nicht freigegeben. Zuerst unter „Entitäten freigeben“ einzeln auswählen und speichern.",
+      "source_unit": "Der Fühler muss die Geräteklasse Temperatur und die Einheit °C haben.",
       "area": "Der ausgewählte Raum stimmt nicht mit der Gerätezuordnung überein.",
       "duplicate_area": "Für diesen Raum ist bereits ein Pod registriert.",
       "coordinates": "Ungültige Koordinaten oder Kalibrierung.",
@@ -167,7 +182,8 @@
       "room_code": "Kürzel mit 1 bis 8 Buchstaben, Ziffern, Leerzeichen oder Bindestrichen eingeben.",
       "room_outline": "Umriss ungültig. Breite und Tiefe müssen zwischen 0,5 und 100 m liegen.",
       "room_limit": "Es sind höchstens 40 Räume möglich.",
-      "alarm_invalid": "Rauchmelder oder Licht ungültig."
+      "alarm_invalid": "Rauchmelder oder Licht ungültig.",
+      "weather_source": "Diese Wetter-Entität ist nicht verfügbar oder liefert keine stündliche und tägliche Vorhersage."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Pods gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",

@@ -14,9 +14,9 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from .const import (
     APPLY_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
     SENSOR_CONFIG_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME,
-    LOCATION_VIEW_NAME,
+    LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME,
 )
-from .policy import Denied, Target, authorize, origin_area, temperature, valid_entity_id
+from .policy import Denied, Target, authorize, number, option, origin_area, temperature, valid_entity_id
 from .management import Management
 
 _LOGGER = logging.getLogger(__name__)
@@ -111,7 +111,8 @@ class Coordinator:
         state = self.require(pod_id, entity_id, write=False)
         # Do not expose arbitrary attributes or nested entity membership.
         result = {"entity_id": entity_id, "state": state.state}
-        for key in ("temperature", "current_temperature", "unit_of_measurement", "brightness"):
+        for key in ("temperature", "current_temperature", "unit_of_measurement", "brightness",
+                    "options", "min", "max", "step"):
             if key in state.attributes:
                 result[key] = state.attributes[key]
         return result
@@ -129,8 +130,14 @@ class Coordinator:
             state = self.require(pod_id, entity_id, write=True, local_only=local_only)
             domain = state.domain
             data = {"entity_id": entity_id}
-            if operation in {"turn_on", "turn_off"} and domain in {"light", "switch"} and value is None:
+            if operation in {"turn_on", "turn_off"} and domain in {"light", "switch", "input_boolean"} and value is None:
                 service = operation
+            elif operation == "select_option" and domain in {"select", "input_select"}:
+                service = operation
+                data["option"] = option(state.attributes, value)
+            elif operation == "set_value" and domain in {"number", "input_number"}:
+                service = operation
+                data["value"] = number(state.attributes, value)
             elif operation == "set_temperature" and domain == "climate":
                 # Refuse non-Celsius installations; firmware displays Celsius.
                 if self.hass.config.units.temperature_unit != "°C":
@@ -141,6 +148,12 @@ class Coordinator:
                 raise Denied("unsupported operation")
             # No await between the final permission check and the HA service call.
             await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
+
+    async def show_screen(self, pod_id: str | None, screen: object) -> None:
+        """Open a page on the display of the requesting pod only."""
+        if screen not in SCREENS:
+            raise Denied("unknown page")
+        await self.management.set_pod_entity(pod_id, "select", SCREEN_NAME, "select_option", option=screen)
 
     async def deny_voice(self, pod_id: str | None, context: Context | None) -> None:
         # Feedback must never address any other pod. Even an unclassified but
@@ -192,6 +205,7 @@ class Coordinator:
         original_name = getattr(entity, "original_name_unprefixed", None) or entity.original_name
         if new.domain == "sensor" and original_name == MEASUREMENT_NAME:
             self.management.record_pod(pod_id, new)
+            self.management.presence.update()
             self.hass.async_create_task(self.management.location.update())
             return
         if new.domain == "sensor" and original_name == LOCATION_VIEW_NAME:

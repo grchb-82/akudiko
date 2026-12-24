@@ -1,7 +1,7 @@
 {
   "domain": "dodena_akudiko",
   "name": "DODENA AKUDIKO",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "config_flow": true,
   "dependencies": [
     "esphome",

@@ -19,6 +19,7 @@ from .policy import Denied
 
 _LOGGER = logging.getLogger(__name__)
 DECKS = (-1, 0, 1, 2, 3)
+VIEW = re.compile(r"([0-9]{1,2})(?::([0-4]))?\Z")  # beacon and, if chosen, index of the deck
 ROOM_CODE = re.compile(r"[A-ZÄÖÜß0-9 -]{1,8}\Z")
 MAX_ROOMS = 40
 MAX_TEXT = 250                # bytes; an ESPHome text accepts 255
@@ -65,6 +66,18 @@ class Fix:
     x: float = 0.0
     y: float = 0.0
     error: float = 0.0
+
+
+@dataclass(frozen=True)
+class Place:
+    """Everything known about the current location of one beacon."""
+    deck: int | None
+    area: str | None
+    fix: Fix
+    samples: dict
+    levels: dict
+    ranges: dict
+    by_deck: dict
 
 
 def clean(text: str, length: int) -> str:
@@ -147,10 +160,10 @@ class Location:
             await self._send(pod, LOCATION_PLAN_NAME, "")
         self.sent.pop(pod, None)
 
-    def view(self, pod) -> int | None:
-        """Index of the beacon shown on the pod, or None while the view is closed."""
-        value = self.m.state(pod, "sensor", LOCATION_VIEW_NAME)
-        return int(value) if value.isascii() and value.isdigit() and len(value) <= 2 else None
+    def view(self, pod) -> tuple[int, int | None] | None:
+        """Index of the beacon and the chosen deck, or None while the view is closed."""
+        match = VIEW.match(self.m.state(pod, "sensor", LOCATION_VIEW_NAME))
+        return (int(match[1]), None if match[2] is None else DECKS[int(match[2])]) if match else None
 
     async def update(self):
         """Update all open views; calls during an update lead to one repetition."""
@@ -168,9 +181,9 @@ class Location:
         for pod in pods:
             if views[pod] is None:
                 self.sent.pop(pod, None)
-        opened = {pod: index for pod, index in views.items() if index is not None}
-        for pod, index in opened.items():
-            plan, position = self.texts(pod, index)
+        opened = {pod: view for pod, view in views.items() if view is not None}
+        for pod, (index, chosen_deck) in opened.items():
+            plan, position = self.texts(pod, index, chosen_deck)
             if self.sent.get(pod) != plan and await self._send(pod, LOCATION_PLAN_NAME, plan):
                 self.sent[pod] = plan
             await self._send(pod, LOCATION_POSITION_NAME, position)
@@ -225,7 +238,7 @@ class Location:
             result.append(Anchor(anchor, config.get("area"), code, config.get("deck"), x, y))
         return result
 
-    def texts(self, pod, index: int) -> tuple[str, str]:
+    def texts(self, pod, index: int, chosen_deck: int | None = None) -> tuple[str, str]:
         """Plan and position for one pod; both formats are described in location.h."""
         options = self.c.options
         beacons = sorted(label for label, config in options.get("beacons", {}).items()
@@ -238,8 +251,16 @@ class Location:
         house = outline(anchors, rooms)
         index %= len(beacons)
         label = beacons[index]
-        deck, position = self.position(label, options["beacons"][label], anchors, rooms, house)
-        return self.plan(anchors, rooms, house, deck), f"{position}|{index + 1}/{len(beacons)}"
+        place = self.locate_beacon(label, options["beacons"][label], anchors, rooms, house)
+        position = self.position(self.m.presence.person_name(label) or label, place, anchors, house)
+        shown = place.deck if chosen_deck is None else chosen_deck
+        return self.plan(anchors, rooms, house, shown), f"{position}|{index + 1}/{len(beacons)}"
+
+    def place(self, label) -> Place:
+        """Current location of one beacon, independent of an open view."""
+        options = self.c.options
+        anchors, rooms = self.anchors(), options.get("rooms", {})
+        return self.locate_beacon(label, options["beacons"][label], anchors, rooms, outline(anchors, rooms))
 
     def plan(self, anchors, rooms, house, deck) -> str:
         if house is None:
@@ -266,8 +287,7 @@ class Location:
     def _join(head, symbols, rooms) -> str:
         return ";".join((head, ",".join(symbols), ",".join(rooms)))
 
-    def position(self, label, config, anchors, rooms, house) -> tuple[int | None, str]:
-        now = self.m.anchors.clock()
+    def locate_beacon(self, label, config, anchors, rooms, house) -> Place:
         # The summary mean reacts slowly; half of the latest scan follows a moving beacon.
         samples = {s.anchor: s for s in self.m.anchors.fresh(label)}
         levels = {a.id: (samples[a.id].mean + samples[a.id].rssi) / 2 + samples[a.id].offset
@@ -283,14 +303,18 @@ class Location:
         room = room_at(rooms, deck, fix.x, fix.y) if fix.kind == MEASURED else None
         if room is None and nearest and ranges[nearest.id] <= ROOM_RANGE:
             room = nearest.area
-        place = house.share(fix.x, fix.y) if fix.kind else ""
-        age = min(999, max(0, round(now - max((samples[a].received for a in levels), default=now))))
+        return Place(deck, room, fix, samples, levels, ranges, by_deck)
+
+    def position(self, name, place, anchors, house) -> str:
+        now, fix, levels, ranges, by_deck = self.m.anchors.clock(), place.fix, place.levels, place.ranges, place.by_deck
+        at = house.share(fix.x, fix.y) if fix.kind else ""
+        age = min(999, max(0, round(now - max((place.samples[a].received for a in levels), default=now))))
         bars = "".join("0" if by_deck[d] is None else str(max(1, min(5, math.ceil((by_deck[d] + 100) / 12))))
                        for d in DECKS)
-        return deck, "|".join((
-            clean(label, 14), "" if deck is None else str(DECKS.index(deck)),
-            clean(self.area_name(room), 14) if room else "", str(fix.kind),
-            str(int(place[:2])) if place else "", str(int(place[2:])) if place else "",
+        return "|".join((
+            clean(name, 14), "" if place.deck is None else str(DECKS.index(place.deck)),
+            clean(self.area_name(place.area), 14) if place.area else "", str(fix.kind),
+            str(int(at[:2])) if at else "", str(int(at[2:])) if at else "",
             str(round(fix.error * 10)) if fix.kind == MEASURED else "", str(age),
             f"{len(levels)}/{len(anchors)}", bars,
             ",".join(str(min(999, round(ranges[a.id] * 10))) if a.id in ranges else "-" for a in anchors)))

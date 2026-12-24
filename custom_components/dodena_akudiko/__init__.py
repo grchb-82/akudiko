@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import timedelta
 import probatio as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.const import EVENT_STATE_CHANGED, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
@@ -14,6 +14,9 @@ from .const import DOMAIN
 from .coordinator import Coordinator
 from .llm_api import AkudikoAPI
 from .policy import Denied
+
+
+PLATFORMS = [Platform.DEVICE_TRACKER]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -88,10 +91,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     register("set_alert",alert,{vol.Required("level"):vol.In(["Normal","Gelb","Rot"])},True)
     if management.smoke_active():
         hass.async_create_task(management.broadcast("Rot"))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     coordinator=entry.runtime_data
     coordinator.active=False
     return True

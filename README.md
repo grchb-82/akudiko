@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.19**
-- Home Assistant custom integration: **0.1.4**
+- ESPHome desktop firmware: **0.1.20**
+- Home Assistant custom integration: **0.1.5**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -21,6 +21,7 @@ Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder 
        ├── firmware.yaml
        ├── ble_anchor.yaml          # BLE-Messung, von firmware.yaml geladen
        ├── location.yaml            # Ortungsansicht, von firmware.yaml geladen
+       ├── weather.yaml             # Wetteransicht, von firmware.yaml geladen
        └── assets/
    ```
 
@@ -42,9 +43,17 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 Öffne die Optionen der AKUDIKO-Integration:
 
 1. **Raumfreigaben und Privatquartiere:** Alle Räume, die von AKUDIKO gesteuert werden dürfen, explizit als gemeinschaftlich oder privat klassifizieren. Alle übrigen Räume bleiben gesperrt. Markiere auch Privatquartiere, die noch keinen Pod haben.
-2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Wähle die tatsächlich gewünschten physischen Einzelgeräte, Sensoren und Thermostate aus (z. B. KAJPLATS-Lampen, Schalter und Heizkörperthermostate). Gruppen, indirekte Steuerung, Automationen und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
-3. **Pod hinzufügen oder bearbeiten:** Wähle den ESPHome-Pod AKUDIKO Wohnzimmer. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein Pod pro Raum. Optional Temperaturfühler und Thermostat angeben. Beide müssen für diesen Raum freigegeben sein. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
+2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Möglich sind Lampen, Schalter, Thermostate, Sensoren, Auswahllisten (Dropdowns) und Zahlenwerte. Entitäten ohne Gerät, z. B. Helfer, Template-Entitäten und virtuelle Thermostate, sind ebenfalls möglich, siehe unten. Gruppen, Skripte, Szenen, Automationen, Konfigurationsentitäten und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
+3. **Pod hinzufügen oder bearbeiten:** Wähle den ESPHome-Pod AKUDIKO Wohnzimmer. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein Pod pro Raum. Optional Temperaturfühler und Thermostat angeben. Beide müssen diesem Raum zugeordnet und freigegeben sein; der Dialog nennt am jeweiligen Feld, was fehlt. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
 4. Übertrage die Raumquellen aus der Integration an den Pod: **Entwicklerwerkzeuge → Aktionen → DODENA AKUDIKO: Raumquellen auf Pod übertragen**. Wähle das Gerät und führe aus. Bei geänderten Feldern wird nach bestätigter Übertragung der Neustart angefordert. Die bisherigen Werte in den ESPHome-Geräteeinstellungen lassen sich weiterhin sehen. Änderungen dort allein aktualisieren die zentrale Freigabe nicht; bei abweichender Thermostatzuordnung verweigert die Integration die Touchsteuerung.
+
+### Entitäten ohne Gerät
+
+1. Die Entität braucht eine eindeutige ID. Über die Oberfläche angelegte Helfer haben sie immer, in YAML angelegte Entitäten nur mit `unique_id`.
+2. In den Einstellungen der Entität den **Bereich** wählen. Ohne Gerät ist das die einzige Raumangabe.
+3. In AKUDIKO unter „Entitäten freigeben“ **einzeln** auswählen. Die automatische Freigabe eines Gerätetyps genügt bei Helfern bewusst nicht.
+
+Template-Schalter und in andere Typen umgewandelte Schalter können beliebige Aktionen auslösen, auch in anderen Räumen. Nur freigeben, wenn ihre Wirkung bekannt ist.
 
 Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet oder stimmt der konfigurierte Thermostat nicht überein, bleibt die Aktion gesperrt. Bei fehlender Bestätigung spielt die Firmware den vorhandenen Fehlerton. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
 
@@ -52,21 +61,27 @@ Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, kein
 
 Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKO-Pods zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
 
-Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, einzelnen aktiven Celsius-Sollwert einstellen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, einzelnen aktiven Celsius-Sollwert einstellen, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden Pod öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+
+### Ansichten per Sprache öffnen
+
+„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem Pod, der gefragt wurde. Möglich sind Uhr, Raumklima, Mikrofontest, Wecker, Anker, Ortung, Wetter und Über. Die Ansicht erscheint nach der Sprachantwort. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
+
+Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am Pod bereit, z. B. für eigene Automationen.
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.19 / 0.1.4
+## 5. Update auf 0.1.20 / 0.1.5
 
 Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
 
-Dieses Update setzt 0.1.18 / 0.1.3 voraus. Firmware und Integration gemeinsam aktualisieren, da iBeacons und Ortung beide Seiten benötigen. „Sprachbereitschaft Lautstaerke“ wird beim ersten Start einmalig auf die neue Skala umgerechnet; der angezeigte Wert ändert sich dadurch. Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
+Dieses Update setzt 0.1.19 / 0.1.4 voraus. Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren. Danach die Wetterquelle wählen (Abschnitt 10) und bei Bedarf den Gerätetracker je Beacon aktivieren (Abschnitt 9). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
 
 Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
 
 ## 6. Display und Bedienung
 
-Horizontal wischen wechselt zyklisch durch sechs Ansichten. Die Anzeige verwendet zwei Rahmen: den Winkel mit farbigem Band oben, links und unten sowie den Doppelwinkel mit zwei Feldern für das Raumklima. Touchflächen verwenden dieselbe Geometrie wie die Darstellung.
+Horizontal wischen wechselt zyklisch durch acht Ansichten. Die Anzeige verwendet zwei Rahmen: den Winkel mit farbigem Band oben, links und unten sowie den Doppelwinkel mit zwei Feldern für das Raumklima. Touchflächen verwenden dieselbe Geometrie wie die Darstellung.
 
 | Ansicht | Anzeige und Bedienung |
 |---|---|
@@ -76,6 +91,8 @@ Horizontal wischen wechselt zyklisch durch sechs Ansichten. Die Anzeige verwende
 | Wecker | Titel oben wechselt den Wecker; POD/BLE wählt den Modus; TAGE wechselt das Tagesmuster; −5/+5 stellt die Zeit; Feld unten rechts schaltet AN/AUS |
 | Anker | Kalibrierstatus, Distanz oder RSSI, Alter der Messung, stärkster Beacon, Anzahl registrierter Beacons, Scanstatus |
 | Ortung | Drehender 3D-Würfel oder Deckliste, Karte und Zoom; siehe unten |
+| Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag |
+| Über | Firmwareversion und ESPHome-Version |
 
 Das linke blaue Feld zeigt die Verbindung. Es wird rot und nennt WLAN oder HA, wenn diese Verbindung fehlt.
 
@@ -85,10 +102,13 @@ Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber
 
 | Feld | Funktion |
 |---|---|
-| Titel oben | Nächster freigegebener Beacon |
+| ZIEL 1/3 (unten links) oder Titel oben | Nächster freigegebener Beacon |
+| Hoch / runter wischen | In Deckliste und Karte ein Deck höher oder tiefer |
 | LISTE / 3D (links) | Wechsel zwischen Würfel und Deckliste; die Auswahl bleibt gespeichert |
 | KARTE (unten rechts) | Grundriss des aktuellen Decks; dort öffnet Tippen auf den Grundriss den Zoom |
 | ZURÜCK / KARTE (unten rechts) | Eine Ebene zurück |
+
+Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an der vermuteten Position. Ein gewähltes Deck bleibt stehen, bis erneut gewischt, der Beacon gewechselt oder die Ansicht verlassen wird. Unten steht dann, auf welchem Deck sich das Ziel befindet.
 
 Das blaue Feld links zeigt, wie viele Anker den Beacon empfangen, z. B. 4/6. Gefüllte Sterne sind empfangende Anker, leere empfangen den Beacon gerade nicht. Ein Ziel mit weißem Punkt ist eine gemessene Position, ein leerer Ring nur eine Näherung. Nach zwei Minuten ohne Berührung kehrt die Anzeige zur Uhr zurück. Die Einrichtung beschreibt Abschnitt 9.
 
@@ -177,9 +197,28 @@ Distanzanzeige nur bei kalibriertem Beacon; RSSI-Distanz ist eine Näherung. Fü
 
 Das Deck ist das des Ankers mit dem stärksten Empfang. Wände, Decken und Körper dämpfen das Signal; Abweichungen von mehreren Metern oder ein falsches Deck sind möglich. Die Ansicht eignet sich nicht für Sicherheits- oder Aufsichtszwecke. Der Beacon-Wecker verwendet weiterhin seine strengere eigene Berechnung.
 
-Home Assistant sendet Orte nur an Pods mit geöffneter Ortungsansicht. Sie werden weder als Entitätszustand noch im Verlauf gespeichert; der Pod verwirft sie beim Schließen der Ansicht.
+Home Assistant sendet Orte nur an Pods mit geöffneter Ortungsansicht. Diese Übertragung wird nicht im Verlauf gespeichert; der Pod verwirft sie beim Schließen der Ansicht. Räume werden nur gespeichert, wenn für den Beacon ein Gerätetracker aktiviert ist.
 
-## 10. Hausalarm und Flurlicht
+### Beacon einer Person zuordnen
+
+1. Im Beacon-Dialog „Gerätetracker mit dem Raum als Aufenthaltsort bereitstellen“ aktivieren. Es entsteht die Entität `device_tracker.beacon_<Beacon-ID>`.
+2. In Home Assistant unter **Einstellungen → Personen** die Person öffnen und diesen Gerätetracker hinzufügen.
+
+| Zustand | Bedeutung |
+|---|---|
+| Name des Raums | Raum ist bekannt |
+| Zuhause | Beacon wird empfangen, Raum ist unbekannt |
+| Abwesend | Seit drei Minuten kein Empfang |
+
+Die Person übernimmt den Raum als Zustand und zählt weiterhin zur Zone „Zuhause“, auch wenn zusätzlich das Handy zugeordnet ist. Ohne Empfang des Beacons gilt wieder das Handy. Ein neuer Raum wird erst übernommen, wenn er sich 30 Sekunden lang bestätigt.
+
+**Bestehende Automationen prüfen:** Wer den Zustand der Person mit „home“ vergleicht, erhält jetzt z. B. „Küche“. Stattdessen die Zone „Zuhause“ abfragen. Für andere Personen den Gerätetracker nur mit deren Einverständnis aktivieren, da Home Assistant den Raumverlauf speichert.
+
+## 10. Wetter
+
+In den AKUDIKO-Optionen „Wetterquelle für die Pods“ eine Wetter-Entität wählen, z. B. die der Integration Open-Meteo. Sie muss eine stündliche und eine tägliche Vorhersage liefern. Die Integration überträgt die Daten an alle Pods; die Pods selbst rufen nichts aus dem Internet ab.
+
+## 11. Hausalarm und Flurlicht
 
 In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren Pods Rot aus. Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. Pods, die sich wieder verbinden, übernehmen den aktiven Alarm.
 

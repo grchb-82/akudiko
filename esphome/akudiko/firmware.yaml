@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.19 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.20 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -26,11 +26,12 @@ substitutions:
   # Maximum wait for network services before showing the offline start page.
   boot_timeout_ms: '60000'
 
-# BLE measurements and the location page. Beacons, rooms and permissions are
-# configured in the Home Assistant integration.
+# BLE measurements, location and weather page. Beacons, rooms, the weather source
+# and permissions are configured in the Home Assistant integration.
 packages:
   ble_anchor: !include ble_anchor.yaml
   location: !include location.yaml
+  weather: !include weather.yaml
 
 esphome:
   name: ${device_name}
@@ -38,7 +39,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.19
+    version: 0.1.20
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -53,6 +54,9 @@ esphome:
     - akudiko/assets/screens.h
     - akudiko/assets/location.h
     - akudiko/assets/location_screens.h
+    - akudiko/assets/weather.h
+    - akudiko/assets/weather_screen.h
+    - akudiko/assets/about_screen.h
   on_boot:
     # Template text preferences are restored at hardware priority (800).
     # Subscribe once before Wi-Fi/API clients can connect. The selected ID
@@ -290,6 +294,10 @@ globals:
     restore_value: false
     initial_value: '0'
   - id: touch_max_dy
+    type: int
+    restore_value: false
+    initial_value: '0'
+  - id: touch_signed_dy
     type: int
     restore_value: false
     initial_value: '0'
@@ -561,6 +569,20 @@ number:
 # Wake word model selection (stored on the device)
 
 select:
+  # Shown page; also opened by voice through the integration.
+  - platform: template
+    id: screen_select
+    name: AKUDIKO Bildschirm
+    options: ["Uhr", "Raumklima", "Mikrofontest", "Wecker", "Anker", "Ortung", "Wetter", "Über"]  # order of the pages
+    update_interval: 250ms
+    lambda: |-
+      const std::string page = id(screen_select).option_at(id(screen_page));
+      if (id(screen_select).has_state() && id(screen_select).current_option() == page) return {};
+      return page;
+    set_action:
+      - lambda: |-
+          const auto page = id(screen_select).index_of(x.c_str());
+          if (page.has_value()) id(open_page).execute(static_cast<int>(*page));
   - platform: template
     id: alert_level
     name: AKUDIKO Alarmstufe
@@ -653,6 +675,13 @@ font:
     bpp: 4
     glyphs: "0123456789:,-+ROTGELB"
 
+image:
+  - file: akudiko/assets/logo_dark.png
+    id: lettering
+    type: RGB565
+    transparency: alpha_channel
+    resize: 172x24
+
 display:
   - platform: ili9xxx
     model: GC9A01A
@@ -678,7 +707,7 @@ display:
             static_cast<uint32_t>(id(boot_animation_frame)),
             [&](const uint8_t *pixels, int y, int rows) {
               it.draw_pixels_at(0, y, akudiko_boot::width, rows, pixels,
-                                esphome::display::COLOR_BITNESS_565, false);
+                                esphome::display::COLOR_BITNESS_565, true);
             })) return;
         id(boot_animation_active) = false;
       }
@@ -748,6 +777,14 @@ display:
         akudiko_screens::LocationScreen(it, fonts, state, akudiko_location::page, id(location_cube)).draw();
         return;
       }
+      if (active == View::weather) {
+        akudiko_screens::WeatherScreen(it, fonts, state, akudiko_weather::current).draw();
+        return;
+      }
+      if (active == View::about) {
+        akudiko_screens::AboutScreen(it, fonts, state, id(lettering)).draw(ESPHOME_PROJECT_VERSION, ESPHOME_VERSION);
+        return;
+      }
       akudiko_screens::render(it, fonts, state, active);
 
 touchscreen:
@@ -767,6 +804,7 @@ touchscreen:
           id(touch_max_dx) = 0;
           id(touch_signed_dx) = 0;
           id(touch_max_dy) = 0;
+          id(touch_signed_dy) = 0;
           id(touch_started_ms) = millis();
           id(touch_count) = (id(touch_count) + 1) % 10000;
     on_update:
@@ -776,12 +814,16 @@ touchscreen:
             if (point.state != 1 && point.state != 2) continue;
             const int signed_dx = static_cast<int>(point.x) - id(touch_origin_x);
             const int dx = abs(signed_dx);
-            const int dy = abs(static_cast<int>(point.y) - id(touch_origin_y));
+            const int signed_dy = static_cast<int>(point.y) - id(touch_origin_y);
+            const int dy = abs(signed_dy);
             if (dx > id(touch_max_dx)) {
               id(touch_max_dx) = dx;
               id(touch_signed_dx) = signed_dx;
             }
-            if (dy > id(touch_max_dy)) id(touch_max_dy) = dy;
+            if (dy > id(touch_max_dy)) {
+              id(touch_max_dy) = dy;
+              id(touch_signed_dy) = signed_dy;
+            }
           }
     on_release:
       - lambda: |-
@@ -805,8 +847,12 @@ touchscreen:
           if(id(denied_until) && int32_t(id(denied_until)-millis())>0) return;
           if(tap && id(screen_page)==0 && id(connection_changed_ms) && millis()-id(connection_changed_ms)<4000U) return;
           if (dx >= 50 && dx * 4 >= dy * 5) {
-            if (id(screen_page) == 2) akudiko_mic_test::controller.cancel();
-            id(screen_page) = (id(screen_page) + (id(touch_signed_dx) < 0 ? 1 : pages - 1)) % pages;
+            id(open_page).execute((id(screen_page) + (id(touch_signed_dx) < 0 ? 1 : pages - 1)) % pages);
+            return;
+          }
+          if (id(screen_page) == 5 && dy >= 50 && dy * 4 >= dx * 5) {
+            akudiko_location::page.touched_ms = millis();
+            akudiko_location::page.swipe_deck(id(location_cube), id(touch_signed_dy) < 0 ? 1 : -1);
             return;
           }
           if(!tap) return;
@@ -1306,6 +1352,18 @@ interval:
           if(!id(tone_active)) id(end_signal_tone).execute();
 
 script:
+  # Every page change, by swiping or by the select entity.
+  - id: open_page
+    mode: restart
+    parameters:
+      page: int
+    then:
+      - lambda: |-
+          if (page < 0 || page >= akudiko_lcars::pages) return;
+          if (id(screen_page) == 2 && page != 2) akudiko_mic_test::controller.cancel();
+          if (page == 5) akudiko_location::page.touched_ms = millis();
+          id(screen_page) = page;
+      - component.update: screen
   - id: cancel_voice_for_alarm
     mode: restart
     then:

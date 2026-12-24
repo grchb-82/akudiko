@@ -1,28 +1,32 @@
-# DODENA AKUDIKO — Desktop 0.1.19 / Integration 0.1.4
+# DODENA AKUDIKO — Desktop 0.1.20 / Integration 0.1.5
 
 ## Fixes
-- **Error tone:** The denial tone was far too loud, because it used the speaker volume. It now has its own volume with a quiet default.
-- **Alarm clock:** The first minutes were practically silent. The alarm now starts at an audible level and reaches the configured volume after 90 seconds.
-- **Muted speaker:** The alarm clock and house alerts sound even if the speaker is muted or turned down.
-- **Speaker volume:** Alarm tones no longer change the volume of the media that follows.
+- **Boot animation:** Runs smoothly instead of stuttering and no longer blocks other tasks while starting.
+- **Pod setup:** A rejected temperature sensor or thermostat now shows the reason at its field, for example a missing area or release. Entered values stay in the form.
 
-## Volume controls
-- Separate controls for readiness tone, error tone, test tone, alarm clock, yellow alert and red alert.
-- The scale follows perceived loudness: half the value sounds about half as loud.
-- Alarm clock and alerts have a minimum and cannot be turned off by volume.
+## Weather and about page
+- New weather page with current conditions, the next five hours and tomorrow. Works with every weather entity that offers hourly and daily forecasts, such as Open-Meteo.
+- New about page with the DODENA symbol, firmware version and ESPHome version.
 
-## Location view
-- New sixth page with a rotating 3D cube or a deck list for decks -1 to 3, a map and a zoom.
-- Shows deck, room, receiving anchors and a measured position with its estimated deviation. Approximations are marked as such.
-- Rooms, decks and permissions are configured in the integration. Pods and beacons must both be enabled for the view.
-- Locations are sent only while the page is open and are not stored in Home Assistant's history.
+## Voice control
+- "Computer, zeige mir die Ortung" or "zeige mir die Temperatur" opens the page on the pod that was asked.
+- The page is also available as the select entity "AKUDIKO Bildschirm" for automations.
 
-## iBeacon
-- Beacons can be registered by UUID, major and minor in addition to the BLE MAC, also for the Raspberry Pi anchor.
-- Suitable for transmitters with a changing MAC, such as the Home Assistant app for Android.
+## Beacons and persons
+- Optional device tracker per beacon. Its state is the room, and it can be assigned to a person in Home Assistant.
+- The location page shows the person's name at the estimated position.
+
+## Location page
+- Swipe up or down in the deck list and on the map to change the deck.
+- New button at the bottom left steps through the beacons.
+
+## Entities
+- Helpers, templates and other entities without a device can be released individually. They need an area and a unique ID.
+- Voice control supports toggles, dropdowns and number values in addition to lights, switches and thermostats.
+- Groups, scripts, scenes and automations remain blocked.
 
 ## Upgrade notes
-- Install on top of Desktop 0.1.18 / Integration 0.1.3. Update the firmware and the integration together.
-- The readiness tone volume is converted to the new scale once. Its displayed value changes, its loudness stays about the same.
-- For the location view, choose the deck and enable the view for each pod, enable each beacon, and enter the rooms. See section 9 of the README.
-- Position measurement needs three anchors with coordinates on the same deck and a calibrated beacon.
+- Install on top of Desktop 0.1.19 / Integration 0.1.4. Update the firmware and the integration together, including the `translations` folder.
+- Choose the weather entity under "Weather source for the pods" in the integration options.
+- Enable the device tracker in each beacon's settings, then add it to the person under Settings → People.
+- A person with such a tracker reports the room instead of "home". Adjust automations that compare the state with "home"; the person still counts as being in the home zone.

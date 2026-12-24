@@ -1,0 +1,81 @@
+"""Room in which a beacon stays, as a basis for the device trackers.
+
+A single scan can miss a beacon or favour a neighbouring room. A new room is
+therefore taken over only after it has been confirmed for a while.
+"""
+from dataclasses import dataclass
+
+from .const import DOMAIN
+
+SETTLE = 30.0    # seconds a new room must persist; two regular scans
+AWAY = 180.0     # seconds without reception until the beacon counts as absent
+TRACKER = "device_tracker"
+
+
+@dataclass
+class Stay:
+    """Present is None until the first reliable statement."""
+    received: float
+    present: bool | None = None
+    area: str | None = None
+    deck: int | None = None
+    candidate: str | None = None
+    since: float = 0.0
+
+
+def tracked(options: dict) -> list[str]:
+    """Beacons for which the administrator has requested a device tracker."""
+    return sorted(label for label, config in options.get("beacons", {}).items()
+                  if config.get("consent") and config.get("tracker"))
+
+
+def tracker_id(label: str) -> str:
+    return f"beacon_{label}"
+
+
+class Presence:
+    def __init__(self, management):
+        self.m = management
+        self.c = management.c
+        self.stays: dict[str, Stay] = {}
+        self.listeners = []          # callbacks of the device trackers
+
+    def update(self):
+        """Evaluate the current samples and inform the device trackers."""
+        labels = tracked(self.c.options)
+        now = self.m.anchors.clock()
+        # Other option changes keep the known rooms.
+        self.stays = {label: stay for label, stay in self.stays.items() if label in labels}
+        for label in labels:
+            place = self.m.location.place(label)
+            self.observe(label, place.area, place.deck, bool(place.levels), now)
+        for listener in self.listeners:
+            listener()
+
+    def observe(self, label, area, deck, heard, now):
+        stay = self.stays.setdefault(label, Stay(received=now))
+        if not heard:
+            if now - stay.received >= AWAY:
+                self.stays[label] = Stay(received=stay.received, present=False)
+            return
+        stay.received = now
+        if not stay.present:
+            stay.present, stay.area, stay.candidate = True, area, area
+        elif area == stay.area:
+            stay.candidate = area
+        elif area != stay.candidate:
+            stay.candidate, stay.since = area, now
+        elif now - stay.since >= SETTLE:
+            stay.area = area
+        if stay.candidate == stay.area:
+            stay.deck = deck
+
+    def person_name(self, label) -> str | None:
+        """Name of the person to whom the device tracker of a beacon belongs."""
+        from homeassistant.components.person import persons_with_entity
+        from homeassistant.helpers import entity_registry as er
+        entity_id = er.async_get(self.c.hass).async_get_entity_id(TRACKER, DOMAIN, tracker_id(label))
+        for person in sorted(persons_with_entity(self.c.hass, entity_id)) if entity_id else ():
+            if state := self.c.hass.states.get(person):
+                return state.name
+        return None

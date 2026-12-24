@@ -166,6 +166,7 @@ struct Page {
   bool open{false};
   Level level{Level::overview};
   int beacon{0};                        // index of the shown beacon
+  int deck{-1};                         // deck chosen by swiping, -1 = deck of the beacon
   float yaw{0.56f};                     // rotation of the cube in radians
 
   void receive(const std::string &text, uint32_t now) {
@@ -173,6 +174,11 @@ struct Page {
     received_ms = now;
     if (beacon >= std::max(1, position.count)) beacon = 0;
   }
+  // What Home Assistant shall send: "beacon" or "beacon:deck".
+  std::string request() const {
+    return std::to_string(beacon) + (deck < 0 ? "" : ":" + std::to_string(deck));
+  }
+  int shown_deck() const { return deck < 0 ? position.deck : deck; }
   // The map refers to the plan, so its distances need the same anchors.
   bool consistent() const { return position.ranges.size() == plan.anchors.size(); }
 
@@ -186,6 +192,7 @@ struct Page {
     if (!open || now - drawn_ms < closing_ms) return;
     open = false;
     level = Level::overview;
+    deck = -1;
     position = {};
     plan = {};
   }
@@ -195,7 +202,15 @@ struct Page {
     if (yaw >= 6.2832f) yaw -= 6.2832f;
   }
   void next_beacon() {
-    if (position.count > 1) beacon = (beacon + 1) % position.count;
+    if (position.count < 2) return;
+    beacon = (beacon + 1) % position.count;
+    deck = -1;
+  }
+  // Up or down one deck. Only the deck list and the map show a chosen deck.
+  void swipe_deck(bool cube, int step) {
+    if (position.label.empty() || level == Level::zoom || (level == Level::overview && cube)) return;
+    const int from = shown_deck() < 0 ? -lowest_deck : shown_deck();  // otherwise start at deck 0
+    deck = std::max(0, std::min(decks - 1, from + step));
   }
 };
 inline Page page;

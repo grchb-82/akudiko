@@ -1,0 +1,17 @@
+# Weather page of a pod, loaded by firmware.yaml.
+# The integration reads the weather entity chosen in its options and writes the
+# prepared forecast; the pod has no internet access of its own.
+
+text:
+  - platform: template
+    id: weather_data
+    name: AKUDIKO Wetter
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_weather::current = akudiko_weather::parse(x);
