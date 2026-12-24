@@ -135,10 +135,22 @@ inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10)
 }
 
 // ---- View selection -----------------------------------------------------------
-constexpr int pages = 8;  // the first views are the pages of the swipe order
+constexpr int pages = 8;  // the first views are the pages
 enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about,
                   voice, authorization, red_alert, yellow_alert, wake_alarm,
                   startup, denied, connection };
+// Pages in the swipe order. The microphone test (2) and the anchor page (4) are hidden.
+constexpr int shown_pages[] = {0, 1, 3, 5, 6, 7};
+constexpr int shown_count = sizeof(shown_pages) / sizeof(shown_pages[0]);
+// Position of a page in the swipe order; a hidden page counts as the first one.
+inline int shown_index(int page) {
+  for (int i = 0; i < shown_count; ++i)
+    if (shown_pages[i] == page) return i;
+  return 0;
+}
+inline int neighbour(int page, int step) {
+  return shown_pages[(shown_index(page) + step + shown_count) % shown_count];
+}
 inline View view(int page, bool boot, int alert, bool alarm, bool auth, bool denied, int voice,
                  bool connection) {
   if (alert == 2) return View::red_alert;

@@ -33,6 +33,17 @@ text:
           then:
             - component.update: screen
 
+number:
+  # Beacon to be shown, set when somebody asks for the own location by voice.
+  - platform: template
+    name: AKUDIKO Ortung Ziel
+    entity_category: diagnostic
+    min_value: 0
+    max_value: 9
+    step: 1
+    set_action:
+      - lambda: akudiko_location::page.select_beacon(static_cast<int>(x));
+
 text_sensor:
   # Requested beacon and deck, empty while the page is closed.
   - platform: template

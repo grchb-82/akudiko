@@ -86,7 +86,7 @@ switch:
     restore_mode: RESTORE_DEFAULT_ON
 
 interval:
-  # Every 30 s, or every 10 s while a location view is open.
+  # Every 30 s, or every 10 s while a location view is open or a greeting is due.
   - interval: 10s
     then:
       - if:
@@ -95,7 +95,7 @@ interval:
               - lambda: |-
                   static uint8_t tick = 0;
                   tick = (tick + 1) % 3;
-                  return tick == 0 || int32_t(id(akudiko_fast_scan_until) - millis()) > 0;
+                  return tick == 0 || int32_t(id(akudiko_fast_scan_until) - millis()) > 0 || id(greeting_open).state;
               - switch.is_on: anchor_scan_enabled
               - wifi.connected:
               - lambda: |-

@@ -52,11 +52,9 @@
       },
       "pod_details": {
         "title": "Configure pod",
-        "description": "The area must match the Home Assistant device assignment. Room sources must be approved. Enable anchor coordinates only after surveying them. For the location view, enter the deck and enable the view on this pod.",
+        "description": "The area must match the Home Assistant device assignment. Enable anchor coordinates only after surveying them. For the location view, enter the deck and enable the view on this pod.",
         "data": {
           "area": "Area",
-          "sensor": "Temperature sensor (optional)",
-          "thermostat": "Thermostat (optional)",
           "coordinates_known": "Anchor surveyed",
           "x": "X in metres",
           "y": "Y in metres",
@@ -160,12 +158,6 @@
     "error": {
       "area_overlap": "Areas cannot be both private and shared.",
       "invalid_entity": "Cannot be released: {entities}. Only entities with a unique ID and a supported type are possible.",
-      "source_type": "This entity is not suitable: wrong type, group or no unique ID.",
-      "source_conflict": "Entity and device are assigned to different areas. Align the area in the settings of the entity.",
-      "source_area": "The entity is not assigned to the area of this pod. Choose the area in the settings of the entity.",
-      "source_blocked": "The entity is blocked under \"Release entities\".",
-      "source_release": "The entity is not released yet. First select it individually under \"Release entities\" and save.",
-      "source_unit": "The sensor must have the device class temperature and the unit °C.",
       "area": "Selected area does not match the device assignment.",
       "duplicate_area": "A pod is already registered for this area.",
       "coordinates": "Invalid coordinates or calibration.",
@@ -201,16 +193,6 @@
     }
   },
   "services": {
-    "sync_room_sources": {
-      "name": "Synchronise room sources",
-      "description": "Copies configured room sources to a registered pod and applies them by rebooting. Administrators only.",
-      "fields": {
-        "device_id": {
-          "name": "AKUDIKO pod",
-          "description": "Registered ESPHome pod"
-        }
-      }
-    },
     "issue_authorization": {
       "name": "Issue authorization code",
       "description": "Single-use code for a remote private area, administrator only. Do not send to voice services.",

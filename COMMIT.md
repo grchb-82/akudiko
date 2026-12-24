@@ -1,9 +1,8 @@
-# Add weather, about page, person tracking and voice-opened pages
+# Greet persons, show the own location and move room sources to the pod
 
-- Copy the boot animation to the display in whole strips, because single pixels slowed it down to a third of its speed.
-- Name the affected field and the missing step when a room source is rejected, and keep the entered values.
-- Provide a device tracker per beacon with the room as its state, so that a beacon can be assigned to a person.
-- Add a weather page with the next five hours and tomorrow, fed by a weather entity of Home Assistant.
-- Let the voice assistant open pages on the requesting pod.
-- Swipe through the decks and step through the beacons on the location page.
-- Allow entities without a device, selects and numbers after an individual release.
+- Remove the temperature sensor and thermostat from the pod setup and the action for copying them. The assignment stored on the pod now applies, also for the plus and minus buttons.
+- Greet persons by name when a pod is switched on next to their beacon, with a separate volume per pod.
+- Use the beacon closest to the requesting pod for voice requests about the own person.
+- Show only the received beacons of a person, or the one received last.
+- Hide the microphone test and the anchor page from swiping, voice control and the page selection.
+- Describe how to make the beacon of the Android app receivable.

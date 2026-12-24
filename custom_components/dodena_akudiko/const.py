@@ -6,19 +6,21 @@ NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
 REQUEST_NAME = "AKUDIKO Temperaturanforderung"
 DENIAL_NAME = "AKUDIKO Sprachsteuerung abgelehnt"
-SENSOR_CONFIG_NAME = "Raum Temperaturfuehler Entity-ID"
 THERMOSTAT_CONFIG_NAME = "Raum Thermostat Entity-ID"
-APPLY_NAME = "Raumzuordnung uebernehmen"
 MEASUREMENT_NAME = "AKUDIKO Anker Messwerte"
 BEACON_LIST_NAME = "AKUDIKO Beacon Liste"
 LOCATION_VIEW_NAME = "AKUDIKO Ortung Ansicht"
 LOCATION_PLAN_NAME = "AKUDIKO Ortung Plan"
 LOCATION_POSITION_NAME = "AKUDIKO Ortung Position"
+LOCATION_TARGET_NAME = "AKUDIKO Ortung Ziel"
 FAST_SCAN_NAME = "AKUDIKO Schnellmessung"
 WEATHER_NAME = "AKUDIKO Wetter"
+GREETING_NAME = "AKUDIKO Begruessung"
+GREETING_OPEN_NAME = "AKUDIKO Begruessung offen"
 SCREEN_NAME = "AKUDIKO Bildschirm"
 # Options of the pod's select entity, in the order of its pages.
-SCREENS = ("Uhr", "Raumklima", "Mikrofontest", "Wecker", "Anker", "Ortung", "Wetter", "Über")
+LOCATION_SCREEN = "Ortung"
+SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Über")
 DENIED = "AKUDIKO_DENIED"
 MAX_EVENT_AGE = 5
 # Deliberately narrow direct-control surface. No arbitrary service, scripts,

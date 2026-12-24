@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.20**
-- Home Assistant custom integration: **0.1.5**
+- ESPHome desktop firmware: **0.1.21**
+- Home Assistant custom integration: **0.1.6**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -22,6 +22,7 @@ Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder 
        ├── ble_anchor.yaml          # BLE-Messung, von firmware.yaml geladen
        ├── location.yaml            # Ortungsansicht, von firmware.yaml geladen
        ├── weather.yaml             # Wetteransicht, von firmware.yaml geladen
+       ├── greeting.yaml            # Begrüßung nach dem Start, von firmware.yaml geladen
        └── assets/
    ```
 
@@ -44,8 +45,8 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 
 1. **Raumfreigaben und Privatquartiere:** Alle Räume, die von AKUDIKO gesteuert werden dürfen, explizit als gemeinschaftlich oder privat klassifizieren. Alle übrigen Räume bleiben gesperrt. Markiere auch Privatquartiere, die noch keinen Pod haben.
 2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Möglich sind Lampen, Schalter, Thermostate, Sensoren, Auswahllisten (Dropdowns) und Zahlenwerte. Entitäten ohne Gerät, z. B. Helfer, Template-Entitäten und virtuelle Thermostate, sind ebenfalls möglich, siehe unten. Gruppen, Skripte, Szenen, Automationen, Konfigurationsentitäten und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
-3. **Pod hinzufügen oder bearbeiten:** Wähle den ESPHome-Pod AKUDIKO Wohnzimmer. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein Pod pro Raum. Optional Temperaturfühler und Thermostat angeben. Beide müssen diesem Raum zugeordnet und freigegeben sein; der Dialog nennt am jeweiligen Feld, was fehlt. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
-4. Übertrage die Raumquellen aus der Integration an den Pod: **Entwicklerwerkzeuge → Aktionen → DODENA AKUDIKO: Raumquellen auf Pod übertragen**. Wähle das Gerät und führe aus. Bei geänderten Feldern wird nach bestätigter Übertragung der Neustart angefordert. Die bisherigen Werte in den ESPHome-Geräteeinstellungen lassen sich weiterhin sehen. Änderungen dort allein aktualisieren die zentrale Freigabe nicht; bei abweichender Thermostatzuordnung verweigert die Integration die Touchsteuerung.
+3. **Pod hinzufügen oder bearbeiten:** Wähle den ESPHome-Pod AKUDIKO Wohnzimmer. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein Pod pro Raum. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
+4. **Temperaturfühler und Thermostat** werden am Pod eingestellt: In den Geräteeinstellungen des ESPHome-Pods „Raum Temperaturfuehler Entity-ID“ (`sensor.…`) und „Raum Thermostat Entity-ID“ (`climate.…`) eintragen und „Raumzuordnung uebernehmen“ drücken; der Pod startet neu. Beide Felder sind optional. Damit Minus/Plus am Display wirken, muss das Thermostat im selben Bereich wie der Pod liegen und unter „Entitäten freigeben“ freigegeben sein.
 
 ### Entitäten ohne Gerät
 
@@ -55,7 +56,7 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 
 Template-Schalter und in andere Typen umgewandelte Schalter können beliebige Aktionen auslösen, auch in anderen Räumen. Nur freigeben, wenn ihre Wirkung bekannt ist.
 
-Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet oder stimmt der konfigurierte Thermostat nicht überein, bleibt die Aktion gesperrt. Bei fehlender Bestätigung spielt die Firmware den vorhandenen Fehlerton. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
+Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet, das Thermostat nicht freigegeben oder einem anderen Bereich zugeordnet, bleibt die Aktion gesperrt. Bei fehlender Bestätigung spielt die Firmware den vorhandenen Fehlerton. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
 
 ## 4. Mistral / Sprachsteuerung: WICHTIG
 
@@ -65,31 +66,33 @@ Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Mod
 
 ### Ansichten per Sprache öffnen
 
-„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem Pod, der gefragt wurde. Möglich sind Uhr, Raumklima, Mikrofontest, Wecker, Anker, Ortung, Wetter und Über. Die Ansicht erscheint nach der Sprachantwort. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
+„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem Pod, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter und Über. Die Ansicht erscheint nach der Sprachantwort. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
 
 Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am Pod bereit, z. B. für eigene Automationen.
 
+### Anfragen zur eigenen Person
+
+„Zeige mir, wo ich bin“ öffnet die Ortung mit dem eigenen Beacon, „Wo bin ich?“ wird gesprochen beantwortet. Als eigener Beacon gilt der, der dem gefragten Pod am nächsten ist. Die Stimme wird nicht erkannt: Liegt ein fremder Beacon näher, wird dieser verwendet. Berücksichtigt werden nur Beacons und Pods mit freigegebener Ortungsansicht (Abschnitt 9). Bei der gesprochenen Antwort erhält das Sprachmodell Name, Raum und Deck dieser Person.
+
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.20 / 0.1.5
+## 5. Update auf 0.1.21 / 0.1.6
 
 Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
 
-Dieses Update setzt 0.1.19 / 0.1.4 voraus. Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren. Danach die Wetterquelle wählen (Abschnitt 10) und bei Bedarf den Gerätetracker je Beacon aktivieren (Abschnitt 9). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
+Dieses Update setzt 0.1.20 / 0.1.5 voraus. Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
 
 Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
 
 ## 6. Display und Bedienung
 
-Horizontal wischen wechselt zyklisch durch acht Ansichten. Die Anzeige verwendet zwei Rahmen: den Winkel mit farbigem Band oben, links und unten sowie den Doppelwinkel mit zwei Feldern für das Raumklima. Touchflächen verwenden dieselbe Geometrie wie die Darstellung.
+Horizontal wischen wechselt zyklisch durch sechs Ansichten. Die Anzeige verwendet zwei Rahmen: den Winkel mit farbigem Band oben, links und unten sowie den Doppelwinkel mit zwei Feldern für das Raumklima. Touchflächen verwenden dieselbe Geometrie wie die Darstellung.
 
 | Ansicht | Anzeige und Bedienung |
 |---|---|
 | Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; tippen für Assist |
 | Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat |
-| Mikrofontest | Feld unten rechts startet die lokale fünfsekündige Aufnahme bzw. bricht ab; Peak, RMS, Clipping und Verstärkung |
 | Wecker | Titel oben wechselt den Wecker; POD/BLE wählt den Modus; TAGE wechselt das Tagesmuster; −5/+5 stellt die Zeit; Feld unten rechts schaltet AN/AUS |
-| Anker | Kalibrierstatus, Distanz oder RSSI, Alter der Messung, stärkster Beacon, Anzahl registrierter Beacons, Scanstatus |
 | Ortung | Drehender 3D-Würfel oder Deckliste, Karte und Zoom; siehe unten |
 | Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag |
 | Über | Firmwareversion und ESPHome-Version |
@@ -108,7 +111,7 @@ Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber
 | KARTE (unten rechts) | Grundriss des aktuellen Decks; dort öffnet Tippen auf den Grundriss den Zoom |
 | ZURÜCK / KARTE (unten rechts) | Eine Ebene zurück |
 
-Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an der vermuteten Position. Ein gewähltes Deck bleibt stehen, bis erneut gewischt, der Beacon gewechselt oder die Ansicht verlassen wird. Unten steht dann, auf welchem Deck sich das Ziel befindet.
+Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an der vermuteten Position. Hat eine Person mehrere Beacons, erscheinen nur die mit Empfang. Wird keiner empfangen, bleibt der zuletzt empfangene als Ziel wählbar. Ein gewähltes Deck bleibt stehen, bis erneut gewischt, der Beacon gewechselt oder die Ansicht verlassen wird. Unten steht dann, auf welchem Deck sich das Ziel befindet.
 
 Das blaue Feld links zeigt, wie viele Anker den Beacon empfangen, z. B. 4/6. Gefüllte Sterne sind empfangende Anker, leere empfangen den Beacon gerade nicht. Ein Ziel mit weißem Punkt ist eine gemessene Position, ein leerer Ring nur eine Näherung. Nach zwei Minuten ohne Berührung kehrt die Anzeige zur Uhr zurück. Die Einrichtung beschreibt Abschnitt 9.
 
@@ -121,11 +124,28 @@ Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klin
 | Sprachbereitschaft Lautstaerke | 0–100 % | 20 % |
 | Fehlerton Lautstaerke | 0–100 % | 25 % |
 | Testton Lautstaerke | 0–100 % | 50 % |
+| Begruessung Lautstaerke | 0–100 % | 60 % |
 | Wecker Lautstaerke | 30–100 % | 80 % |
 | Alarm Gelb Lautstaerke | 30–100 % | 100 % |
 | Alarm Rot Lautstaerke | 50–100 % | 100 % |
 
 Bei 0 % ist der Ton aus. Die Lautstärke des Lautsprechers in Home Assistant gilt für Medien, Durchsagen und Sprachantworten. Eine Stummschaltung unterdrückt Bereitschafts- und Fehlerton, nicht aber Wecker und Hausalarm.
+
+### Begrüßung nach dem Einschalten
+
+Wird ein Pod eingesteckt oder neu gestartet und ist ein Beacon höchstens etwa 2 m entfernt, begrüßt der Pod die Person mit Namen, z. B. „Guten Morgen, Geoffrey.“ Mehrere Personen werden gemeinsam begrüßt.
+
+| Uhrzeit | Begrüßung |
+|---|---|
+| 5–11 Uhr | Guten Morgen |
+| 11–18 Uhr | Guten Tag |
+| 18–23 Uhr | Guten Abend |
+| 23–5 Uhr | Keine |
+
+- Der Name stammt von der Person, der der Beacon zugeordnet ist (Abschnitt 9), sonst wird die Beacon-ID gesprochen.
+- Es begrüßt nur der Pod, der dem Beacon am nächsten ist, einmal je Start und innerhalb der ersten Minute nach der Verbindung. Eine unterbrochene WLAN-Verbindung löst keine Begrüßung aus.
+- Gesprochen wird mit der Stimme der Assist-Pipeline des Pods. „Begruessung Lautstaerke“ auf 0 % schaltet die Begrüßung für diesen Pod ab.
+- Für eine passende Entfernung den Beacon kalibrieren (Abschnitt 9).
 
 ### Aktivierungswort
 
@@ -161,13 +181,21 @@ Nach fünf Fehlversuchen pro Pod innerhalb von zwei Minuten wird die Eingabe ges
 
 Beacons werden ausschließlich in der Integration angelegt. In ESPHome ist keine Einstellung nötig: Die Integration überträgt die Registrierungen an alle Pods, auch nach einem Pod-Neustart. Die Pods messen dann automatisch.
 
-1. **Beacon registrieren:** In den Integrationsoptionen „Beacon registrieren / widerrufen“ eine Beacon-ID (Kleinbuchstaben, Zahlen, Bindestrich/Unterstrich), zuständigen Pod, erlaubte Alarm-Zielpods und ausdrückliche Einwilligung angeben. „Neuen Beacon mit MAC registrieren“ eignet sich für Sender mit fester BLE-MAC. „Neuen iBeacon registrieren“ verwendet stattdessen UUID, Major und Minor und funktioniert auch bei wechselnder MAC, z. B. mit dem BLE-Sender der Home-Assistant-App für Android. Bis zu zehn Beacons sind möglich. Zum Bearbeiten den vorhandenen Beacon auswählen; ohne Einwilligung wird er entfernt.
+1. **Beacon registrieren:** In den Integrationsoptionen „Beacon registrieren / widerrufen“ eine Beacon-ID (Kleinbuchstaben, Zahlen, Bindestrich/Unterstrich), zuständigen Pod (nur dessen Beacon-Wecker folgt diesem Beacon), erlaubte Alarm-Zielpods und ausdrückliche Einwilligung angeben. „Neuen Beacon mit MAC registrieren“ eignet sich für Sender mit fester BLE-MAC. „Neuen iBeacon registrieren“ verwendet stattdessen UUID, Major und Minor und funktioniert auch bei wechselnder MAC, z. B. mit dem BLE-Sender der Home-Assistant-App für Android. Bis zu zehn Beacons sind möglich. Zum Bearbeiten den vorhandenen Beacon auswählen; ohne Einwilligung wird er entfernt.
 2. **Anker vermessen:** Unter „Pod hinzufügen oder bearbeiten“ für jeden Pod X/Y/Z in Metern eintragen und „Anker vermessen“ aktivieren.
 3. **Beacon kalibrieren:** Beacon mit freier Sicht 1 m vor einen Pod legen, mindestens eine Minute warten und „Beacon in 1 m Abstand kalibrieren“ ausführen. Der gemessene Pegel wird als Referenz übernommen. Referenz und Pfadverlustexponent lassen sich im Beacon-Dialog auch von Hand eintragen.
 
-Ein Beacon wird nur empfangen, solange er sendet. Viele Uhren und Kopfhörer senden nicht, während sie mit dem Handy verbunden sind; die Anker-Ansicht zeigt dann „KEIN EMPFANG“.
+Ein Beacon wird nur empfangen, solange er sendet. Viele Uhren und Kopfhörer senden nicht, während sie mit dem Handy verbunden sind; die Ortung zeigt dann „KEIN EMPFANG“.
 
-Die Anker-Ansicht und die Entität „AKUDIKO Anker Status“ nennen den jeweils nächsten fehlenden Schritt:
+**Beacon der Home-Assistant-App (Android) wird nicht erkannt:** Häufig ist in der App die niedrigste Sendeleistung („Ultra Low“) eingestellt, die nur sehr kurze Entfernungen überbrückt.
+
+1. In der App unter **Einstellungen → Companion App → Sensoren verwalten → BLE Transmitter** die Übertragung einschalten und die Sendeleistung auf „Medium“ oder „High“ stellen. „High“ belastet den Akku stärker. Ist die Übertragung auf bestimmte WLANs beschränkt, muss das eigene dabei sein.
+2. Die Kennung des Sensors hat die Form `UUID-Major-Minor`. Im Beacon-Dialog die drei Teile getrennt eintragen.
+3. Der App in Android die uneingeschränkte Akkunutzung erlauben.
+4. Handy neben den Pod legen und eine Minute warten. „AKUDIKO Anker Status“ am Pod nennt dann die Beacon-ID.
+5. Danach neu kalibrieren, weil sich der Pegel mit der Sendeleistung ändert.
+
+Die Entität „AKUDIKO Anker Status“ nennt den jeweils nächsten fehlenden Schritt:
 
 | Status | Bedeutung |
 |---|---|
@@ -176,7 +204,7 @@ Die Anker-Ansicht und die Entität „AKUDIKO Anker Status“ nennen den jeweils
 | Beacon offen | Beacon noch nicht kalibriert |
 | Kalibriert | Anker vermessen und Beacon kalibriert, unabhängig vom aktuellen Empfang |
 
-Jeder Pod misst alle 30 Sekunden für fünf Sekunden, bei geöffneter Ortungsansicht alle 10 Sekunden. Bei Sprach-, Mikrofontest- oder Alarmaktivität wird die Messung unterbrochen; der Schalter „AKUDIKO Anker Messung“ schaltet sie ganz ab. Nicht registrierte BLE-Geräte werden weder gespeichert noch gemeldet. Nur aktuelle Messwerte werden zentral verarbeitet; die HA-Recorder-Konfiguration kann die Entitäten „AKUDIKO Anker Messwerte“ und „AKUDIKO Beacon Liste“ historisieren, bei Bedarf ausschließen.
+Jeder Pod misst alle 30 Sekunden für fünf Sekunden, bei geöffneter Ortungsansicht und kurz nach dem Start alle 10 Sekunden. Bei Sprach- oder Alarmaktivität wird die Messung unterbrochen; der Schalter „AKUDIKO Anker Messung“ schaltet sie ganz ab. Nicht registrierte BLE-Geräte werden weder gespeichert noch gemeldet. Nur aktuelle Messwerte werden zentral verarbeitet; die HA-Recorder-Konfiguration kann die Entitäten „AKUDIKO Anker Messwerte“ und „AKUDIKO Beacon Liste“ historisieren, bei Bedarf ausschließen.
 
 Für den **Raspberry Pi mit HAOS**: In HA Bluetooth aktivieren, dann in AKUDIKO „Raspberry Pi Anker“ den lokalen Adapter anhand seiner Bluetooth-Quelle auswählen, Bereich und gemessene X/Y/Z-Koordinaten eintragen. Das verwendet HA's per-Quell-Advertisement-API, keine zusätzliche ESPHome-Firmware auf dem Pi. Der Pi kann mehrere registrierte Beacon-Adressen sehen. Falls Adapter oder Quelle nicht verfügbar sind, gibt es keine Pi-Messwerte. Alle Anker benötigen Koordinaten im selben Bezugsrahmen in Metern.
 
@@ -202,7 +230,7 @@ Home Assistant sendet Orte nur an Pods mit geöffneter Ortungsansicht. Diese Üb
 ### Beacon einer Person zuordnen
 
 1. Im Beacon-Dialog „Gerätetracker mit dem Raum als Aufenthaltsort bereitstellen“ aktivieren. Es entsteht die Entität `device_tracker.beacon_<Beacon-ID>`.
-2. In Home Assistant unter **Einstellungen → Personen** die Person öffnen und diesen Gerätetracker hinzufügen.
+2. In Home Assistant unter **Einstellungen → Personen** die Person öffnen und diesen Gerätetracker hinzufügen. Eine Person kann mehrere Beacons haben.
 
 | Zustand | Bedeutung |
 |---|---|

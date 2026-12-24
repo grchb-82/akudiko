@@ -12,9 +12,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    APPLY_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
-    SENSOR_CONFIG_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME,
-    LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME,
+    DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
+    THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
+    LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME,
 )
 from .policy import Denied, Target, authorize, number, option, origin_area, temperature, valid_entity_id
 from .management import Management
@@ -149,11 +149,29 @@ class Coordinator:
             # No await between the final permission check and the HA service call.
             await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
 
-    async def show_screen(self, pod_id: str | None, screen: object) -> None:
+    async def show_screen(self, pod_id: str | None, screen: object, own: bool = False) -> None:
         """Open a page on the display of the requesting pod only."""
-        if screen not in SCREENS:
+        if screen not in SCREENS or own and screen != LOCATION_SCREEN:
             raise Denied("unknown page")
+        if own:
+            self.verify_origin(pod_id)
+            location = self.management.location
+            # Without reception the page opens with the beacon shown last.
+            if beacon := location.nearest(pod_id):
+                await self.management.set_pod_entity(pod_id, "number", LOCATION_TARGET_NAME, "set_value",
+                                                     value=location.released().index(beacon))
         await self.management.set_pod_entity(pod_id, "select", SCREEN_NAME, "select_option", option=screen)
+
+    def own_location(self, pod_id: str | None) -> dict:
+        """Name and room of the person whose beacon is closest to the requesting pod."""
+        self.verify_origin(pod_id)
+        location = self.management.location
+        beacon = location.nearest(pod_id)
+        if beacon is None:
+            return {"result": "no beacon received"}
+        place = location.place(beacon)
+        return {"name": self.management.presence.person_name(beacon) or beacon,
+                "room": location.area_name(place.area) if place.area else None, "deck": place.deck}
 
     async def deny_voice(self, pod_id: str | None, context: Context | None) -> None:
         # Feedback must never address any other pod. Even an unclassified but
@@ -171,11 +189,8 @@ class Coordinator:
     async def touch(self, pod_id: str, direction: int, context: Context) -> None:
         try:
             self.verify_origin(pod_id)
-            thermostat = self.options["pods"][pod_id].get("thermostat", "")
-            field = pod_entity(self.hass, pod_id, "text", THERMOSTAT_CONFIG_NAME)
-            state = self.hass.states.get(field) if field else None
-            if not thermostat or not state or state.state != thermostat:
-                raise Denied("thermostat mapping not synchronised")
+            # The assignment is made at the pod; area and release still apply.
+            thermostat = self.management.state(pod_id, "text", THERMOSTAT_CONFIG_NAME)
             await self.command(pod_id, thermostat, "set_temperature", direction=direction,
                                local_only=True, context=context)
         except (Denied, HomeAssistantError):
@@ -235,45 +250,3 @@ class Coordinator:
             self.hass.async_create_task(self.management.route_alarm(pod_id, stamp))
         else:
             self.hass.async_create_task(self.touch(pod_id, 1 if event_type == "increase" else -1, event.context))
-
-    async def sync_room_sources(self, pod_id: str, context: Context) -> None:
-        """Explicit admin action: copy central configuration and request restart."""
-        self.verify_origin(pod_id)
-        pod = self.options["pods"][pod_id]
-        assignments = [(SENSOR_CONFIG_NAME, pod.get("sensor", "")),
-                       (THERMOSTAT_CONFIG_NAME, pod.get("thermostat", ""))]
-        fields = []
-        for name, value in assignments:
-            if value:
-                source = self.require(pod_id, value, write=name == THERMOSTAT_CONFIG_NAME, local_only=True)
-                if name == SENSOR_CONFIG_NAME and (source.attributes.get("device_class") != "temperature"
-                                                  or source.attributes.get("unit_of_measurement") != "°C"):
-                    raise Denied("temperature sensor must report degrees Celsius")
-            field = pod_entity(self.hass, pod_id, "text", name)
-            field_state = self.hass.states.get(field) if field else None
-            if not field_state or field_state.state == "unavailable":
-                raise Denied("pod configuration unavailable")
-            fields.append((field, value, field_state.state))
-        button = pod_entity(self.hass, pod_id, "button", APPLY_NAME)
-        if not button or not self.hass.states.get(button):
-            raise Denied("pod apply button unavailable")
-        if all(value == current for _, value, current in fields):
-            return
-        for field, value, current in fields:
-            self.verify_origin(pod_id)
-            if self.options["pods"][pod_id] != pod:
-                raise Denied("configuration changed during synchronisation")
-            if value != current:
-                await self.hass.services.async_call("text", "set_value", {"entity_id": field, "value": value},
-                                                    blocking=True, context=context)
-        # ESPHome reports optimistic state asynchronously; confirm before restart.
-        for _ in range(20):
-            if all((s := self.hass.states.get(field)) and s.state == value for field, value, _ in fields):
-                self.verify_origin(pod_id)
-                if self.options["pods"][pod_id] != pod:
-                    raise Denied("configuration changed during synchronisation")
-                await self.hass.services.async_call("button", "press", {"entity_id": button},
-                                                    blocking=True, context=context)
-                return
-            await asyncio.sleep(0.25)
-        raise Denied("pod did not confirm the configuration")

@@ -19,7 +19,7 @@ from .policy import Denied
 
 _LOGGER = logging.getLogger(__name__)
 DECKS = (-1, 0, 1, 2, 3)
-VIEW = re.compile(r"([0-9]{1,2})(?::([0-4]))?\Z")  # beacon and, if chosen, index of the deck
+VIEW = re.compile(r"([0-9])(?::([0-4]))?\Z")  # beacon and, if chosen, index of the deck
 ROOM_CODE = re.compile(r"[A-ZÄÖÜß0-9 -]{1,8}\Z")
 MAX_ROOMS = 40
 MAX_TEXT = 250                # bytes; an ESPHome text accepts 255
@@ -161,7 +161,7 @@ class Location:
         self.sent.pop(pod, None)
 
     def view(self, pod) -> tuple[int, int | None] | None:
-        """Index of the beacon and the chosen deck, or None while the view is closed."""
+        """Number of the beacon and the chosen deck, or None while the view is closed."""
         match = VIEW.match(self.m.state(pod, "sensor", LOCATION_VIEW_NAME))
         return (int(match[1]), None if match[2] is None else DECKS[int(match[2])]) if match else None
 
@@ -241,20 +241,55 @@ class Location:
     def texts(self, pod, index: int, chosen_deck: int | None = None) -> tuple[str, str]:
         """Plan and position for one pod; both formats are described in location.h."""
         options = self.c.options
-        beacons = sorted(label for label, config in options.get("beacons", {}).items()
-                         if config.get("consent") and config.get("show_location"))
+        beacons = self.released()
         if not options["pods"][pod].get("show_location"):
             return "", "!Nicht freigegeben"
         if not beacons:
             return "", "!Kein Beacon frei"
         anchors, rooms = self.anchors(), options.get("rooms", {})
         house = outline(anchors, rooms)
-        index %= len(beacons)
-        label = beacons[index]
+        visible = self.visible(beacons)
+        label = visible[beacons[index % len(beacons)]]
+        shown_beacons = sorted(set(visible.values()))
+        number = shown_beacons.index(label)
+        following = beacons.index(shown_beacons[(number + 1) % len(shown_beacons)])
         place = self.locate_beacon(label, options["beacons"][label], anchors, rooms, house)
         position = self.position(self.m.presence.person_name(label) or label, place, anchors, house)
         shown = place.deck if chosen_deck is None else chosen_deck
-        return self.plan(anchors, rooms, house, shown), f"{position}|{index + 1}/{len(beacons)}"
+        return self.plan(anchors, rooms, house, shown), f"{position}|{number + 1}/{len(shown_beacons)}/{following}"
+
+    def released(self) -> list[str]:
+        """Beacons whose location may be shown; the position in the list is their number."""
+        return sorted(label for label, config in self.c.options.get("beacons", {}).items()
+                      if config.get("consent") and config.get("show_location"))
+
+    def visible(self, beacons) -> dict[str, str]:
+        """Beacon to be shown for every released beacon.
+
+        A person with several beacons is shown with those that are received, or
+        with the one received last. All others refer to a shown one.
+        """
+        groups: dict[str, list[str]] = {}
+        for label in beacons:
+            groups.setdefault(self.m.presence.person(label) or label, []).append(label)
+        result = {}
+        for group in groups.values():
+            latest = max(group, key=lambda label: self.m.anchors.last.get(label, -math.inf))
+            result |= {label: label if self.m.anchors.fresh(label) else latest for label in group}
+        return result
+
+    def nearest(self, pod) -> str | None:
+        """Released beacon closest to a pod: presumably that of the speaker."""
+        options = self.c.options
+        if not options["pods"][pod].get("show_location"):
+            raise Denied("location view not released")
+        ranges = {}
+        for label in self.released():
+            config = options["beacons"][label]
+            for sample in self.m.anchors.fresh(label):
+                if sample.anchor == pod:
+                    ranges[label] = distance(sample.rssi + sample.offset, config["reference"], config["exponent"])
+        return min(ranges, key=ranges.get, default=None)
 
     def place(self, label) -> Place:
         """Current location of one beacon, independent of an open view."""

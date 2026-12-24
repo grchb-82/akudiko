@@ -55,9 +55,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                                      supports_response=SupportsResponse.ONLY if response else SupportsResponse.NONE)
         entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN,name))
 
-    async def sync(call):
-        await coordinator.sync_room_sources(call.data["device_id"], call.context)
-
     async def issue(call):
         pod, area = call.data["device_id"],call.data["area_id"]
         management.classify_grant(pod,area)
@@ -83,7 +80,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def alert(call):
         return await management.broadcast(call.data["level"])
 
-    register("sync_room_sources",sync,{vol.Required("device_id"): str})
     grant={vol.Required("device_id"):str,vol.Required("area_id"):str}
     register("issue_authorization",issue,{**grant,vol.Required("duration",default=5):vol.All(int,vol.Range(min=1,max=15))},True)
     register("redeem_authorization",redeem,{**grant,vol.Required("code"):str})

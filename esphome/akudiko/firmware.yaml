@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.20 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.21 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -26,12 +26,13 @@ substitutions:
   # Maximum wait for network services before showing the offline start page.
   boot_timeout_ms: '60000'
 
-# BLE measurements, location and weather page. Beacons, rooms, the weather source
+# BLE measurements, location, weather page and greeting. Beacons, rooms, the weather source
 # and permissions are configured in the Home Assistant integration.
 packages:
   ble_anchor: !include ble_anchor.yaml
   location: !include location.yaml
   weather: !include weather.yaml
+  greeting: !include greeting.yaml
 
 esphome:
   name: ${device_name}
@@ -39,7 +40,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.20
+    version: 0.1.21
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -57,6 +58,7 @@ esphome:
     - akudiko/assets/weather.h
     - akudiko/assets/weather_screen.h
     - akudiko/assets/about_screen.h
+    - akudiko/assets/greeting.h
   on_boot:
     # Template text preferences are restored at hardware priority (800).
     # Subscribe once before Wi-Fi/API clients can connect. The selected ID
@@ -573,16 +575,16 @@ select:
   - platform: template
     id: screen_select
     name: AKUDIKO Bildschirm
-    options: ["Uhr", "Raumklima", "Mikrofontest", "Wecker", "Anker", "Ortung", "Wetter", "Über"]  # order of the pages
+    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Über"]  # order of shown_pages in lcars.h
     update_interval: 250ms
     lambda: |-
-      const std::string page = id(screen_select).option_at(id(screen_page));
+      const std::string page = id(screen_select).option_at(akudiko_lcars::shown_index(id(screen_page)));
       if (id(screen_select).has_state() && id(screen_select).current_option() == page) return {};
       return page;
     set_action:
       - lambda: |-
-          const auto page = id(screen_select).index_of(x.c_str());
-          if (page.has_value()) id(open_page).execute(static_cast<int>(*page));
+          const auto index = id(screen_select).index_of(x.c_str());
+          if (index.has_value()) id(open_page).execute(akudiko_lcars::shown_pages[*index]);
   - platform: template
     id: alert_level
     name: AKUDIKO Alarmstufe
@@ -847,7 +849,7 @@ touchscreen:
           if(id(denied_until) && int32_t(id(denied_until)-millis())>0) return;
           if(tap && id(screen_page)==0 && id(connection_changed_ms) && millis()-id(connection_changed_ms)<4000U) return;
           if (dx >= 50 && dx * 4 >= dy * 5) {
-            id(open_page).execute((id(screen_page) + (id(touch_signed_dx) < 0 ? 1 : pages - 1)) % pages);
+            id(open_page).execute(neighbour(id(screen_page), id(touch_signed_dx) < 0 ? 1 : -1));
             return;
           }
           if (id(screen_page) == 5 && dy >= 50 && dy * 4 >= dx * 5) {

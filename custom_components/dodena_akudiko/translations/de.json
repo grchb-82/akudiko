@@ -52,11 +52,9 @@
       },
       "pod_details": {
         "title": "Pod konfigurieren",
-        "description": "Der Raum muss mit der Home-Assistant-Gerätezuordnung übereinstimmen. Raumquellen müssen freigegeben sein. Die Ankerkoordinaten erst aktivieren, wenn sie vermessen wurden. Für die Ortungsansicht das Deck angeben und die Anzeige auf diesem Pod freigeben.",
+        "description": "Der Raum muss mit der Home-Assistant-Gerätezuordnung übereinstimmen. Die Ankerkoordinaten erst aktivieren, wenn sie vermessen wurden. Für die Ortungsansicht das Deck angeben und die Anzeige auf diesem Pod freigeben.",
         "data": {
           "area": "Raum",
-          "sensor": "Temperaturfühler (optional)",
-          "thermostat": "Thermostat (optional)",
           "coordinates_known": "Anker vermessen",
           "x": "X in Metern",
           "y": "Y in Metern",
@@ -160,12 +158,6 @@
     "error": {
       "area_overlap": "Räume dürfen nicht gleichzeitig privat und gemeinschaftlich sein.",
       "invalid_entity": "Nicht freigebbar: {entities}. Nur Entitäten mit eindeutiger ID und unterstütztem Typ sind möglich.",
-      "source_type": "Diese Entität eignet sich nicht: falscher Typ, Gruppe oder keine eindeutige ID.",
-      "source_conflict": "Entität und Gerät sind verschiedenen Räumen zugeordnet. In den Einstellungen der Entität den Raum angleichen.",
-      "source_area": "Die Entität ist nicht dem Raum dieses Pods zugeordnet. In den Einstellungen der Entität den Raum wählen.",
-      "source_blocked": "Die Entität ist unter „Entitäten freigeben“ gesperrt.",
-      "source_release": "Die Entität ist noch nicht freigegeben. Zuerst unter „Entitäten freigeben“ einzeln auswählen und speichern.",
-      "source_unit": "Der Fühler muss die Geräteklasse Temperatur und die Einheit °C haben.",
       "area": "Der ausgewählte Raum stimmt nicht mit der Gerätezuordnung überein.",
       "duplicate_area": "Für diesen Raum ist bereits ein Pod registriert.",
       "coordinates": "Ungültige Koordinaten oder Kalibrierung.",
@@ -201,16 +193,6 @@
     }
   },
   "services": {
-    "sync_room_sources": {
-      "name": "Raumquellen auf Pod übertragen",
-      "description": "Überträgt die konfigurierten Raumquellen an einen registrierten Pod und übernimmt sie per Neustart. Nur Administratoren.",
-      "fields": {
-        "device_id": {
-          "name": "AKUDIKO-Pod",
-          "description": "Registrierter ESPHome-Pod"
-        }
-      }
-    },
     "issue_authorization": {
       "name": "Autorisierungscode erzeugen",
       "description": "Einmalcode für einen fremden Privatbereich, nur Administrator. Nicht an Sprachdienste senden.",

@@ -70,12 +70,16 @@ class Presence:
         if stay.candidate == stay.area:
             stay.deck = deck
 
-    def person_name(self, label) -> str | None:
-        """Name of the person to whom the device tracker of a beacon belongs."""
+    def person(self, label) -> str | None:
+        """Person to whom the device tracker of a beacon belongs."""
         from homeassistant.components.person import persons_with_entity
         from homeassistant.helpers import entity_registry as er
         entity_id = er.async_get(self.c.hass).async_get_entity_id(TRACKER, DOMAIN, tracker_id(label))
         for person in sorted(persons_with_entity(self.c.hass, entity_id)) if entity_id else ():
-            if state := self.c.hass.states.get(person):
-                return state.name
+            if self.c.hass.states.get(person):
+                return person
         return None
+
+    def person_name(self, label) -> str | None:
+        person = self.person(label)
+        return self.c.hass.states.get(person).name if person else None

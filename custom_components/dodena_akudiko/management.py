@@ -10,6 +10,7 @@ from .authorization import Authorizations
 from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .forecast import WeatherReport
+from .greeting import Greeting
 from .location import Location
 from .policy import Denied
 from .presence import Presence
@@ -35,6 +36,7 @@ class Management:
         self.location = Location(self)
         self.presence = Presence(self)
         self.weather = WeatherReport(self)
+        self.greeting = Greeting(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -47,7 +49,7 @@ class Management:
             cancel()
         self.cancel_bluetooth.clear()
         self.auth.clear()
-        self.anchors.clear()
+        self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()
         self.weather.clear()
 
@@ -77,6 +79,10 @@ class Management:
         entity=pod_entity(self.c.hass,pod,domain,name)
         state=self.c.hass.states.get(entity) if entity else None
         return state.state if state else ""
+
+    def quiet(self,pod):
+        """Neither a house alert nor an alarm clock is active."""
+        return self.state(pod,"select",ALERT)=="Normal" and self.state(pod,"sensor",ALARM_STATUS)=="Idle"
 
     async def status(self,pod,label):
         try:
@@ -174,6 +180,7 @@ class Management:
                 return
             for beacon,rssi in decode_measurements(state.state,self.c.options.get("beacons",{})).items():
                 self.anchors.record(pod,beacon,cfg.get("coordinates"),rssi,cfg.get("rssi_offset",0))
+            self.greeting.check(pod)
         except (Denied,TypeError,ValueError):
             return
 

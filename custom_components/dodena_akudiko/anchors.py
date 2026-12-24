@@ -45,6 +45,7 @@ class Anchors:
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.samples: dict[tuple[str, str], Sample] = {}
+        self.last: dict[str, float] = {}  # latest reception of a beacon by any anchor
 
     def record(self, anchor, beacon, coordinates, rssi, offset=0):
         if not math.isfinite(rssi) or not -127 <= rssi <= 0 or not math.isfinite(offset):
@@ -57,6 +58,7 @@ class Anchors:
         old = self.samples.get((anchor, beacon))
         average = .75*old.mean+.25*rssi if old and now-old.received < MAX_AGE and old.coordinates==coords else rssi
         self.samples[anchor,beacon] = Sample(anchor,beacon,coords,rssi,average,offset,now)
+        self.last[beacon] = now
 
     def fresh(self, beacon=None):
         now = self.clock()
@@ -94,5 +96,7 @@ class Anchors:
             return None
         return pos
 
-    def clear(self):
+    def clear(self, registered=()):
+        """Forget all measurements; registered beacons keep their last reception."""
         self.samples.clear()
+        self.last = {beacon: at for beacon, at in self.last.items() if beacon in registered}

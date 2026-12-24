@@ -22,6 +22,9 @@ PROMPT = (
     "Never request, repeat, redeem or process authorization codes; they are handled only by the local administrator interface. "
     "To show or open a page on the pod's display, for example 'zeige mir die Ortung' or "
     "'zeige mir die Temperatur', call akudiko_show directly without akudiko_list. "
+    "If the user means the own person, for example 'zeige mir, wo ich bin' or 'zeige meine Ortung', "
+    "call akudiko_show with page Ortung and own_location true. For spoken questions such as "
+    "'wo bin ich' or 'wer bin ich', call akudiko_me. "
     "On successful control, briefly confirm in the user's language. "
     "General non-device questions can be answered normally."
 )
@@ -107,19 +110,41 @@ class ShowTool(PodTool):
     name = "akudiko_show"
     description = (
         "Open a page on the display of the requesting pod: Uhr (clock), Raumklima (room temperature), "
-        "Mikrofontest, Wecker (alarm clock), Anker (beacon anchors), Ortung (where persons and beacons are), "
-        "Wetter (weather and forecast), Über (firmware version)."
+        "Wecker (alarm clock), Ortung (where persons and beacons are), "
+        "Wetter (weather and forecast), Über (firmware version). "
+        "own_location is only for Ortung and shows the person who is speaking."
     )
-    parameters = vol.Schema({vol.Required("page"): vol.In(list(SCREENS))})
+    parameters = vol.Schema({
+        vol.Required("page"): vol.In(list(SCREENS)),
+        vol.Optional("own_location", default=False): bool,
+    })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
 
     async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
                          llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
-            await self.coordinator.show_screen(llm_context.device_id, tool_input.tool_args["page"])
+            await self.coordinator.show_screen(llm_context.device_id, tool_input.tool_args["page"],
+                                               tool_input.tool_args.get("own_location", False))
         except (Denied, HomeAssistantError, TimeoutError, KeyError):
             return await self.rejected(llm_context)
         return llm.ToolResult(data={"result": "ok"})
+
+
+class MeTool(PodTool):
+    name = "akudiko_me"
+    description = (
+        "Name, room and deck of the person who is presumably speaking, derived from the beacon closest "
+        "to the requesting pod. Without a received beacon, say that no beacon is received."
+    )
+    parameters = vol.Schema({})
+    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
+
+    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                         llm_context: llm.LLMContext) -> llm.ToolResult:
+        try:
+            return llm.ToolResult(data=self.coordinator.own_location(llm_context.device_id))
+        except Denied:
+            return await self.rejected(llm_context)
 
 
 class DenyTool(PodTool):
@@ -140,5 +165,5 @@ class AkudikoAPI(llm.API):
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
         return llm.APIInstance(
             api=self, api_prompt=PROMPT, llm_context=llm_context,
-            tools=[tool(self.coordinator) for tool in (ListTool, ReadTool, CommandTool, ShowTool, DenyTool)],
+            tools=[tool(self.coordinator) for tool in (ListTool, ReadTool, CommandTool, ShowTool, MeTool, DenyTool)],
         )

@@ -13,6 +13,7 @@
 namespace akudiko_location {
 constexpr int decks = 5;                // index 0 is deck -1
 constexpr int lowest_deck = -1;
+constexpr int beacons = 10;
 
 struct Anchor {
   int deck{-1};                         // index, -1 = unknown
@@ -35,14 +36,15 @@ struct Plan {
 };
 
 enum class Fix { none, approximate, measured };
-// "label|deck|room|fix|x|y|error|age|heard/total|levels|ranges|index/count"
+// "label|deck|room|fix|x|y|error|age|heard/total|levels|ranges|index/count/next"
+// with next = number of the beacon that follows for request(),
 // or "!message" if there is nothing to show.
 struct Position {
   std::string message, label, room;
   int deck{-1};
   Fix fix{Fix::none};
   float x{0}, y{0}, error{0};           // house share 0..1, error in metres
-  int age{0}, heard{0}, total{0}, index{0}, count{0};
+  int age{0}, heard{0}, total{0}, index{0}, count{0}, next{0};
   std::array<int, decks> levels{};
   std::vector<float> ranges;            // metres per anchor, NAN = not received
 };
@@ -76,6 +78,11 @@ inline bool share(const std::string &text, size_t position, float &value) {
 inline bool pair(const std::string &text, int &first, int &second) {
   const auto parts = split(text, '/');
   return parts.size() == 2 && number(parts[0], first) && number(parts[1], second);
+}
+inline bool selection(const std::string &text, Position &position) {
+  const auto parts = split(text, '/');
+  return parts.size() == 3 && number(parts[0], position.index) && number(parts[1], position.count) &&
+         number(parts[2], position.next) && position.next < beacons;
 }
 inline bool deck_index(const std::string &text, int &deck) {
   if (text.empty()) {
@@ -130,7 +137,7 @@ inline Position parse_position(const std::string &text) {
   int fix, x = 0, y = 0, error = 0;
   if (fields.size() != 12 || !deck_index(fields[1], result.deck) || !number(fields[3], fix) || fix > 2 ||
       !number(fields[7], result.age) || !pair(fields[8], result.heard, result.total) ||
-      fields[9].size() != decks || !pair(fields[11], result.index, result.count)) return {};
+      fields[9].size() != decks || !selection(fields[11], result)) return {};
   if (fix > 0 && (!number(fields[4], x) || !number(fields[5], y) || x > 99 || y > 99)) return {};
   if (fix == 2 && !number(fields[6], error)) return {};
   result.label = fields[0];
@@ -165,14 +172,13 @@ struct Page {
   uint32_t received_ms{0}, drawn_ms{0}, touched_ms{0};
   bool open{false};
   Level level{Level::overview};
-  int beacon{0};                        // index of the shown beacon
+  int beacon{0};                        // number of the requested beacon
   int deck{-1};                         // deck chosen by swiping, -1 = deck of the beacon
   float yaw{0.56f};                     // rotation of the cube in radians
 
   void receive(const std::string &text, uint32_t now) {
     position = parse_position(text);
     received_ms = now;
-    if (beacon >= std::max(1, position.count)) beacon = 0;
   }
   // What Home Assistant shall send: "beacon" or "beacon:deck".
   std::string request() const {
@@ -201,10 +207,14 @@ struct Page {
     yaw += 0.021f;                      // one revolution per minute at 5 steps/s
     if (yaw >= 6.2832f) yaw -= 6.2832f;
   }
-  void next_beacon() {
-    if (position.count < 2) return;
-    beacon = (beacon + 1) % position.count;
+  void select_beacon(int number) {
+    if (number < 0 || number >= beacons) return;
+    beacon = number;
     deck = -1;
+  }
+  // Home Assistant names the next one, because beacons without reception are skipped.
+  void next_beacon() {
+    if (position.count >= 2) select_beacon(position.next);
   }
   // Up or down one deck. Only the deck list and the map show a chosen deck.
   void swipe_deck(bool cube, int step) {

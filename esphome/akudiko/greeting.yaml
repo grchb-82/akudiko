@@ -1,0 +1,65 @@
+# Greeting after switching on a pod, loaded by firmware.yaml.
+# The integration recognises a nearby beacon, presses the button and speaks
+# through the Assist voice of the pod.
+
+number:
+  - platform: template
+    id: greeting_volume
+    name: Begruessung Lautstaerke
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 60
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+
+binary_sensor:
+  # On for a short time after a start, until the greeting or without a beacon nearby.
+  - platform: template
+    id: greeting_open
+    name: AKUDIKO Begruessung offen
+    entity_category: diagnostic
+    lambda: |-
+      const bool ready = !id(boot_animation_active) && id(ha_api).is_connected_with_state_subscription();
+      return akudiko_greeting::greeting.open(millis(), ready) && id(greeting_volume).state > 0;
+
+button:
+  - platform: template
+    name: AKUDIKO Begruessung
+    entity_category: diagnostic
+    on_press:
+      - if:
+          condition:
+            lambda: return akudiko_greeting::greeting.accept();
+          then:
+            - script.execute: prepare_greeting
+
+script:
+  # The announcement uses the player of the Assist replies with its own volume.
+  - id: prepare_greeting
+    mode: single
+    then:
+      - lambda: |-
+          // Forget an earlier rejection, which would silence the announcement.
+          // A cancelled session never plays the denial tone.
+          if (!akudiko_feedback::session.active()) {
+            akudiko_feedback::session.begin();
+            akudiko_feedback::session.cancel();
+          }
+          id(assist_reply_player).set_announcement_volume(akudiko_tone::volume(id(greeting_volume).state));
+      - mixer_speaker.apply_ducking:
+          id: assist_reply_speaker
+          decibel_reduction: 0
+          duration: 0s
+      - wait_until:
+          condition:
+            media_player.is_announcing: assist_reply_player
+          timeout: 30s
+      - wait_until:
+          condition:
+            not:
+              media_player.is_announcing: assist_reply_player
+      # Later replies use the volume of the speaker again.
+      - lambda: id(assist_reply_player).set_announcement_volume(NAN);
