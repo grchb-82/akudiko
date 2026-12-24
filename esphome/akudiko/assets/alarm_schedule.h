@@ -42,4 +42,24 @@ struct Runtime {
   float progress(uint32_t now) const {return std::min(1.0f,0.5f+0.5f*float(now-started)/30000.0f);}
 };
 inline Runtime runtime;
+
+// Alarm shown on the clock page: the next one, or another active one after tapping.
+class Rotation {
+ public:
+  static constexpr uint32_t return_ms=30000;
+  int shown(int count,uint32_t now) {
+    count_=count;
+    if(index_>=count || now-tapped_>=return_ms) index_=0;
+    return index_;
+  }
+  bool next(uint32_t now) {
+    if(count_<2) return false;
+    index_=(index_+1)%count_; tapped_=now;
+    return true;
+  }
+ private:
+  int count_=0, index_=0;
+  uint32_t tapped_=0;
+};
+inline Rotation rotation;
 }

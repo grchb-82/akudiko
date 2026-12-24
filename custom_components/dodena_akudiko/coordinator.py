@@ -17,10 +17,18 @@ from .const import (
     THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME,
 )
-from .policy import Denied, Target, authorize, number, option, origin_area, temperature, valid_entity_id
+from .policy import Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id
 from .management import Management
 
 _LOGGER = logging.getLogger(__name__)
+LIGHT_PROBLEMS = {
+    "target not approved": "ist in AKUDIKO nicht freigegeben",
+    "unavailable": "ist nicht erreichbar",
+    "group release required": "ist eine Lichtgruppe und muss in AKUDIKO einzeln freigegeben werden",
+    "group reaches other rooms": "ist eine Lichtgruppe mit Lampen ohne Bereich oder in nicht erlaubten Räumen",
+    "individual release required": "muss in AKUDIKO einzeln freigegeben werden",
+    "conflicting area assignment": "hat einen anderen Bereich als das zugehörige Gerät",
+}
 
 
 def pod_entity(hass: HomeAssistant, device_id: str, domain: str, original_name: str) -> str | None:
@@ -58,6 +66,7 @@ class Coordinator:
         self.active = True
         self.locks: dict[str, asyncio.Lock] = {}
         self.last_event: dict[tuple[str, str], datetime] = {}
+        self.modes: dict[str, str] = {}  # thermostat -> mode before it was switched off
         self.management = Management(self)
 
     @property
@@ -83,12 +92,41 @@ class Coordinator:
         if not entity or entity.disabled_by or not state:
             raise Denied("unknown entity")
         device = dr.async_get(self.hass).async_get(entity.device_id) if entity.device_id else None
-        # Reject nested group/member/target metadata rather than expanding it.
+        # Only groups of lights are expanded, all other nested targets are rejected.
         grouped = any(key in state.attributes for key in ("entity_id", "entity_ids", "members", "group_members"))
         device_area = device.area_id if device else None
         return Target(entity_id, entity.domain, entity.platform, entity.area_id, device_area,
                       device.id if device else None, state.state not in {"unknown", "unavailable"}, grouped,
-                      bool(getattr(entity, "entity_category", None)))
+                      bool(getattr(entity, "entity_category", None)),
+                      self.member_areas(entity_id) if grouped and entity.domain == "light" else frozenset())
+
+    def member_areas(self, entity_id: str, above: frozenset[str] = frozenset()) -> frozenset[str | None]:
+        """Areas of all lights in a group, including nested groups. None denies the group."""
+        state = self.hass.states.get(entity_id)
+        members = state.attributes.get("entity_id") if state else None
+        if members is None:
+            return frozenset({self.clear_area(entity_id)})
+        if entity_id in above or not isinstance(members, (list, tuple, set, frozenset)):
+            return frozenset({None})
+        blocked = self.options.get("blocked_entities", [])
+        areas: set[str | None] = set()
+        for member in members:
+            if not valid_entity_id(member) or not member.startswith("light.") or member in blocked:
+                areas.add(None)
+            else:
+                areas |= self.member_areas(member, above | {entity_id})
+        return frozenset(areas)
+
+    def clear_area(self, entity_id: str) -> str | None:
+        """Area of an entity, or None if it is missing or contradicts that of its device."""
+        entity = er.async_get(self.hass).async_get(entity_id)
+        if not entity:
+            return None
+        device = dr.async_get(self.hass).async_get(entity.device_id) if entity.device_id else None
+        device_area = device.area_id if device else None
+        if entity.area_id and device_area and entity.area_id != device_area:
+            return None
+        return entity.area_id or device_area
 
     def require(self, pod_id: str | None, entity_id: str, *, write: bool, local_only: bool = False):
         self.verify_origin(pod_id)
@@ -157,6 +195,11 @@ class Coordinator:
             data = {"entity_id": entity_id}
             if operation in {"turn_on", "turn_off"} and domain in {"light", "switch", "input_boolean"} and value is None:
                 service = operation
+            elif operation in {"turn_on", "turn_off"} and domain == "climate" and local_only and value is None:
+                service, on = "set_hvac_mode", operation == "turn_on"
+                data["hvac_mode"] = hvac_mode(state.attributes, on, self.modes.get(entity_id))
+                if not on and state.state != "off":
+                    self.modes[entity_id] = state.state
             elif operation == "select_option" and domain in {"select", "input_select"}:
                 service = operation
                 data["option"] = option(state.attributes, value)
@@ -216,6 +259,34 @@ class Coordinator:
         except Denied:
             return False
         return True
+
+    def pod_problem(self, pod_id: str | None) -> str | None:
+        try:
+            self.verify_origin(pod_id)
+        except Denied:
+            return "Der Bereich dieses Pods stimmt nicht mit AKUDIKO überein oder ist nicht freigegeben."
+        return None
+
+    def light_problem(self, pod_id: str | None, room: str | None = None) -> str | None:
+        """Why no light of a room can be switched, as a sentence; None if the room has no light."""
+        origin = self.verify_origin(pod_id)
+        area = origin if room is None else self.area_by_name(room)
+        if area != origin and area not in self.options.get("shared_areas", []):
+            return "Dieser Raum ist für diesen Pod nicht freigegeben."
+        problems = {}
+        for entity_id in self.lights(area):
+            try:
+                self.require(pod_id, entity_id, write=True)
+            except Denied as err:
+                problems[entity_id] = str(err)
+        if not problems:
+            return None
+        _LOGGER.warning("No switchable light in this room: %s", problems)
+        first = next(iter(problems))
+        sentence = f"{self.hass.states.get(first).name} {LIGHT_PROBLEMS.get(problems[first], 'ist nicht freigegeben')}."
+        others = len(problems) - 1
+        return sentence + (f" Bei {others} weiteren Lampen gibt es ebenfalls ein Problem." if others > 1 else
+                           " Bei einer weiteren Lampe gibt es ebenfalls ein Problem." if others else "")
 
     def surroundings(self, pod_id: str | None) -> tuple[str | None, bool]:
         """Room of the requesting pod and whether it can confirm with a tone."""
@@ -282,13 +353,17 @@ class Coordinator:
             except HomeAssistantError:
                 _LOGGER.debug("Could not deliver denial tone to requesting pod")
 
-    async def touch(self, pod_id: str, direction: int, context: Context) -> None:
+    async def touch(self, pod_id: str, request: str, context: Context) -> None:
+        """Change the thermostat of the pod's own room."""
         try:
             self.verify_origin(pod_id)
             # The assignment is made at the pod; area and release still apply.
             thermostat = self.management.state(pod_id, "text", THERMOSTAT_CONFIG_NAME)
-            await self.command(pod_id, thermostat, "set_temperature", direction=direction,
-                               local_only=True, context=context)
+            if request in {"turn_on", "turn_off"}:
+                await self.command(pod_id, thermostat, request, local_only=True, context=context)
+            else:
+                await self.command(pod_id, thermostat, "set_temperature", direction=1 if request == "increase" else -1,
+                                   local_only=True, context=context)
         except (Denied, HomeAssistantError):
             # Firmware's confirmation timeout produces the existing denial tone.
             _LOGGER.debug("AKUDIKO local temperature request rejected")
@@ -333,7 +408,7 @@ class Coordinator:
         if old.state == "unavailable":
             return
         event_type = new.attributes.get("event_type")
-        if event_type not in ({"ring"} if beacon_request else {"increase", "decrease"}):
+        if event_type not in ({"ring"} if beacon_request else {"increase", "decrease", "turn_on", "turn_off"}):
             return
         try:
             stamp = datetime.fromisoformat(new.state.replace("Z", "+00:00"))
@@ -348,4 +423,4 @@ class Coordinator:
         if beacon_request:
             self.hass.async_create_task(self.management.route_alarm(pod_id, stamp))
         else:
-            self.hass.async_create_task(self.touch(pod_id, 1 if event_type == "increase" else -1, event.context))
+            self.hass.async_create_task(self.touch(pod_id, event_type, event.context))

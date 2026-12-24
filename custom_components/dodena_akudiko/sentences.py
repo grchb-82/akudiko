@@ -3,6 +3,7 @@ import re
 
 FILLERS = {"akudiko", "bitte", "computer", "doch", "hier", "jetzt", "mal"}
 VERB = r"(?:(?:mache?|schalte?) )?"
+NUMBERS = {"1": 1, "eins": 1, "2": 2, "zwei": 2, "3": 3, "drei": 3}
 LIGHT = r"(?:(?:das|die|alle) )?(?:licht|lichter|lampen|beleuchtung)"
 STATE = r"(?P<state>an|ein|aus)(?: ?(?:machen|schalten))?"
 IN = r"(?:im|in der|in dem|in den|in(?! de[rmn] ))"
@@ -14,14 +15,43 @@ SENTENCES = tuple(re.compile(pattern) for pattern in (
 ))
 
 
+ALARM = r"(?:(?:den|meinen|einen) )?wecker(?: (?:nummer )?(?P<slot>1|2|3|eins|zwei|drei))?"
+TIME = r"(?P<hour>\d{1,2})(?:[:.](?P<minute>\d{2})(?: uhr)?| uhr(?: (?P<minute_after>\d{1,2}))?)"
+ALARM_SET = tuple(re.compile(pattern) for pattern in (
+    rf"(?:(?:stelle?|setze?) )?{ALARM} (?:auf|um) {TIME}(?: (?:ein|stellen|einstellen))?",
+    rf"wecke? mich um {TIME}",
+))
+ALARM_SWITCH = re.compile(rf"(?:(?:mache?|schalte?|stelle?) )?{ALARM} "
+                          r"(?P<state>an|ein|aus|ab)(?: ?(?:machen|schalten|stellen))?")
+
+
+def words(text: str) -> str:
+    """Sentence in lower case without punctuation and filler words; times stay complete."""
+    found = re.findall(r"\d{1,2}[:.]\d{2}(?!\d)|[\w-]+", text.casefold())
+    return " ".join(word for word in found if word not in FILLERS)
+
+
+def alarm_command(text: str) -> tuple[int | None, str, int | None] | None:
+    """Number of the alarm if named, operation "set", "on" or "off" and minute of the day."""
+    sentence = words(text)
+    for pattern in ALARM_SET:
+        if match := pattern.fullmatch(sentence):
+            hour, minute = int(match["hour"]), int(match["minute"] or match["minute_after"] or 0)
+            if hour > 23 or minute > 59:
+                return None
+            return NUMBERS.get(match.groupdict().get("slot")), "set", hour * 60 + minute
+    if match := ALARM_SWITCH.fullmatch(sentence):
+        return NUMBERS.get(match["slot"]), "on" if match["state"] in {"an", "ein"} else "off", None
+    return None
+
+
 def light_command(text: str) -> tuple[str, list[str]] | None:
     """Operation and possible names of the room; no name means the room of the pod.
 
     The names are only candidates. A sentence that merely looks similar yields a
     name that no room has, and is left to the language model.
     """
-    words = [word for word in re.findall(r"[\w-]+", text.casefold()) if word not in FILLERS]
-    sentence, rooms, operation = " ".join(words), [], None
+    sentence, rooms, operation = words(text), [], None
     for pattern in SENTENCES:
         if match := pattern.fullmatch(sentence):
             operation = "turn_off" if match["state"] == "aus" else "turn_on"

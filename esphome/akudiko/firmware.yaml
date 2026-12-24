@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.23 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.24 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -41,7 +41,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.23
+    version: 0.1.24
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -756,7 +756,15 @@ display:
         {id(alarm_enabled_3).state, int(id(alarm_minute_3).state), int(id(alarm_days_3).state)}
       };
       if (state.time_valid)
-        state.next_alarm = akudiko_screens::next_alarm(schedules, 3, state.weekday, now.hour * 60 + now.minute);
+      {
+        const auto alarms = akudiko_screens::upcoming_alarms(schedules, 3, state.weekday, now.hour * 60 + now.minute);
+        state.alarm_count = alarms.size();
+        state.alarm_index = akudiko_alarm::rotation.shown(state.alarm_count, ms);
+        if (state.alarm_count) {
+          state.next_slot = alarms[state.alarm_index].slot;
+          state.next_alarm = alarms[state.alarm_index].minute;
+        }
+      }
       const int slot = id(alarm_slot);
       state.slot = slot;
       state.alarm_enabled = schedules[slot].enabled;
@@ -771,7 +779,9 @@ display:
       auto &room = akudiko_room::controller;
       state.climate_ready = online && room.matches(id(room_sensor_config).state, id(room_thermostat_config).state);
       state.climate_adjustable = id(room_thermostat_adjustable).state;
-      state.climate_busy = id(adjust_room_temperature).is_running();
+      state.climate_busy = id(adjust_room_temperature).is_running() || id(switch_thermostat).is_running();
+      state.climate_switchable = state.climate_ready && room.values().power != akudiko_room::Power::unknown;
+      state.climate_on = room.values().power == akudiko_room::Power::on;
       state.actual = room.values().actual();
       state.target = room.values().target;
       // Microphone diagnostics
@@ -910,7 +920,10 @@ touchscreen:
             return;
           }
           if(!tap) return;
-          if (id(screen_page)==0) {id(toggle_assist).execute(); return;}
+          if (id(screen_page)==0) {
+            if (!alarm_switch.contains(x, y) || !akudiko_alarm::rotation.next(millis())) id(toggle_assist).execute();
+            return;
+          }
           if (id(screen_page)==2) {
             if(action_button.contains(x,y,touch_margin)) akudiko_mic_test::controller.tap(millis());
             return;
@@ -946,8 +959,13 @@ touchscreen:
             }
             return;
           }
-          if(id(screen_page)!=1 || !id(room_thermostat_adjustable).state ||
-             id(adjust_room_temperature).is_running()) return;
+          if(id(screen_page)!=1 || id(adjust_room_temperature).is_running() || id(switch_thermostat).is_running()) return;
+          if(climate_power.contains(x,y)) {
+            const auto power=akudiko_room::controller.values().power;
+            if(power!=akudiko_room::Power::unknown) id(switch_thermostat).execute(power==akudiko_room::Power::off);
+            return;
+          }
+          if(!id(room_thermostat_adjustable).state) return;
           if(climate_minus.contains(x,y,touch_margin)) id(adjust_room_temperature).execute(-1);
           else if(climate_plus.contains(x,y,touch_margin)) id(adjust_room_temperature).execute(1);
       - component.update: screen
@@ -2006,6 +2024,38 @@ script:
       - lambda: id(requested_room_setpoint) = NAN;
       - component.update: screen
 
+  # Home Assistant switches the thermostat; its new state is the confirmation.
+  - id: switch_thermostat
+    mode: single
+    parameters:
+      turn_on: bool
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(ha_api).is_connected_with_state_subscription() &&
+                     akudiko_room::controller.matches(id(room_sensor_config).state, id(room_thermostat_config).state);
+          then:
+            - event.trigger:
+                id: room_temperature_request
+                event_type: !lambda |-
+                  return turn_on ? std::string("turn_on") : std::string("turn_off");
+            - component.update: screen
+            - wait_until:
+                condition:
+                  lambda: |-
+                    return akudiko_room::controller.values().power ==
+                           (turn_on ? akudiko_room::Power::on : akudiko_room::Power::off);
+                timeout: 6s
+            - if:
+                condition:
+                  lambda: |-
+                    return akudiko_room::controller.values().power !=
+                           (turn_on ? akudiko_room::Power::on : akudiko_room::Power::off);
+                then:
+                  - script.execute: play_denial_tone
+      - component.update: screen
+
 # ---------------------------------------------------------------------
 # Room climate data, diagnostics and restart
 
@@ -2020,6 +2070,8 @@ event:
     event_types:
       - increase
       - decrease
+      - turn_on
+      - turn_off
 
 text_sensor:
   - platform: template

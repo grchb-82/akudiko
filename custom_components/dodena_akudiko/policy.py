@@ -25,6 +25,8 @@ class Target:
     available: bool
     grouped: bool
     config_entity: bool = False
+    # Areas of all lights in a group; None stands for a light without a clear area.
+    member_areas: frozenset[str | None] = frozenset()
 
 
 def valid_entity_id(value: object) -> bool:
@@ -79,9 +81,20 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
         raise Denied("target not approved")
     if target.domain not in (WRITE_DOMAINS if write else READ_DOMAINS):
         raise Denied("unsupported domain")
-    if (not target.available or target.grouped or target.config_entity
-            or target.platform in BLOCKED_PLATFORMS):
-        raise Denied("not a direct, available entity")
+    if not target.available:
+        raise Denied("unavailable")
+    if target.grouped:
+        # A group acts on other entities. The administrator has to name it, and
+        # it must not reach into a room that is closed to this pod.
+        if target.domain != "light" or target.config_entity:
+            raise Denied("not a direct entity")
+        if target.entity_id not in options.get("allowed_entities", []):
+            raise Denied("group release required")
+        open_areas = (shared | {origin} | temporary_areas) - (shared & private)
+        if not target.member_areas or not target.member_areas <= ({origin} if local_only else open_areas):
+            raise Denied("group reaches other rooms")
+    elif target.config_entity or target.platform in BLOCKED_PLATFORMS:
+        raise Denied("not a direct entity")
     if (needs_individual_release(target.platform, target.device_id)
             and target.entity_id not in options.get("allowed_entities", [])):
         raise Denied("individual release required")
@@ -97,6 +110,19 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
     if area in private and area != origin and (local_only or area not in temporary_areas or
             target.entity_id not in options.get("allowed_entities", [])):
         raise Denied("private quarters")
+
+
+def hvac_mode(attributes: Mapping, on: bool, previous: str | None) -> str:
+    """Mode for switching a thermostat; switching on returns to the previous mode."""
+    modes = [mode for mode in attributes.get("hvac_modes") or () if isinstance(mode, str)]
+    if "off" not in modes:
+        raise Denied("thermostat cannot be switched")
+    if not on:
+        return "off"
+    for mode in (previous, "heat", "auto", "heat_cool", *modes):
+        if mode in modes and mode != "off":
+            return mode
+    raise Denied("thermostat cannot be switched")
 
 
 def temperature(attributes: Mapping, mode: str, *, value: object = None,

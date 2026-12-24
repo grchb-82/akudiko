@@ -20,7 +20,7 @@ PROMPT = (
     "For every device command or device-state question, first use akudiko_list; "
     "only for lights of a whole room call akudiko_lights directly. "
     "Only exact entity IDs returned for the originating pod may be used. "
-    "Never infer or invent an ID, substitute another room, use groups, scripts, "
+    "Never infer or invent an ID, substitute another room, use unlisted groups, scripts, "
     "scenes or any alternative control route. If a request cannot be executed or "
     "answered, call akudiko_deny and return exactly AKUDIKO_DENIED with no other text. "
     "If any AKUDIKO tool returns AKUDIKO_DENIED, stop and return exactly that marker. "
@@ -31,6 +31,8 @@ PROMPT = (
     "To show where somebody is, call akudiko_show with page Ortung and own_location true for the user's own person, "
     "for example 'zeige mir, wo ich bin', or with the name as person, for example 'zeige mir, wo Anna ist'. "
     "For spoken answers call akudiko_me for 'wo bin ich' or 'wer bin ich', and akudiko_where for other persons. "
+    "For the alarm clocks of the pod use akudiko_alarm without akudiko_list. "
+    "If a tool returns say, answer with exactly that text. "
     "General non-device questions can be answered normally."
 )
 CONFIRM_BY_TONE = (
@@ -151,10 +153,43 @@ class LightsTool(PodTool):
                 llm_context.device_id, args["operation"], args.get("room"), llm_context.context)
         except (Denied, HomeAssistantError, KeyError):
             return await self.rejected(llm_context)
+        if not count and (problem := self.coordinator.light_problem(llm_context.device_id, args.get("room"))):
+            return llm.ToolResult(data={"result": "not possible", "say": problem})
         if not count:
             return llm.ToolResult(data={"result": "no released light in this room; look for a suitable switch "
                                                   "of this room with akudiko_list, otherwise call akudiko_deny"})
         return self.done(llm_context)
+
+
+class AlarmTool(PodTool):
+    name = "akudiko_alarm"
+    description = (
+        "Alarm clocks 1 to 3 of the requesting pod: set an alarm to a time of day, which also switches it on, "
+        "switch it on or off, or read all alarms with status. Set number only if the user names one. "
+        "time is HH:MM in 24 hours and required for set. Weekdays and dates cannot be changed; say so if asked."
+    )
+    parameters = vol.Schema({
+        vol.Required("operation"): vol.In(["set", "on", "off", "status"]),
+        vol.Optional("number"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
+        vol.Optional("time"): vol.All(str, vol.Match(r"^([01]?\d|2[0-3]):[0-5]\d$")),
+    })
+    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
+
+    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                         llm_context: llm.LLMContext) -> llm.ToolResult:
+        args, pod = tool_input.tool_args, llm_context.device_id
+        alarms, operation, slot = self.coordinator.management.alarms, args["operation"], args.get("number")
+        try:
+            if operation == "status":
+                return llm.ToolResult(data={"alarms": alarms.status(pod)})
+            if operation == "set":
+                hours, minutes = args["time"].split(":")
+                text = await alarms.set(pod, slot, int(hours) * 60 + int(minutes))
+            else:
+                text = await alarms.switch(pod, slot, operation == "on")
+        except (Denied, HomeAssistantError, TimeoutError, KeyError):
+            return await self.rejected(llm_context)
+        return llm.ToolResult(data={"result": "ok", "say": text}) if text else self.done(llm_context)
 
 
 class ShowTool(PodTool):
@@ -242,5 +277,5 @@ class AkudikoAPI(llm.API):
         return llm.APIInstance(
             api=self, api_prompt=prompt(room, tone, dt_util.now()), llm_context=llm_context,
             tools=[tool(self.coordinator) for tool in (
-                ListTool, ReadTool, CommandTool, LightsTool, ShowTool, MeTool, WhereTool, DenyTool)],
+                ListTool, ReadTool, CommandTool, LightsTool, AlarmTool, ShowTool, MeTool, WhereTool, DenyTool)],
         )

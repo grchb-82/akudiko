@@ -1,6 +1,7 @@
 """Conversation agent of the pods: simple commands at once, the rest by a language model."""
 from __future__ import annotations
 
+import logging
 from typing import Literal
 
 from homeassistant.components import conversation
@@ -13,8 +14,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN
 from .policy import Denied
-from .sentences import light_command
+from .sentences import alarm_command, light_command
 
+_LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
 
 
@@ -57,7 +59,7 @@ class AkudikoAgent(conversation.ConversationEntity):
 
     async def _async_handle_message(self, user_input: conversation.ConversationInput,
                                     chat_log: conversation.ChatLog) -> conversation.ConversationResult:
-        answer = await self.switch_lights(user_input)
+        answer = await self.own_answer(user_input)
         if answer is None:
             if self.model:
                 return await self.ask_model(user_input)
@@ -70,22 +72,39 @@ class AkudikoAgent(conversation.ConversationEntity):
         response.async_set_speech(answer)
         return conversation.ConversationResult(response=response, conversation_id=chat_log.conversation_id)
 
-    async def switch_lights(self, user_input: conversation.ConversationInput) -> str | None:
+    async def own_answer(self, user_input: conversation.ConversationInput) -> str | None:
         """Answer for the pod, or None if the language model has to decide."""
-        command, pod = light_command(user_input.text), user_input.device_id
-        if command is None or pod not in self.coordinator.options.get("pods", {}):
+        pod = user_input.device_id
+        if pod not in self.coordinator.options.get("pods", {}):
             return None
-        operation, names = command
+        try:
+            if command := light_command(user_input.text):
+                return await self.switch_lights(pod, *command, user_input.context)
+            if command := alarm_command(user_input.text):
+                return await self.set_alarm(pod, *command)
+        except (Denied, HomeAssistantError, TimeoutError) as err:
+            _LOGGER.warning("Command of a pod could not be carried out: %s", err or type(err).__name__)
+            await self.coordinator.deny_voice(pod, user_input.context)
+            return DENIED
+        return None
+
+    async def switch_lights(self, pod: str, operation: str, names: list[str], context) -> str | None:
         room = next((name for name in names if self.is_room(name)), None)
         if names and room is None:
             return None
-        try:
-            count = await self.coordinator.room_lights(pod, operation, room, user_input.context)
-        except (Denied, HomeAssistantError):
-            await self.coordinator.deny_voice(pod, user_input.context)
-            return DENIED
-        if not count:
-            return None        # perhaps a lamp that is registered as a switch
+        if problem := self.coordinator.pod_problem(pod):
+            return problem
+        if await self.coordinator.room_lights(pod, operation, room, context):
+            return self.done(pod)
+        # Without any light the lamp may be registered as a switch.
+        return self.coordinator.light_problem(pod, room)
+
+    async def set_alarm(self, pod: str, slot: int | None, operation: str, minute: int | None) -> str:
+        alarms = self.coordinator.management.alarms
+        text = await (alarms.set(pod, slot, minute) if operation == "set" else alarms.switch(pod, slot, operation == "on"))
+        return text or self.done(pod)
+
+    def done(self, pod: str) -> str:
         _, tone = self.coordinator.surroundings(pod)
         return CONFIRMED if tone else "Erledigt."
 

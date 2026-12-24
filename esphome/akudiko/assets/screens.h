@@ -3,7 +3,9 @@
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <algorithm>
 #include <string>
+#include <vector>
 #include "esphome/components/font/font.h"
 #include "alarm_schedule.h"
 #include "alarm_editor.h"
@@ -29,12 +31,14 @@ struct State {
   std::string status;              // short text in the lower right segment
 
   int next_alarm{-1};              // minute of the day, -1 = none
+  int next_slot{0}, alarm_index{0}, alarm_count{0};  // shown one of the active alarms
   float stardate{NAN};             // shown instead of the time if finite
   int slot{0}, alarm_minute{0}, alarm_days{0};
   akudiko_alarm::Field alarm_field{akudiko_alarm::Field::none};  // being changed by swiping
   bool alarm_enabled{false}, alarm_beacon{false};
 
   bool climate_ready{false}, climate_adjustable{false}, climate_busy{false};
+  bool climate_switchable{false}, climate_on{false};
   float actual{NAN}, target{NAN};
 
   const char *mic_status{""};
@@ -204,7 +208,12 @@ class Screen {
     big(stardate ? format("%.1f", s_.stardate) : clock());
     draw_bar(it_, *color_, s_.time_valid ? s_.second / 6 + 1 : 0);
     row(s_.time_valid ? weekday_name(s_.weekday) : "--",
-        s_.next_alarm < 0 ? "KEIN WECKER" : format("WECKER %02d:%02d", s_.next_alarm / 60, s_.next_alarm % 60));
+        s_.next_alarm < 0 ? "KEIN WECKER"
+                          : format("WECKER %d %02d:%02d", s_.next_slot + 1, s_.next_alarm / 60, s_.next_alarm % 60));
+    // Tapping the segment below shows the other active alarms.
+    if (s_.alarm_count > 1)
+      text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, format("%d/%d", s_.alarm_index + 1, s_.alarm_count),
+           color_->highlight);
   }
 
   void climate() {
@@ -223,7 +232,13 @@ class Screen {
       sign_button(climate_plus, color.primary, true);
     } else {
       text(68, 190, font_.value, color.value, TextAlign::BASELINE_LEFT,
-           !s_.online ? "HA OFFLINE" : !target ? "KEIN SOLLWERT" : s_.climate_busy ? "ÜBERTRAGUNG" : "NUR ANZEIGE");
+           !s_.online ? "HA OFFLINE" : s_.climate_busy ? "ÜBERTRAGUNG" : s_.climate_switchable && !s_.climate_on ? "AUSGESCHALTET"
+                      : !target ? "KEIN SOLLWERT" : "NUR ANZEIGE");
+    }
+    if (s_.climate_switchable) {
+      const Color power = s_.climate_on ? color.highlight : inactive;
+      double_angle::bottom.draw(it_, power);
+      text(42, 194, font_.label, black, TextAlign::BASELINE_RIGHT, s_.climate_on ? "AN" : "AUS", power);
     }
     text(130, 222, font_.label, color.accent, TextAlign::BASELINE_CENTER, clock());
   }
@@ -344,22 +359,24 @@ inline void render(Display &it, const Fonts &fonts, const State &state, View vie
   Screen(it, fonts, state).draw(view);
 }
 
-// Minutes until each enabled schedule decide which alarm is shown as the next one.
-inline int next_alarm(const akudiko_alarm::Schedule *schedules, int count, int weekday, int minute) {
-  int best = -1, best_wait = 8 * 1440;
+struct UpcomingAlarm { int slot, minute, wait; };  // wait in minutes
+
+// Active alarms in the order in which they ring.
+inline std::vector<UpcomingAlarm> upcoming_alarms(const akudiko_alarm::Schedule *schedules, int count, int weekday,
+                                                  int minute) {
+  std::vector<UpcomingAlarm> result;
   for (int i = 0; i < count; ++i) {
     const auto &schedule = schedules[i];
     if (!schedule.enabled) continue;
     for (int offset = 0; offset <= 7; ++offset) {
       const int wait = offset * 1440 + schedule.minute - minute;
       if (wait <= 0 || (schedule.days && !(schedule.days & (1 << ((weekday + offset) % 7))))) continue;
-      if (wait < best_wait) {
-        best_wait = wait;
-        best = schedule.minute;
-      }
+      result.push_back({i, schedule.minute, wait});
       break;
     }
   }
-  return best;
+  std::stable_sort(result.begin(), result.end(),
+                   [](const UpcomingAlarm &a, const UpcomingAlarm &b) { return a.wait < b.wait; });
+  return result;
 }
 }  // namespace akudiko_screens

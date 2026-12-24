@@ -5,6 +5,7 @@ import math
 import re
 from datetime import datetime, timezone
 
+from .alarms import Alarms
 from .anchors import Anchors, distance
 from .authorization import Authorizations
 from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
@@ -32,6 +33,7 @@ class Management:
     def __init__(self, coordinator):
         self.c = coordinator
         self.anchors = Anchors()
+        self.alarms = Alarms(self)
         self.auth = Authorizations()
         self.location = Location(self)
         self.presence = Presence(self)

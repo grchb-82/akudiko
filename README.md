@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.23**
-- Home Assistant custom integration: **0.1.9**
+- ESPHome desktop firmware: **0.1.24**
+- Home Assistant custom integration: **0.1.10**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -44,7 +44,7 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 Öffne die Optionen der AKUDIKO-Integration:
 
 1. **Raumfreigaben und Privatquartiere:** Alle Räume, die von AKUDIKO gesteuert werden dürfen, explizit als gemeinschaftlich oder privat klassifizieren. Alle übrigen Räume bleiben gesperrt. Markiere auch Privatquartiere, die noch keinen Pod haben.
-2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Möglich sind Lampen, Schalter, Thermostate, Sensoren, Auswahllisten (Dropdowns) und Zahlenwerte. Entitäten ohne Gerät, z. B. Helfer, Template-Entitäten und virtuelle Thermostate, sind ebenfalls möglich, siehe unten. Gruppen, Skripte, Szenen, Automationen, Konfigurationsentitäten und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
+2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Möglich sind Lampen, Schalter, Thermostate, Sensoren, Auswahllisten (Dropdowns) und Zahlenwerte. Entitäten ohne Gerät, z. B. Helfer, Template-Entitäten und virtuelle Thermostate, sind ebenfalls möglich, siehe unten. Lichtgruppen sind mit Einzelfreigabe möglich (Abschnitt 4). Andere Gruppen, Skripte, Szenen, Automationen, Konfigurationsentitäten und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
 3. **Pod hinzufügen oder bearbeiten:** Wähle den ESPHome-Pod AKUDIKO Wohnzimmer. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein Pod pro Raum. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
 4. **Temperaturfühler und Thermostat** werden am Pod eingestellt: In den Geräteeinstellungen des ESPHome-Pods „Raum Temperaturfuehler Entity-ID“ (`sensor.…`) und „Raum Thermostat Entity-ID“ (`climate.…`) eintragen und „Raumzuordnung uebernehmen“ drücken; der Pod startet neu. Beide Felder sind optional. Damit Minus/Plus am Display wirken, muss das Thermostat im selben Bereich wie der Pod liegen und unter „Entitäten freigeben“ freigegeben sein.
 
@@ -56,7 +56,7 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 
 Template-Schalter und in andere Typen umgewandelte Schalter können beliebige Aktionen auslösen, auch in anderen Räumen. Nur freigeben, wenn ihre Wirkung bekannt ist.
 
-Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet, das Thermostat nicht freigegeben oder einem anderen Bereich zugeordnet, bleibt die Aktion gesperrt. Bei fehlender Bestätigung spielt die Firmware den vorhandenen Fehlerton. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
+Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet, das Thermostat nicht freigegeben oder einem anderen Bereich zugeordnet, bleibt die Aktion gesperrt. Beim Einschalten gilt wieder die vorherige Betriebsart, nach einem HA-Neustart „heat“ oder die erste verfügbare. Thermostate ohne die Betriebsart „off“ lassen sich nicht ausschalten; ob im ausgeschalteten Zustand Frostschutz besteht, hängt vom Gerät ab. Bei fehlender Bestätigung spielt die Firmware den vorhandenen Fehlerton. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
 
 ## 4. Mistral / Sprachsteuerung: WICHTIG
 
@@ -64,14 +64,29 @@ Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene As
 
 Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert einstellen, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden Pod öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
 
-### Lichtbefehle ohne Sprachmodell
+### Licht und Wecker ohne Sprachmodell
 
-Die Integration stellt den Gesprächsagenten „AKUDIKO“ bereit. Er führt Sätze wie „Licht an“, „Licht aus“, „Mach das Licht in der Küche aus“ oder „Küchenlicht an“ sofort selbst aus. Alles andere gibt er unverändert an das gewählte Sprachmodell weiter, ebenso alle Anfragen, die nicht von einem Pod kommen.
+Die Integration stellt den Gesprächsagenten „AKUDIKO“ bereit. Er führt Sätze wie „Licht an“, „Licht aus“, „Mach das Licht in der Küche aus“, „Küchenlicht an“ oder „Stelle Wecker 1 auf 20:25“ sofort selbst aus. Alles andere gibt er unverändert an das gewählte Sprachmodell weiter, ebenso alle Anfragen, die nicht von einem Pod kommen.
 
 1. In den AKUDIKO-Optionen „Sprachassistent und Sprachmodell“ öffnen und das Sprachmodell wählen, z. B. Mistral.
 2. Unter **Einstellungen → Sprachassistenten** beim Assistenten der Pods als Konversationsagent „AKUDIKO“ wählen.
 
-Die Einstellungen des Sprachmodells, insbesondere die ausschließlich aktive AKUDIKO-API, bleiben erforderlich. Es gelten dieselben Räume und Freigaben. Hat ein Raum kein freigegebenes Licht, entscheidet das Sprachmodell.
+Die Einstellungen des Sprachmodells, insbesondere die ausschließlich aktive AKUDIKO-API, bleiben erforderlich. Es gelten dieselben Räume und Freigaben. Hat ein Raum gar kein Licht, entscheidet das Sprachmodell.
+
+Lässt sich kein Licht des Raums schalten, nennt der Pod den Grund, z. B. „Deckenlampe ist in AKUDIKO nicht freigegeben“. Die Entity-IDs stehen im Protokoll von Home Assistant.
+
+**Lichtgruppen** (auch Räume von Philips Hue) müssen unter „Freigegebene Einzelentitäten“ stehen; die Freigabe des Gerätetyps genügt nicht. Alle Lampen der Gruppe brauchen einen Bereich, den der Pod schalten darf, und dürfen nicht gesperrt sein. Die Gruppe selbst braucht ebenfalls einen Bereich.
+
+### Wecker per Sprache
+
+| Befehl | Wirkung |
+|---|---|
+| „Stelle Wecker 1 auf 20:25“ | Stellt die Zeit und schaltet den Wecker ein |
+| „Stelle einen Wecker auf 7 Uhr“, „Weck mich um 7 Uhr“ | Verwendet den ersten ausgeschalteten Wecker und nennt ihn |
+| „Wecker 1 an“, „Wecker 1 aus“ | Schaltet den Wecker ein oder aus |
+| „Wecker aus“ | Schaltet den einzigen aktiven Wecker aus; bei mehreren fragt der Pod nach der Nummer |
+
+Die Befehle gelten für die Wecker des gefragten Pods. Die Wochentage bleiben, wie sie eingestellt sind. Klingelt der Wecker deshalb nicht innerhalb von 24 Stunden, nennt der Pod den Tag. Andere Formulierungen wie „halb acht“ versteht das Sprachmodell.
 
 ### Befehle ohne Raumangabe
 
@@ -107,11 +122,11 @@ Auskunft gibt es nur an Pods mit freigegebener Ortungsansicht und nur über Pers
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.23 / 0.1.9
+## 5. Update auf 0.1.24 / 0.1.10
 
 Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
 
-Dieses Update setzt Integration 0.1.8 voraus. Nach dem Neustart den Gesprächsagenten einrichten (Abschnitt 4, „Lichtbefehle ohne Sprachmodell“). Pods mit Firmware 0.1.21 funktionieren mit der neuen Integration weiter; der Bestätigungston und die Substitution `confirm_sound` benötigen Firmware 0.1.22. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
+Dieses Update setzt Integration 0.1.9 voraus. Falls noch nicht geschehen, nach dem Neustart den Gesprächsagenten einrichten (Abschnitt 4, „Licht und Wecker ohne Sprachmodell“). Pods mit Firmware 0.1.21 funktionieren mit der neuen Integration weiter; der Bestätigungston und die Substitution `confirm_sound` benötigen Firmware 0.1.22. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
 
 Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
 
@@ -121,8 +136,8 @@ Horizontal wischen wechselt zyklisch durch sechs Ansichten. Die Anzeige verwende
 
 | Ansicht | Anzeige und Bedienung |
 |---|---|
-| Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; tippen für Assist, nach oben oder unten wischen wechselt zwischen Uhrzeit und Sternzeit |
-| Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat |
+| Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; sind mehrere Wecker aktiv, zeigt das Feld unter WLAN z. B. 1/3 und wechselt beim Antippen zum nächsten, nach 30 Sekunden erscheint wieder der nächste fällige; sonst tippen für Assist, nach oben oder unten wischen wechselt zwischen Uhrzeit und Sternzeit |
+| Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat; das Feld unten links zeigt AN oder AUS und schaltet das Thermostat |
 | Wecker | Titel oben wechselt den Wecker; POD/BLE wählt den Modus; TAGE wechselt das Tagesmuster; auf den Stunden oder Minuten nach oben oder unten wischen stellt sie, −5/+5 ändert die Zeit um fünf Minuten; Feld unten rechts schaltet AN/AUS |
 | Ortung | Drehender 3D-Würfel oder Deckliste, Karte und Zoom; siehe unten |
 | Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag |
@@ -208,7 +223,7 @@ Jeder Plan kann Pod oder Beacon verwenden. Bei Beacon-Modus muss die Entität �
 Die ursprüngliche Raumgrenze bleibt wirksam. In HA **Entwicklerwerkzeuge → Aktionen** stehen drei Admin-Aktionen zur Verfügung:
 
 - `dodena_akudiko.issue_authorization`: Ursprungspod, fremden Privatbereich und Dauer (1–15 Minuten) wählen. Die Antwort enthält sechs zufällig erzeugte Buchstabierwörter/Ziffern (zum Beispiel „ALPHA BRAVO FOXTROTT 8 9 CHARLIE“). Der Einmalcode gilt 120 Sekunden.
-- `dodena_akudiko.redeem_authorization`: denselben Pod, Bereich und Code im lokalen, authentifizierten Administratordialog eingeben. Nur einzeln freigegebene Entitäten werden freigeschaltet; Sperren, Gruppenverbot, lokale Touchsteuerung und zulässige Gerätetypen bleiben wirksam.
+- `dodena_akudiko.redeem_authorization`: denselben Pod, Bereich und Code im lokalen, authentifizierten Administratordialog eingeben. Nur einzeln freigegebene Entitäten werden freigeschaltet; Sperren, Regeln für Gruppen, lokale Touchsteuerung und zulässige Gerätetypen bleiben wirksam.
 - `dodena_akudiko.revoke_authorization`: Freigabe und offenen Code sofort für Pod/Bereich widerrufen.
 
 Nach fünf Fehlversuchen pro Pod innerhalb von zwei Minuten wird die Eingabe gesperrt. Codes werden innerhalb der Integration nur als HMAC gespeichert. Aus Sicherheitsgründen keine Aufnahme oder Weitergabe an Mistral / Cloud-STT: Die Code-Eingabe per Sprache bleibt deaktiviert, bis ein vertrauenswürdiger lokaler Verifikationsweg eingerichtet ist. HA-eigene Aufrufprotokolle/Traces können Aktionsdaten enthalten; nur den Admin-Dialog verwenden und Codes nicht unnötig historisieren. Neustart oder Optionsänderung löscht offene Codes und Freigaben.

@@ -1,8 +1,7 @@
-# Switch lights without the language model, set alarms by swiping and add the stardate
+# Allow light groups, set alarms by voice and switch the thermostat on the pod
 
-- Let an alarm that was set to a new time ring again on the same day.
-- Start the alarm at half of its volume and reach the full volume after 30 seconds.
-- Replace the alarm tone.
-- Change the hours or minutes of an alarm by swiping up or down on them.
-- Switch between time and stardate by swiping up or down on the clock page.
-- Add a conversation agent that switches the lights of a room at once and passes everything else to the selected language model.
+- Allow individually released light groups if all their lights are in rooms that are open to the pod.
+- Say why no light of a room can be switched instead of only playing the denial tone.
+- Show the number of the next alarm on the clock page and the other active alarms by tapping the segment below WLAN.
+- Set alarms 1 to 3 by voice and switch them on or off.
+- Switch the thermostat on and off with the bottom left segment of the room climate page.

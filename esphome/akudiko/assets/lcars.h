@@ -74,12 +74,14 @@ constexpr Box hours_field{54, 72, 60, 82};         // alarm time: swipe up or do
 constexpr Box minutes_field{114, 72, 80, 82};
 constexpr Box climate_minus{62, 169, 64, 32};
 constexpr Box climate_plus{134, 169, 64, 32};
+constexpr Box climate_power{0, 175, 54, 65};      // bottom left segment
 constexpr Box snooze_button{60, 137, 72, 50};
 constexpr Box stop_button{140, 137, 76, 50};
 constexpr Box action_button{angle::action};       // bottom right segment
 constexpr Box next_button{40, 0, 118, 48};        // header: next alarm slot
 constexpr Box mode_button{0, 88, 52, 41};         // accent segment
 constexpr Box days_button{0, 129, 52, 40};        // highlight segment
+constexpr Box alarm_switch{days_button};          // clock: next active alarm
 constexpr Box mode_switch{days_button};           // location: cube or list
 constexpr Box floor_plan{62, 76, 151, 87};        // location: map, opens the zoom
 constexpr Box beacon_button{0, 172, 118, 68};     // location: next beacon, bottom left segment

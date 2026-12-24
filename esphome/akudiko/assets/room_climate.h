@@ -35,11 +35,13 @@ inline float parse_value(const std::string &value) {
          std::isfinite(parsed) ? parsed : unknown();
 }
 
+enum class Power { unknown, off, on };
 enum class Field { sensor_temperature, climate_temperature, target, minimum, maximum, step, mode };
 struct Values {
   float sensor_temperature{unknown()}, climate_temperature{unknown()}, target{unknown()},
         minimum{unknown()}, maximum{unknown()}, step{unknown()};
   std::string mode;
+  Power power{Power::unknown};
   float actual() const { return std::isfinite(sensor_temperature) ? sensor_temperature : climate_temperature; }
 };
 
@@ -79,6 +81,8 @@ class RoomClimate {
   void receive(Field field, const std::string &value) {
     if (field == Field::mode) {
       values_.mode = (value == "heat" || value == "cool" || value == "auto") ? value : "";
+      values_.power = value.empty() || value == "unknown" || value == "unavailable" ? Power::unknown
+                      : value == "off" ? Power::off : Power::on;
       return;
     }
     const float v = parse_value(value);
