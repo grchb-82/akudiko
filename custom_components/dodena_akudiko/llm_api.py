@@ -2,32 +2,51 @@
 
 from __future__ import annotations
 
+import json
+from datetime import datetime
+
 import probatio as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
+from homeassistant.util import dt as dt_util
 
-from .const import API_ID, DENIED, DOMAIN, NAME, SCREENS
+from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, SCREENS
 from .coordinator import Coordinator
 from .policy import Denied
 
 PROMPT = (
     "This is the only permitted smart-home control API for AKUDIKO. "
-    "For every device command or device-state question, first use akudiko_list. "
+    "For every device command or device-state question, first use akudiko_list; "
+    "only for lights of a whole room call akudiko_lights directly. "
     "Only exact entity IDs returned for the originating pod may be used. "
     "Never infer or invent an ID, substitute another room, use groups, scripts, "
     "scenes or any alternative control route. If a request cannot be executed or "
     "answered, call akudiko_deny and return exactly AKUDIKO_DENIED with no other text. "
     "If any AKUDIKO tool returns AKUDIKO_DENIED, stop and return exactly that marker. "
     "Never request, repeat, redeem or process authorization codes; they are handled only by the local administrator interface. "
-    "To show or open a page on the pod's display, for example 'zeige mir die Ortung' or "
-    "'zeige mir die Temperatur', call akudiko_show directly without akudiko_list. "
-    "If the user means the own person, for example 'zeige mir, wo ich bin' or 'zeige meine Ortung', "
-    "call akudiko_show with page Ortung and own_location true. For spoken questions such as "
-    "'wo bin ich' or 'wer bin ich', call akudiko_me. "
-    "On successful control, briefly confirm in the user's language. "
+    "Call akudiko_show only if the user explicitly asks to show or open something, for example "
+    "'zeige mir die Ortung', 'zeige mir die Uhrzeit' or 'zeige mir die Temperatur'; akudiko_list is not needed then. "
+    "Answer every other question only with speech, for example 'wie spät ist es', 'wie warm ist es' or 'wo ist Anna'. "
+    "To show where somebody is, call akudiko_show with page Ortung and own_location true for the user's own person, "
+    "for example 'zeige mir, wo ich bin', or with the name as person, for example 'zeige mir, wo Anna ist'. "
+    "For spoken answers call akudiko_me for 'wo bin ich' or 'wer bin ich', and akudiko_where for other persons. "
     "General non-device questions can be answered normally."
 )
+CONFIRM_BY_TONE = (
+    " If a tool returned AKUDIKO_OK and the user asked nothing else, return exactly AKUDIKO_OK with no other text; "
+    "the pod then plays a tone. This overrides all other instructions about confirmations and style."
+)
+CONFIRM_BY_SPEECH = " On successful control, briefly confirm in the user's language."
+
+
+def prompt(room: str | None, tone: bool, now: datetime) -> str:
+    """Instructions for one request from a pod."""
+    text = PROMPT + (CONFIRM_BY_TONE if tone else CONFIRM_BY_SPEECH)
+    if room:
+        text += (f" The user is in the room {json.dumps(room, ensure_ascii=False)}. "
+                 "Commands and questions without a room or a specific device name refer only to this room.")
+    return f"{text} The local time is {now:%H:%M}."
 
 
 class PodTool(llm.Tool):
@@ -39,6 +58,11 @@ class PodTool(llm.Tool):
     async def rejected(self, context: llm.LLMContext) -> llm.ToolResult:
         await self.coordinator.deny_voice(context.device_id, context.context)
         return llm.ToolResult(data={"result": DENIED}, error=True)
+
+    def done(self, context: llm.LLMContext) -> llm.ToolResult:
+        """The marker makes a pod play a tone; older firmware would read it aloud."""
+        _, tone = self.coordinator.surroundings(context.device_id)
+        return llm.ToolResult(data={"result": CONFIRMED if tone else "ok"})
 
 
 class ListTool(PodTool):
@@ -103,20 +127,48 @@ class CommandTool(PodTool):
                 value=args.get(wanted), context=llm_context.context)
         except (Denied, HomeAssistantError, KeyError):
             return await self.rejected(llm_context)
-        return llm.ToolResult(data={"result": "ok"})
+        return self.done(llm_context)
+
+
+class LightsTool(PodTool):
+    name = "akudiko_lights"
+    description = (
+        "Switch all released lights of one room on or off, for example 'Licht an'. Without a room the lights of "
+        "the room in which the user is are switched. Set room only if the user names one. "
+        "For a single named lamp use akudiko_control."
+    )
+    parameters = vol.Schema({
+        vol.Required("operation"): vol.In(["turn_on", "turn_off"]),
+        vol.Optional("room"): str,
+    })
+    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
+
+    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                         llm_context: llm.LLMContext) -> llm.ToolResult:
+        args = tool_input.tool_args
+        try:
+            count = await self.coordinator.room_lights(
+                llm_context.device_id, args["operation"], args.get("room"), llm_context.context)
+        except (Denied, HomeAssistantError, KeyError):
+            return await self.rejected(llm_context)
+        if not count:
+            return llm.ToolResult(data={"result": "no released light in this room; look for a suitable switch "
+                                                  "of this room with akudiko_list, otherwise call akudiko_deny"})
+        return self.done(llm_context)
 
 
 class ShowTool(PodTool):
     name = "akudiko_show"
     description = (
-        "Open a page on the display of the requesting pod: Uhr (clock), Raumklima (room temperature), "
+        "Only on explicit request, open a page on the display of the requesting pod: Uhr (clock), Raumklima (room temperature), "
         "Wecker (alarm clock), Ortung (where persons and beacons are), "
         "Wetter (weather and forecast), Über (firmware version). "
-        "own_location is only for Ortung and shows the person who is speaking."
+        "Only for Ortung: own_location shows the person who is speaking, person shows the named one."
     )
     parameters = vol.Schema({
         vol.Required("page"): vol.In(list(SCREENS)),
         vol.Optional("own_location", default=False): bool,
+        vol.Optional("person"): str,
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
 
@@ -124,10 +176,11 @@ class ShowTool(PodTool):
                          llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
             await self.coordinator.show_screen(llm_context.device_id, tool_input.tool_args["page"],
-                                               tool_input.tool_args.get("own_location", False))
+                                               tool_input.tool_args.get("own_location", False),
+                                               tool_input.tool_args.get("person"))
         except (Denied, HomeAssistantError, TimeoutError, KeyError):
             return await self.rejected(llm_context)
-        return llm.ToolResult(data={"result": "ok"})
+        return self.done(llm_context)
 
 
 class MeTool(PodTool):
@@ -149,6 +202,26 @@ class MeTool(PodTool):
             return await self.rejected(llm_context)
 
 
+class WhereTool(PodTool):
+    name = "akudiko_where"
+    description = (
+        "Tell where a named person is, for example 'wo ist Anna'. The result contains a room, or a place: "
+        "zuhause, unterwegs or the name of a zone. Say it in one natural sentence, for example "
+        "'Anna ist in der Küche.' or 'Anna ist auf der Arbeit.', without the word zone. If unsure is true, say "
+        "'vermutlich'. If place is null, say that the location is not known. For an unknown person, say so."
+    )
+    parameters = vol.Schema({vol.Required("person"): str})
+    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
+
+    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                         llm_context: llm.LLMContext) -> llm.ToolResult:
+        try:
+            return llm.ToolResult(data=self.coordinator.person_location(
+                llm_context.device_id, tool_input.tool_args["person"]))
+        except (Denied, KeyError):
+            return await self.rejected(llm_context)
+
+
 class DenyTool(PodTool):
     name = "akudiko_deny"
     description = "Signal that a request could not be completed; play only the requesting pod's denial tone."
@@ -165,7 +238,9 @@ class AkudikoAPI(llm.API):
         self.coordinator = coordinator
 
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
+        room, tone = self.coordinator.surroundings(llm_context.device_id)
         return llm.APIInstance(
-            api=self, api_prompt=PROMPT, llm_context=llm_context,
-            tools=[tool(self.coordinator) for tool in (ListTool, ReadTool, CommandTool, ShowTool, MeTool, DenyTool)],
+            api=self, api_prompt=prompt(room, tone, dt_util.now()), llm_context=llm_context,
+            tools=[tool(self.coordinator) for tool in (
+                ListTool, ReadTool, CommandTool, LightsTool, ShowTool, MeTool, WhereTool, DenyTool)],
         )

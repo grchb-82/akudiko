@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
@@ -12,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
+    BUSY_TIMEOUT, CONFIRM_VOLUME_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
     THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME,
 )
@@ -32,6 +33,14 @@ def pod_entity(hass: HomeAssistant, device_id: str, domain: str, original_name: 
         and not e.disabled_by
     ]
     return matches[0] if len(matches) == 1 else None
+
+
+def pod_offers(hass: HomeAssistant, device_id: str, domain: str, original_name: str) -> bool:
+    """Whether the firmware offers an entity, even if it has been disabled."""
+    entries = er.async_entries_for_device(er.async_get(hass), device_id, include_disabled_entities=True)
+    return any(e.platform == "esphome" and e.domain == domain
+               and (getattr(e, "original_name_unprefixed", None) or e.original_name) == original_name
+               for e in entries)
 
 
 def pod_is_valid(hass: HomeAssistant, device_id: str) -> bool:
@@ -117,16 +126,32 @@ class Coordinator:
                 result[key] = state.attributes[key]
         return result
 
+    @asynccontextmanager
+    async def turn(self, pod_id: str, *, wait: bool):
+        """One command per pod at a time.
+
+        A sentence that names several devices arrives as simultaneous commands,
+        which are carried out one after another. Overlapping touches are rejected.
+        """
+        lock = self.locks.setdefault(pod_id, asyncio.Lock())
+        if lock.locked() and not wait:
+            raise Denied("pod busy")
+        try:
+            async with asyncio.timeout(BUSY_TIMEOUT):
+                await lock.acquire()
+        except TimeoutError as err:
+            raise Denied("pod busy") from err
+        try:
+            yield
+        finally:
+            lock.release()
+
     async def command(self, pod_id: str | None, entity_id: str, operation: str,
                       *, value: object = None, direction: int | None = None,
                       local_only: bool = False, context: Context | None = None) -> None:
         self.verify_origin(pod_id)
         assert pod_id is not None
-        lock = self.locks.setdefault(pod_id, asyncio.Lock())
-        # Reject overlapping requests; do not queue old commands.
-        if lock.locked():
-            raise Denied("pod busy")
-        async with lock:
+        async with self.turn(pod_id, wait=not local_only):
             state = self.require(pod_id, entity_id, write=True, local_only=local_only)
             domain = state.domain
             data = {"entity_id": entity_id}
@@ -149,15 +174,70 @@ class Coordinator:
             # No await between the final permission check and the HA service call.
             await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
 
-    async def show_screen(self, pod_id: str | None, screen: object, own: bool = False) -> None:
+    async def room_lights(self, pod_id: str | None, operation: str, room: str | None = None,
+                          context: Context | None = None) -> int:
+        """Switch all released lights of a room, by default the room of the pod."""
+        area = self.verify_origin(pod_id)
+        assert pod_id is not None
+        if operation not in {"turn_on", "turn_off"}:
+            raise Denied("unsupported operation")
+        if room is not None:
+            area = self.area_by_name(room)
+        async with self.turn(pod_id, wait=True):
+            lights = [entity_id for entity_id in self.lights(area) if self.permitted(pod_id, entity_id)]
+            if lights:
+                # No await between the final permission check and the HA service call.
+                await self.hass.services.async_call("light", operation, {"entity_id": lights},
+                                                    blocking=True, context=context)
+        return len(lights)
+
+    def area_by_name(self, name: str) -> str:
+        wanted = name.strip().casefold()
+        found = [area.id for area in ar.async_get(self.hass).async_list_areas() if area.name.strip().casefold() == wanted]
+        if len(found) != 1:
+            raise Denied("unknown room")
+        return found[0]
+
+    def lights(self, area: str) -> list[str]:
+        result = []
+        for entity in er.async_get(self.hass).entities.values():
+            if entity.domain == "light":
+                try:
+                    target = self.target(entity.entity_id)
+                except Denied:
+                    continue
+                if (target.area or target.device_area) == area:
+                    result.append(entity.entity_id)
+        return sorted(result)
+
+    def permitted(self, pod_id: str, entity_id: str) -> bool:
+        try:
+            self.require(pod_id, entity_id, write=True)
+        except Denied:
+            return False
+        return True
+
+    def surroundings(self, pod_id: str | None) -> tuple[str | None, bool]:
+        """Room of the requesting pod and whether it can confirm with a tone."""
+        try:
+            area = ar.async_get(self.hass).async_get_area(self.verify_origin(pod_id))
+        except Denied:
+            return None, False
+        return area.name, pod_offers(self.hass, pod_id, "number", CONFIRM_VOLUME_NAME)
+
+    async def show_screen(self, pod_id: str | None, screen: object, own: bool = False,
+                          person: str | None = None) -> None:
         """Open a page on the display of the requesting pod only."""
-        if screen not in SCREENS or own and screen != LOCATION_SCREEN:
+        if screen not in SCREENS or (own or person) and screen != LOCATION_SCREEN:
             raise Denied("unknown page")
-        if own:
+        if own or person:
             self.verify_origin(pod_id)
             location = self.management.location
             # Without reception the page opens with the beacon shown last.
-            if beacon := location.nearest(pod_id):
+            beacon = location.beacon_of(pod_id, person) if person else location.nearest(pod_id)
+            if person and beacon is None:
+                raise Denied("unknown person")
+            if beacon:
                 await self.management.set_pod_entity(pod_id, "number", LOCATION_TARGET_NAME, "set_value",
                                                      value=location.released().index(beacon))
         await self.management.set_pod_entity(pod_id, "select", SCREEN_NAME, "select_option", option=screen)
@@ -173,6 +253,21 @@ class Coordinator:
         return {"name": self.management.presence.person_name(beacon) or beacon,
                 "room": location.area_name(place.area) if place.area else None, "deck": place.deck,
                 "unsure": place.unsure}
+
+    def person_location(self, pod_id: str | None, name: str) -> dict:
+        """Room of a person whose beacon is received, otherwise home or the current zone."""
+        self.verify_origin(pod_id)
+        location, presence = self.management.location, self.management.presence
+        beacon = location.beacon_of(pod_id, name)
+        if beacon is None:
+            return {"result": "unknown person", "known": location.persons(pod_id)}
+        result = {"name": presence.person_name(beacon) or beacon}
+        if self.management.anchors.fresh(beacon):
+            place = location.place(beacon)
+            if place.area and (room := location.area_name(place.area)):
+                return {**result, "room": room, "deck": place.deck, "unsure": place.unsure}
+            return {**result, "place": "zuhause"}
+        return {**result, "place": presence.whereabouts(beacon)}
 
     async def deny_voice(self, pod_id: str | None, context: Context | None) -> None:
         # Feedback must never address any other pod. Even an unclassified but

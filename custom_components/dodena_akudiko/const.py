@@ -22,7 +22,10 @@ SCREEN_NAME = "AKUDIKO Bildschirm"
 LOCATION_SCREEN = "Ortung"
 SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Über")
 DENIED = "AKUDIKO_DENIED"
+CONFIRMED = "AKUDIKO_OK"
+CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
+BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts,
 # scenes, groups, device/area targets, configuration or administrative APIs.
 WRITE_DOMAINS = frozenset({"light", "switch", "climate", "input_boolean", "select", "input_select",

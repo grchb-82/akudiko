@@ -198,6 +198,7 @@ class Location:
 
     def obstacle(self, pod) -> str | None:
         """Why a pod cannot show any location, as a text for its display."""
+        from .coordinator import pod_offers
         if pod not in self.c.options.get("pods", {}):
             return "Nicht eingetragen"
         try:
@@ -205,14 +206,7 @@ class Location:
         except Denied:
             return "Raum prüfen"
         # Firmware before 0.1.21 lacks this entity and cannot read the positions.
-        return None if self.has_entity(pod, "number", LOCATION_TARGET_NAME) else "Pod aktualisieren"
-
-    def has_entity(self, pod, domain, name) -> bool:
-        """Whether the firmware offers an entity, even if it has been disabled."""
-        from homeassistant.helpers import entity_registry as er
-        entries = er.async_entries_for_device(er.async_get(self.c.hass), pod, include_disabled_entities=True)
-        return any(e.platform == "esphome" and e.domain == domain
-                   and (getattr(e, "original_name_unprefixed", None) or e.original_name) == name for e in entries)
+        return None if pod_offers(self.c.hass, pod, "number", LOCATION_TARGET_NAME) else "Pod aktualisieren"
 
     async def explain(self, pod) -> bool:
         """Name the obstacle on the display instead of leaving the pod waiting."""
@@ -323,6 +317,26 @@ class Location:
                 if sample.anchor == pod:
                     ranges[label] = distance(sample.rssi + sample.offset, config["reference"], config["exponent"])
         return min(ranges, key=ranges.get, default=None)
+
+    def persons(self, pod) -> list[str]:
+        """Names a pod may ask for: persons, or beacons without a person."""
+        if not self.c.options["pods"][pod].get("show_location"):
+            raise Denied("location view not released")
+        return sorted({self.m.presence.person_name(label) or label for label in self.released()})
+
+    def beacon_of(self, pod, name: str) -> str | None:
+        """Best received released beacon of a person, or the one received last."""
+        name, names = name.strip().casefold(), self.persons(pod)
+        # The first name is sufficient while it is unambiguous.
+        found = ([n for n in names if n.casefold() == name]
+                 or [n for n in names if n.casefold().split()[:1] == [name]])
+        if len(found) != 1:
+            return None
+        def reception(label):
+            level = max((s.rssi + s.offset for s in self.m.anchors.fresh(label)), default=-math.inf)
+            return level, self.m.anchors.last.get(label, -math.inf)
+        return max((label for label in self.released()
+                    if (self.m.presence.person_name(label) or label) == found[0]), key=reception)
 
     def place(self, label) -> Place:
         """Current location of one beacon, independent of an open view."""

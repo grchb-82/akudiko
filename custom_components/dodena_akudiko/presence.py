@@ -96,6 +96,18 @@ class Presence:
                 return person
         return None
 
+    def whereabouts(self, label) -> str | None:
+        """Home, a zone or away according to the person; None if unknown."""
+        person = self.person(label)
+        state = self.c.hass.states.get(person).state if person else "unknown"
+        if state in {"unknown", "unavailable"}:
+            return None
+        if state == "not_home":
+            return "unterwegs"
+        zones = {zone.name for zone in self.c.hass.states.async_all("zone") if zone.entity_id != "zone.home"}
+        # Every other state is a room of the house, taken over from a beacon.
+        return state if state in zones else "zuhause"
+
     def person_name(self, label) -> str | None:
         person = self.person(label)
         return self.c.hass.states.get(person).name if person else None

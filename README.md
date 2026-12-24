@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.21**
-- Home Assistant custom integration: **0.1.7**
+- ESPHome desktop firmware: **0.1.22**
+- Home Assistant custom integration: **0.1.8**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -62,11 +62,19 @@ Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, kein
 
 Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKO-Pods zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
 
-Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, einzelnen aktiven Celsius-Sollwert einstellen, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden Pod öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert einstellen, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden Pod öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+
+### Befehle ohne Raumangabe
+
+Mistral erfährt den Raum des gefragten Pods. „Licht an“ schaltet dort alle freigegebenen Lichter, „Licht in der Küche aus“ die eines erlaubten anderen Raums. Lampen, die in Home Assistant als Schalter angelegt sind, über ihren Namen ansprechen. Wird ein Befehl nur teilweise ausgeführt, ertönt der Fehlerton.
+
+### Bestätigung mit einem Signalton
+
+Ausgeführte Befehle bestätigt der Pod nur mit einem kurzen Ton. Fragen und Befehle mit einer zusätzlichen Frage werden gesprochen beantwortet. Das Modell antwortet dafür genau mit `AKUDIKO_OK`. Enthält der System-Prompt des Konversationsagenten eine eigene Anweisung zur Bestätigung, z. B. „briefly confirm the action taken“, diese entfernen. Pods mit älterer Firmware bestätigen weiterhin gesprochen.
 
 ### Ansichten per Sprache öffnen
 
-„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem Pod, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter und Über. Die Ansicht erscheint nach der Sprachantwort. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
+„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem Pod, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter und Über. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
 
 Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am Pod bereit, z. B. für eigene Automationen.
 
@@ -74,13 +82,27 @@ Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am Pod bereit, z. B
 
 „Zeige mir, wo ich bin“ öffnet die Ortung mit dem eigenen Beacon, „Wo bin ich?“ wird gesprochen beantwortet. Als eigener Beacon gilt der, der dem gefragten Pod am nächsten ist. Die Stimme wird nicht erkannt: Liegt ein fremder Beacon näher, wird dieser verwendet. Berücksichtigt werden nur Beacons und Pods mit freigegebener Ortungsansicht (Abschnitt 9). Bei der gesprochenen Antwort erhält das Sprachmodell Name, Raum, Deck und die Angabe, ob der Raum unsicher ist.
 
+### Fragen nach anderen Personen
+
+„Wo ist Anna?“ wird gesprochen beantwortet, „Zeige mir, wo Anna ist“ öffnet die Ortung mit ihrem Beacon. Der Vorname genügt, solange er eindeutig ist. Bei mehreren Beacons zählt der mit dem besten Empfang.
+
+| Lage | Antwort |
+|---|---|
+| Beacon wird empfangen | Raum, bei unsicherer Ortung mit „vermutlich“ |
+| Kein Empfang, Person ist in Home Assistant zuhause | zuhause |
+| Kein Empfang, Person ist in einer Zone | Name der Zone |
+| Kein Empfang, Person ist abwesend | unterwegs |
+| Zustand der Person unbekannt | Standort nicht bekannt |
+
+Auskunft gibt es nur an Pods mit freigegebener Ortungsansicht und nur über Personen, deren Beacon für die Ortsanzeige freigegeben ist (Abschnitt 9). Das gilt auch für Zuhause und Zonen, die meist vom Handy stammen. Ohne zugeordnete Person gilt die Beacon-ID als Name. Name und Aufenthaltsort erhält dabei das Sprachmodell.
+
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.21 / 0.1.7
+## 5. Update auf 0.1.22 / 0.1.8
 
 Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
 
-Für Pods mit Firmware 0.1.21 genügt die Aktualisierung der Integration. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
+Dieses Update setzt Integration 0.1.7 voraus. Pods mit Firmware 0.1.21 funktionieren mit der neuen Integration weiter; der Bestätigungston und die Substitution `confirm_sound` benötigen Firmware 0.1.22. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
 
 Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
 
@@ -123,13 +145,14 @@ Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klin
 |---|---|---|
 | Sprachbereitschaft Lautstaerke | 0–100 % | 20 % |
 | Fehlerton Lautstaerke | 0–100 % | 25 % |
+| Bestaetigungston Lautstaerke | 0–100 % | 25 % |
 | Testton Lautstaerke | 0–100 % | 50 % |
 | Begruessung Lautstaerke | 0–100 % | 60 % |
 | Wecker Lautstaerke | 30–100 % | 80 % |
 | Alarm Gelb Lautstaerke | 30–100 % | 100 % |
 | Alarm Rot Lautstaerke | 50–100 % | 100 % |
 
-Bei 0 % ist der Ton aus. Die Lautstärke des Lautsprechers in Home Assistant gilt für Medien, Durchsagen und Sprachantworten. Eine Stummschaltung unterdrückt Bereitschafts- und Fehlerton, nicht aber Wecker und Hausalarm.
+Bei 0 % ist der Ton aus. Die Lautstärke des Lautsprechers in Home Assistant gilt für Medien, Durchsagen und Sprachantworten. Eine Stummschaltung unterdrückt Bereitschafts-, Bestätigungs- und Fehlerton, nicht aber Wecker und Hausalarm.
 
 ### Begrüßung nach dem Einschalten
 
@@ -264,4 +287,4 @@ In den AKUDIKO-Optionen „Wetterquelle für die Pods“ eine Wetter-Entität w�
 
 In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren Pods Rot aus. Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. Pods, die sich wieder verbinden, übernehmen den aktiven Alarm.
 
-Die mitgelieferten roten und gelben Töne sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound` und `yellow_alert_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Originale Serien-Tondateien sind nicht Bestandteil des Pakets. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.
+Die mitgelieferten roten und gelben Töne sowie der Bestätigungston sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound` und `confirm_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Originale Serien-Tondateien sind nicht Bestandteil des Pakets. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.

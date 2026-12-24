@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.21 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.22 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -12,6 +12,7 @@ substitutions:
   pod_profile: unassigned
   # Override with akudiko/assets/wake.wav for the private installation.
   readiness_sound: akudiko/assets/wake.wav
+  confirm_sound: akudiko/assets/confirm.wav
   red_alert_sound: akudiko/assets/red-alert.wav
   yellow_alert_sound: akudiko/assets/yellow-alert.wav
   # Two local manifests with distinct TFLite filenames.
@@ -40,7 +41,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.21
+    version: 0.1.22
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -494,6 +495,18 @@ number:
   - platform: template
     id: denial_volume
     name: Fehlerton Lautstaerke
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 25
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+  # The integration recognises by this entity that the pod can confirm with a tone.
+  - platform: template
+    id: confirm_volume
+    name: Bestaetigungston Lautstaerke
     entity_category: config
     min_value: 0
     max_value: 100
@@ -1013,6 +1026,8 @@ media_player:
         file: ${readiness_sound}
       - id: denial_tone
         file: akudiko/assets/denybeep1.wav
+      - id: confirm_tone
+        file: ${confirm_sound}
   # Dedicated alarm input preserves public announcement and Assist volume.
   - platform: speaker
     id: alarm_player
@@ -1030,7 +1045,7 @@ media_player:
         file: ${yellow_alert_sound}
       - id: alarm_tone
         file: akudiko/assets/alarm.wav
-  # Only Assist's own replies use this input. Muting a rejected reply must
+  # Only Assist's own replies use this input. Muting a reply replaced by a tone must
   # never mute the public HA announcement path or the diagnostic playback.
   - platform: speaker
     id: assist_reply_player
@@ -1047,7 +1062,7 @@ media_player:
       - lambda: akudiko_mic_test::controller.cancel();
       - if:
           condition:
-            lambda: return akudiko_feedback::session.denied();
+            lambda: return akudiko_feedback::session.silenced();
           then:
             - media_player.stop: {id: assist_reply_player}
             - voice_assistant.stop:
@@ -1089,15 +1104,35 @@ voice_assistant:
                 - script.execute: reject_assist_reply
           - voice_assistant.stop:
         else:
-          - lambda: |-
-              akudiko_feedback::session.reply();
-              id(voice_phase) = 3;
+          - if:
+              condition:
+                lambda: return akudiko_feedback::is_confirmed(x);
+              then:
+                - if:
+                    condition:
+                      lambda: return akudiko_feedback::session.confirm();
+                    then:
+                      - script.execute: confirm_assist_reply
+                - voice_assistant.stop:
+              else:
+                # An announcement has no request; a tone before it must not silence it.
+                - if:
+                    condition:
+                      lambda: return akudiko_feedback::session.announce();
+                    then:
+                      - mixer_speaker.apply_ducking:
+                          id: assist_reply_speaker
+                          decibel_reduction: 0
+                          duration: 0s
+                - lambda: |-
+                    akudiko_feedback::session.reply();
+                    id(voice_phase) = 3;
   on_tts_end:
     # ESPHome may enqueue a TTS URL before calling this trigger.
     # The private reply input remains attenuated until the next request.
     - if:
         condition:
-          lambda: return akudiko_feedback::session.denied();
+          lambda: return akudiko_feedback::session.silenced();
         then:
           - media_player.stop: {id: assist_reply_player}
           - voice_assistant.stop:
@@ -1174,7 +1209,7 @@ interval:
                   id(assist_reply_player).state == esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING,
               id(player).state == esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING ||
                   id(player).state == esphome::media_player::MEDIA_PLAYER_STATE_PLAYING,
-              id(diagnostic_audio).is_running() || id(play_denial_tone).is_running() ||
+              id(diagnostic_audio).is_running() || id(play_feedback_tone).is_running() ||
                   akudiko_alarm::runtime.ringing || id(alert_level).current_option()!="Normal",
               id(player).is_muted() || !(id(player).volume > 0.0f));
           test.tick(millis(), hw);
@@ -1221,7 +1256,7 @@ interval:
             and:
               - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
               - not:
-                  script.is_running: play_denial_tone
+                  script.is_running: play_feedback_tone
               - switch.is_on: computer_enabled
               - voice_assistant.connected:
               - not:
@@ -1371,7 +1406,7 @@ script:
     then:
       - micro_wake_word.stop: {id: computer_detector}
       - script.stop: start_assist_with_cue
-      - script.stop: play_denial_tone
+      - script.stop: play_feedback_tone
       - script.stop: diagnostic_audio
       - if:
           condition:
@@ -1523,10 +1558,33 @@ script:
           id(denied_until) = millis() + 1800U;
       - script.execute: play_denial_tone
 
+  # A successful command is confirmed by a tone instead of the spoken reply.
+  - id: confirm_assist_reply
+    mode: single
+    then:
+      - mixer_speaker.apply_ducking:
+          id: assist_reply_speaker
+          decibel_reduction: 255
+          duration: 0s
+      - media_player.stop: {id: assist_reply_player}
+      - lambda: id(voice_phase) = 0;
+      - script.execute:
+          id: play_feedback_tone
+          confirm: true
+
   - id: play_denial_tone
     mode: single
     then:
       - lambda: id(denied_until)=millis()+1800U;
+      - script.execute:
+          id: play_feedback_tone
+          confirm: false
+
+  - id: play_feedback_tone
+    mode: single
+    parameters:
+      confirm: bool
+    then:
       - micro_wake_word.stop: {id: computer_detector}
       # Do not stop or replace a normal HA announcement to play the chime.
       - wait_until:
@@ -1574,16 +1632,28 @@ script:
               - speaker.is_stopped: mic_test_speaker
               - not:
                   media_player.is_muted: player
-              - lambda: return id(denial_volume).state > 0;
+              - lambda: |-
+                  return (confirm ? id(confirm_volume).state : id(denial_volume).state) > 0;
           then:
             - lambda: |-
                 id(tone_active) = true;
-                id(player).set_announcement_volume(akudiko_tone::volume(id(denial_volume).state));
-            - media_player.speaker.play_on_device_media_file:
-                id: player
-                media_file: denial_tone
-                announcement: true
-                enqueue: true
+                id(player).set_announcement_volume(akudiko_tone::volume(
+                    confirm ? id(confirm_volume).state : id(denial_volume).state));
+            - if:
+                condition:
+                  lambda: return confirm;
+                then:
+                  - media_player.speaker.play_on_device_media_file:
+                      id: player
+                      media_file: confirm_tone
+                      announcement: true
+                      enqueue: true
+                else:
+                  - media_player.speaker.play_on_device_media_file:
+                      id: player
+                      media_file: denial_tone
+                      announcement: true
+                      enqueue: true
             - wait_until:
                 condition:
                   media_player.is_announcing: player
@@ -1635,7 +1705,7 @@ script:
             and:
               - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
               - not:
-                  script.is_running: play_denial_tone
+                  script.is_running: play_feedback_tone
               - voice_assistant.connected:
               - not:
                   voice_assistant.is_running:
@@ -1789,7 +1859,7 @@ script:
             and:
               - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
               - not:
-                  script.is_running: play_denial_tone
+                  script.is_running: play_feedback_tone
               - not:
                   voice_assistant.is_running:
               - not:

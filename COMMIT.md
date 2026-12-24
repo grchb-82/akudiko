@@ -1,5 +1,8 @@
-# Name the room also for uncertain locations and explain a missing location
+# Confirm commands with a tone, use the room of the pod and answer where a person is
 
-- Show on the pod why it receives no location: pod not registered, area to be checked, or firmware outdated.
-- Name the room of the closest pod also beyond 4 m or for an uncalibrated beacon, and mark it as uncertain in the device tracker, on the pod and in spoken answers.
-- Apply a change between certain and uncertain in the device tracker only after 30 seconds.
+- Tell the voice assistant the room of the requesting pod, so that commands without a room apply there.
+- Switch all released lights of a room with one command and carry out several commands of one sentence one after another.
+- Play announcements that follow a rejected request.
+- Confirm successful commands with a tone instead of a spoken reply, with a separate volume.
+- Answer where a person is by room, home or zone, and open the location page for a named person.
+- Open pages by voice only on explicit request.
