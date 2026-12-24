@@ -9,9 +9,14 @@ struct Schedule {
   int minute;
   int days;  // 0 = once, otherwise Mon=1 through Sun=64
 };
-inline bool due(Schedule s, int minute, int weekday, int day, int last_day) {
+// Identifies the minute in which a schedule rang. A schedule set to another time
+// rings again on the same day, but never twice in the same minute.
+inline int stamp(int year, int day_of_year, int minute) {
+  return ((year-2000)*1000+day_of_year)*1440+minute;
+}
+inline bool due(Schedule s, int minute, int weekday, int now, int last) {
   return s.enabled && s.minute==minute && weekday>=0 && weekday<7 &&
-         day>last_day && (s.days==0 || (s.days & (1<<weekday)));
+         now!=last && (s.days==0 || (s.days & (1<<weekday)));
 }
 struct Runtime {
   int pending=-1;
@@ -33,8 +38,8 @@ struct Runtime {
     }
     if(ringing && now-started>=300000U) stop();
   }
-  // Share of the configured volume: audible from the start, full after 90 s.
-  float progress(uint32_t now) const {return std::min(1.0f,0.25f+0.75f*float(now-started)/90000.0f);}
+  // Share of the configured volume: clearly audible from the start, full after 30 s.
+  float progress(uint32_t now) const {return std::min(1.0f,0.5f+0.5f*float(now-started)/30000.0f);}
 };
 inline Runtime runtime;
 }

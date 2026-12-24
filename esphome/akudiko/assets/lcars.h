@@ -70,6 +70,8 @@ constexpr Box bottom{0, 177, band, size - 177};
 constexpr int touch_margin = 4;  // half the space between two buttons
 constexpr Box minus_button{60, 163, 68, 28};
 constexpr Box plus_button{136, 163, 68, 28};
+constexpr Box hours_field{54, 72, 60, 82};         // alarm time: swipe up or down
+constexpr Box minutes_field{114, 72, 80, 82};
 constexpr Box climate_minus{62, 169, 64, 32};
 constexpr Box climate_plus{134, 169, 64, 32};
 constexpr Box snooze_button{60, 137, 72, 50};

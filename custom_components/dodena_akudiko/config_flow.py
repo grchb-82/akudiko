@@ -12,7 +12,8 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
 from .beacons import IBEACON, MAX_BEACONS, identity
-from .const import DOMAIN, READ_DOMAINS
+from .const import AGENT_OPTION, DOMAIN, READ_DOMAINS
+from .conversation import own_agent, selectable
 from .coordinator import pod_is_valid
 from .forecast import suitable
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
@@ -77,7 +78,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "pi_anchor", "room", "weather", "alarm"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "pi_anchor", "room", "weather", "voice", "alarm"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -438,6 +439,22 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         suggested = user_input if user_input is not None else {"weather": options.get("weather") or None}
         return self.async_show_form(step_id="weather", errors=errors, data_schema=self.add_suggested_values_to_schema(
             vol.Schema({vol.Optional("weather"): entity_selector(["weather"])}), suggested))
+
+    async def async_step_voice(self, user_input=None):
+        """Language model for everything the AKUDIKO agent does not answer itself."""
+        options, errors = self.current, {}
+        if user_input is not None:
+            agent = user_input.get(AGENT_OPTION)
+            if agent and not selectable(self.hass, agent):
+                errors[AGENT_OPTION] = "agent_invalid"
+            else:
+                options[AGENT_OPTION] = agent or ""
+                return self.async_create_entry(title="", data=options)
+        suggested = user_input if user_input is not None else {AGENT_OPTION: options.get(AGENT_OPTION) or None}
+        excluded = [agent for agent in (own_agent(self.hass), "conversation.home_assistant") if agent]
+        return self.async_show_form(step_id="voice", errors=errors, data_schema=self.add_suggested_values_to_schema(
+            vol.Schema({vol.Optional(AGENT_OPTION): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="conversation", exclude_entities=excluded))}), suggested))
 
     async def async_step_alarm(self,user_input=None):
         options=self.current

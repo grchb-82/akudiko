@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.22 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.23 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -41,7 +41,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.22
+    version: 0.1.23
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -51,6 +51,8 @@ esphome:
     - akudiko/assets/room_climate.h
     - akudiko/assets/tone_level.h
     - akudiko/assets/alarm_schedule.h
+    - akudiko/assets/alarm_editor.h
+    - akudiko/assets/stardate.h
     - akudiko/assets/beacon_scan.h
     - akudiko/assets/lcars.h
     - akudiko/assets/screens.h
@@ -212,6 +214,10 @@ globals:
     type: int
     restore_value: true
     initial_value: '0'
+  - id: stardate_shown
+    type: bool
+    restore_value: true
+    initial_value: 'false'
   - id: alarm_slot
     type: int
     restore_value: false
@@ -688,7 +694,7 @@ font:
     id: big_font
     size: 49
     bpp: 4
-    glyphs: "0123456789:,-+ROTGELB"
+    glyphs: "0123456789:,.-+ROTGELB"
 
 image:
   - file: akudiko/assets/logo_dark.png
@@ -740,6 +746,8 @@ display:
         state.hour = now.hour; state.minute = now.minute; state.second = now.second;
         state.weekday = (now.day_of_week + 5) % 7;
         state.day = now.day_of_month; state.month = now.month;
+        if (id(stardate_shown))
+          state.stardate = akudiko_screens::stardate(now.year, now.day_of_year, now.hour, now.minute);
       }
       // Alarm schedules
       const akudiko_alarm::Schedule schedules[] = {
@@ -752,7 +760,9 @@ display:
       const int slot = id(alarm_slot);
       state.slot = slot;
       state.alarm_enabled = schedules[slot].enabled;
-      state.alarm_minute = schedules[slot].minute;
+      state.alarm_field = akudiko_alarm::editor.active_field();
+      state.alarm_minute = state.alarm_field == akudiko_alarm::Field::none ? schedules[slot].minute
+                                                                          : akudiko_alarm::editor.minute();
       state.alarm_days = schedules[slot].days;
       state.alarm_beacon = (slot == 0 ? id(alarm_mode).current_option() :
                             slot == 1 ? id(alarm_mode_2).current_option() :
@@ -822,6 +832,16 @@ touchscreen:
           id(touch_signed_dy) = 0;
           id(touch_started_ms) = millis();
           id(touch_count) = (id(touch_count) + 1) % 10000;
+          using namespace akudiko_lcars;
+          if (id(screen_page) == 3) {
+            const int slot = id(alarm_slot);
+            akudiko_alarm::editor.begin(
+                hours_field.contains(touch.x, touch.y) ? akudiko_alarm::Field::hours :
+                minutes_field.contains(touch.x, touch.y) ? akudiko_alarm::Field::minutes : akudiko_alarm::Field::none,
+                int(slot == 0 ? id(alarm_minute).state : slot == 1 ? id(alarm_minute_2).state : id(alarm_minute_3).state));
+          } else {
+            akudiko_alarm::editor.cancel();
+          }
     on_update:
       - lambda: |-
           if (!id(touch_active)) return;
@@ -839,11 +859,15 @@ touchscreen:
               id(touch_max_dy) = dy;
               id(touch_signed_dy) = signed_dy;
             }
+            if (akudiko_alarm::editor.drag(signed_dx, signed_dy)) id(screen).update();
           }
     on_release:
       - lambda: |-
           if (!id(touch_active)) return;
           id(touch_active) = false;
+          const bool alarm_edited = akudiko_alarm::editor.active_field() != akudiko_alarm::Field::none;
+          const int edited_minute = akudiko_alarm::editor.minute();
+          akudiko_alarm::editor.cancel();
           const int dx = id(touch_max_dx);
           const int dy = id(touch_max_dy);
           using namespace akudiko_lcars;
@@ -861,8 +885,23 @@ touchscreen:
           if(id(voice_phase)) {if(tap) id(toggle_assist).execute(); return;}
           if(id(denied_until) && int32_t(id(denied_until)-millis())>0) return;
           if(tap && id(screen_page)==0 && id(connection_changed_ms) && millis()-id(connection_changed_ms)<4000U) return;
+          const auto set_alarm_minute = [](int minute) {
+            const int slot = id(alarm_slot);
+            auto call = slot == 0 ? id(alarm_minute).make_call() :
+                        slot == 1 ? id(alarm_minute_2).make_call() : id(alarm_minute_3).make_call();
+            call.set_value(minute);
+            call.perform();
+          };
+          if (alarm_edited) {
+            if (id(screen_page) == 3) set_alarm_minute(edited_minute);
+            return;
+          }
           if (dx >= 50 && dx * 4 >= dy * 5) {
             id(open_page).execute(neighbour(id(screen_page), id(touch_signed_dx) < 0 ? 1 : -1));
+            return;
+          }
+          if (id(screen_page) == 0 && dy >= 50 && dy * 4 >= dx * 5) {
+            id(stardate_shown) = !id(stardate_shown);
             return;
           }
           if (id(screen_page) == 5 && dy >= 50 && dy * 4 >= dx * 5) {
@@ -903,9 +942,7 @@ touchscreen:
               else id(alarm_enabled_3).toggle();
             } else if(minus_button.contains(x,y,touch_margin)||plus_button.contains(x,y,touch_margin)) {
               const int minute=int(slot==0?id(alarm_minute).state:slot==1?id(alarm_minute_2).state:id(alarm_minute_3).state);
-              const int value=(minute+(minus_button.contains(x,y,touch_margin)?-5:5)+1440)%1440;
-              auto call=slot==0?id(alarm_minute).make_call():slot==1?id(alarm_minute_2).make_call():id(alarm_minute_3).make_call();
-              call.set_value(value); call.perform();
+              set_alarm_minute((minute+(minus_button.contains(x,y,touch_margin)?-5:5)+1440)%1440);
             }
             return;
           }
@@ -1349,7 +1386,7 @@ interval:
              id(alarm_player).state==esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING) id(stop_alarm_audio).execute();
           auto now=id(ha_time).now();
           if(now.is_valid() && !id(boot_animation_active)) {
-            const int day=now.year*1000+now.day_of_year;
+            const int stamp=akudiko_alarm::stamp(now.year,now.day_of_year,now.hour*60+now.minute);
             const int weekday=(now.day_of_week+5)%7;
             const akudiko_alarm::Schedule schedules[]={
               {id(alarm_enabled).state,int(id(alarm_minute).state),int(id(alarm_days).state)},
@@ -1358,8 +1395,8 @@ interval:
             };
             int *last[]={&id(alarm_last_day),&id(alarm_day_2),&id(alarm_day_3)};
             for(int i=0;i<3;++i) {
-              if(!akudiko_alarm::due(schedules[i],now.hour*60+now.minute,weekday,day,*last[i])) continue;
-              *last[i]=day;
+              if(!akudiko_alarm::due(schedules[i],now.hour*60+now.minute,weekday,stamp,*last[i])) continue;
+              *last[i]=stamp;
               if(!schedules[i].days) {
                 if(i==0) id(alarm_enabled).turn_off();
                 else if(i==1) id(alarm_enabled_2).turn_off();

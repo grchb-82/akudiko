@@ -23,6 +23,7 @@ LOCATION_SCREEN = "Ortung"
 SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Über")
 DENIED = "AKUDIKO_DENIED"
 CONFIRMED = "AKUDIKO_OK"
+AGENT_OPTION = "conversation_agent"
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence

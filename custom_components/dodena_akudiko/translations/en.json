@@ -24,6 +24,7 @@
           "pi_anchor": "Raspberry Pi anchor",
           "room": "Rooms for the location map",
           "weather": "Weather source for the pods",
+          "voice": "Voice assistant and language model",
           "alarm": "House alerts and corridor lights"
         }
       },
@@ -146,6 +147,13 @@
           "weather": "Weather entity"
         }
       },
+      "voice": {
+        "title": "Voice assistant",
+        "description": "The AKUDIKO conversation switches lights on and off at once. All other sentences are answered by the language model selected here, e.g. Mistral. Afterwards select “AKUDIKO” as conversation agent of the assistant used by the pods under Settings → Voice assistants.",
+        "data": {
+          "conversation_agent": "Language model"
+        }
+      },
       "alarm": {
         "title": "House alerts",
         "description": "Supplementary alert only, not a replacement for smoke alarms. Smoke triggers red alert; reset manually. Corridor lights remain on after reset.",
@@ -175,7 +183,8 @@
       "room_outline": "Invalid outline. Width and depth must be between 0.5 and 100 m.",
       "room_limit": "No more than 40 rooms are possible.",
       "alarm_invalid": "Invalid smoke source or light.",
-      "weather_source": "This weather entity is unavailable or does not offer an hourly and daily forecast."
+      "weather_source": "This weather entity is unavailable or does not offer an hourly and daily forecast.",
+      "agent_invalid": "Please select a language model, not Home Assistant or AKUDIKO itself."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO pods found. Install the current ESPHome firmware first.",

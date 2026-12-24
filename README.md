@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.22**
-- Home Assistant custom integration: **0.1.8**
+- ESPHome desktop firmware: **0.1.23**
+- Home Assistant custom integration: **0.1.9**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -64,6 +64,15 @@ Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene As
 
 Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen Pod als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete Pods, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert einstellen, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden Pod öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden Pods direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
 
+### Lichtbefehle ohne Sprachmodell
+
+Die Integration stellt den Gesprächsagenten „AKUDIKO“ bereit. Er führt Sätze wie „Licht an“, „Licht aus“, „Mach das Licht in der Küche aus“ oder „Küchenlicht an“ sofort selbst aus. Alles andere gibt er unverändert an das gewählte Sprachmodell weiter, ebenso alle Anfragen, die nicht von einem Pod kommen.
+
+1. In den AKUDIKO-Optionen „Sprachassistent und Sprachmodell“ öffnen und das Sprachmodell wählen, z. B. Mistral.
+2. Unter **Einstellungen → Sprachassistenten** beim Assistenten der Pods als Konversationsagent „AKUDIKO“ wählen.
+
+Die Einstellungen des Sprachmodells, insbesondere die ausschließlich aktive AKUDIKO-API, bleiben erforderlich. Es gelten dieselben Räume und Freigaben. Hat ein Raum kein freigegebenes Licht, entscheidet das Sprachmodell.
+
 ### Befehle ohne Raumangabe
 
 Mistral erfährt den Raum des gefragten Pods. „Licht an“ schaltet dort alle freigegebenen Lichter, „Licht in der Küche aus“ die eines erlaubten anderen Raums. Lampen, die in Home Assistant als Schalter angelegt sind, über ihren Namen ansprechen. Wird ein Befehl nur teilweise ausgeführt, ertönt der Fehlerton.
@@ -98,11 +107,11 @@ Auskunft gibt es nur an Pods mit freigegebener Ortungsansicht und nur über Pers
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.22 / 0.1.8
+## 5. Update auf 0.1.23 / 0.1.9
 
 Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
 
-Dieses Update setzt Integration 0.1.7 voraus. Pods mit Firmware 0.1.21 funktionieren mit der neuen Integration weiter; der Bestätigungston und die Substitution `confirm_sound` benötigen Firmware 0.1.22. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
+Dieses Update setzt Integration 0.1.8 voraus. Nach dem Neustart den Gesprächsagenten einrichten (Abschnitt 4, „Lichtbefehle ohne Sprachmodell“). Pods mit Firmware 0.1.21 funktionieren mit der neuen Integration weiter; der Bestätigungston und die Substitution `confirm_sound` benötigen Firmware 0.1.22. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
 
 Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
 
@@ -112,9 +121,9 @@ Horizontal wischen wechselt zyklisch durch sechs Ansichten. Die Anzeige verwende
 
 | Ansicht | Anzeige und Bedienung |
 |---|---|
-| Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; tippen für Assist |
+| Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; tippen für Assist, nach oben oder unten wischen wechselt zwischen Uhrzeit und Sternzeit |
 | Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat |
-| Wecker | Titel oben wechselt den Wecker; POD/BLE wählt den Modus; TAGE wechselt das Tagesmuster; −5/+5 stellt die Zeit; Feld unten rechts schaltet AN/AUS |
+| Wecker | Titel oben wechselt den Wecker; POD/BLE wählt den Modus; TAGE wechselt das Tagesmuster; auf den Stunden oder Minuten nach oben oder unten wischen stellt sie, −5/+5 ändert die Zeit um fünf Minuten; Feld unten rechts schaltet AN/AUS |
 | Ortung | Drehender 3D-Würfel oder Deckliste, Karte und Zoom; siehe unten |
 | Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag |
 | Über | Firmwareversion und ESPHome-Version |
@@ -136,6 +145,10 @@ Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber
 Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an der vermuteten Position. Hat eine Person mehrere Beacons, erscheinen nur die mit Empfang. Wird keiner empfangen, bleibt der zuletzt empfangene als Ziel wählbar. Ein gewähltes Deck bleibt stehen, bis erneut gewischt, der Beacon gewechselt oder die Ansicht verlassen wird. Unten steht dann, auf welchem Deck sich das Ziel befindet.
 
 Das blaue Feld links zeigt, wie viele Anker den Beacon empfangen, z. B. 4/6. Gefüllte Sterne sind empfangende Anker, leere empfangen den Beacon gerade nicht. Ein Ziel mit weißem Punkt ist eine gemessene Position, ein leerer Ring nur eine Näherung. Nach zwei Minuten ohne Berührung kehrt die Anzeige zur Uhr zurück. Die Einrichtung beschreibt Abschnitt 9.
+
+### Sternzeit
+
+Die ersten beiden Ziffern sind das Jahr, der Rest ist der vergangene Anteil des Jahres von 0 bis 999,9. Beispiel: 24.12.2026, 14:46 Uhr = 26979.8. Der Pod merkt sich die Auswahl.
 
 ### Lautstärke der Signaltöne
 
@@ -184,9 +197,9 @@ Die „Mikrofon Pegelautomatik“ hält die Verstärkung zwischen 36 und 54 dB. 
 
 ## 7. Wecker
 
-Drei lokale Zeitpläne pro Pod sind in den Geräteeinstellungen und auf dem Weckerbildschirm verfügbar. Zeitwert ist die Minute des Tages (390 = 06:30). Tagesmaske: Montag = 1, Dienstag = 2, Mittwoch = 4, Donnerstag = 8, Freitag = 16, Samstag = 32, Sonntag = 64. 0 bedeutet einmalig, 31 Mo–Fr, 96 Wochenende, 127 täglich. Die Touch-Auswahl schaltet zwischen diesen vier Mustern; individuelle Kombinationen sind unter den HA-Entitäten einstellbar. Nach einmaligem Auslösen wird der betreffende Plan deaktiviert.
+Drei lokale Zeitpläne pro Pod sind in den Geräteeinstellungen und auf dem Weckerbildschirm verfügbar. Zeitwert ist die Minute des Tages (390 = 06:30). Tagesmaske: Montag = 1, Dienstag = 2, Mittwoch = 4, Donnerstag = 8, Freitag = 16, Samstag = 32, Sonntag = 64. 0 bedeutet einmalig, 31 Mo–Fr, 96 Wochenende, 127 täglich. Die Touch-Auswahl schaltet zwischen diesen vier Mustern; individuelle Kombinationen sind unter den HA-Entitäten einstellbar. Nach einmaligem Auslösen wird der betreffende Plan deaktiviert. Eine geänderte Weckzeit gilt auch am selben Tag, wenn der Plan heute schon geklingelt hat.
 
-Der Alarm beginnt mit einem Viertel der eingestellten „Wecker Lautstaerke“ und erreicht nach 90 Sekunden den vollen Wert; STOP beendet ihn und „5 min“ aktiviert Schlummern. Nach fünf Minuten ununterbrochenem Klingeln endet er automatisch. Er klingelt auch bei stummgeschaltetem oder leise gestelltem Lautsprecher; danach gelten dessen Einstellungen wieder.
+Der Alarm beginnt mit der Hälfte der eingestellten „Wecker Lautstaerke“ und erreicht nach 30 Sekunden den vollen Wert; STOP beendet ihn und „5 min“ aktiviert Schlummern. Nach fünf Minuten ununterbrochenem Klingeln endet er automatisch. Er klingelt auch bei stummgeschaltetem oder leise gestelltem Lautsprecher; danach gelten dessen Einstellungen wieder.
 
 Jeder Plan kann Pod oder Beacon verwenden. Bei Beacon-Modus muss die Entität „AKUDIKO Wecker Beacon-ID“ den passenden zentral registrierten Beacon enthalten. Wenn die Integration keine ausreichend plausible frische Position erhält, der nächste Pod nicht ausdrücklich erlaubt oder nicht erreichbar ist oder keine Startbestätigung kommt, klingelt nach etwa fünf Sekunden der ursprüngliche Pod. Bei unklarer Netzwerklage können beide Pods klingeln; es ist keine garantierte akustische Empfangsbestätigung. Keine Router- oder Internetausfälle können durch einen Beacon behoben werden. Ohne gültige Uhrzeit (insbesondere nach Stromverlust ohne HA-Zeitsynchronisation) kann ein lokaler Wecker nicht zuverlässig auslösen.
 
@@ -287,4 +300,4 @@ In den AKUDIKO-Optionen „Wetterquelle für die Pods“ eine Wetter-Entität w�
 
 In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren Pods Rot aus. Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. Pods, die sich wieder verbinden, übernehmen den aktiven Alarm.
 
-Die mitgelieferten roten und gelben Töne sowie der Bestätigungston sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound` und `confirm_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Originale Serien-Tondateien sind nicht Bestandteil des Pakets. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.
+Die mitgelieferten roten und gelben Töne sowie der Bestätigungston sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound` und `confirm_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Der Weckton `alarm.wav` stammt vom Betreiber und ist kein eigenes Signal des Projekts; vor einer Veröffentlichung die Nutzungsrechte klären. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.

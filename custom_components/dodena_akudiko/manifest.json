@@ -1,9 +1,10 @@
 {
   "domain": "dodena_akudiko",
   "name": "DODENA AKUDIKO",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "config_flow": true,
   "dependencies": [
+    "conversation",
     "esphome",
     "llm"
   ],

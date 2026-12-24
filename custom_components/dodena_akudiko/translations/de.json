@@ -24,6 +24,7 @@
           "pi_anchor": "Raspberry Pi Anker",
           "room": "Räume für die Ortungskarte",
           "weather": "Wetterquelle für die Pods",
+          "voice": "Sprachassistent und Sprachmodell",
           "alarm": "Hausalarm und Flurlicht"
         }
       },
@@ -146,6 +147,13 @@
           "weather": "Wetter-Entität"
         }
       },
+      "voice": {
+        "title": "Sprachassistent",
+        "description": "Die AKUDIKO-Unterhaltung führt „Licht an“ und „Licht aus“ sofort selbst aus. Alle anderen Sätze beantwortet das hier gewählte Sprachmodell, z. B. Mistral. Danach unter Einstellungen → Sprachassistenten beim Assistenten der Pods „AKUDIKO“ als Konversationsagent wählen.",
+        "data": {
+          "conversation_agent": "Sprachmodell"
+        }
+      },
       "alarm": {
         "title": "Hausalarm",
         "description": "Zusätzlicher Alarm, kein Ersatz für Rauchwarnmelder. Roter Alarm wird bei Rauch ausgelöst; Rücksetzung manuell. Flurlicht bleibt bei Rücksetzung an.",
@@ -175,7 +183,8 @@
       "room_outline": "Umriss ungültig. Breite und Tiefe müssen zwischen 0,5 und 100 m liegen.",
       "room_limit": "Es sind höchstens 40 Räume möglich.",
       "alarm_invalid": "Rauchmelder oder Licht ungültig.",
-      "weather_source": "Diese Wetter-Entität ist nicht verfügbar oder liefert keine stündliche und tägliche Vorhersage."
+      "weather_source": "Diese Wetter-Entität ist nicht verfügbar oder liefert keine stündliche und tägliche Vorhersage.",
+      "agent_invalid": "Bitte ein Sprachmodell wählen, nicht Home Assistant oder AKUDIKO selbst."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Pods gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",

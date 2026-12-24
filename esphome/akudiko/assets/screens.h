@@ -6,6 +6,7 @@
 #include <string>
 #include "esphome/components/font/font.h"
 #include "alarm_schedule.h"
+#include "alarm_editor.h"
 #include "lcars.h"
 
 // Contents of all views. The firmware fills State from its entities; this file
@@ -28,7 +29,9 @@ struct State {
   std::string status;              // short text in the lower right segment
 
   int next_alarm{-1};              // minute of the day, -1 = none
+  float stardate{NAN};             // shown instead of the time if finite
   int slot{0}, alarm_minute{0}, alarm_days{0};
+  akudiko_alarm::Field alarm_field{akudiko_alarm::Field::none};  // being changed by swiping
   bool alarm_enabled{false}, alarm_beacon{false};
 
   bool climate_ready{false}, climate_adjustable{false}, climate_busy{false};
@@ -196,8 +199,9 @@ class Screen {
 
   void home() {
     frame(standard_palette, "AKUDIKO", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "--.--.", s_.status);
-    heading(upper(s_.profile));
-    big(clock());
+    const bool stardate = s_.time_valid && std::isfinite(s_.stardate);
+    heading(upper(s_.profile), stardate ? "STERNZEIT" : "");
+    big(stardate ? format("%.1f", s_.stardate) : clock());
     draw_bar(it_, *color_, s_.time_valid ? s_.second / 6 + 1 : 0);
     row(s_.time_valid ? weekday_name(s_.weekday) : "--",
         s_.next_alarm < 0 ? "KEIN WECKER" : format("WECKER %02d:%02d", s_.next_alarm / 60, s_.next_alarm % 60));
@@ -234,6 +238,18 @@ class Screen {
         s_.mic_result ? "CLIP " + decimal(s_.mic_clip) : "CLIP --");
   }
 
+  // The part that is being changed by swiping is highlighted.
+  void alarm_time() {
+    using akudiko_alarm::Field;
+    const std::string hours = format("%02d", s_.alarm_minute / 60), minutes = format("%02d", s_.alarm_minute % 60);
+    if (s_.alarm_field == Field::none) return big(hours + ":" + minutes);
+    const auto part = [&](int x, const std::string &value, bool changed) {
+      text(x, 123, font_.big, changed ? color_->value : color_->label, TextAlign::BASELINE_LEFT, value);
+    };
+    part(left, hours, s_.alarm_field == Field::hours);
+    part(left + width(font_.big, hours), ":", false);
+    part(left + width(font_.big, hours + ":"), minutes, s_.alarm_field == Field::minutes);
+  }
   void alarm_settings() {
     const int days = s_.alarm_days;
     frame(standard_palette, format("WECKER %d/3", s_.slot + 1), clock(), s_.alarm_enabled ? "AN" : "AUS",
@@ -244,7 +260,7 @@ class Screen {
     }
     text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, "TAGE", color_->highlight);
     heading(days == 0 ? "EINMALIG" : days == 127 ? "TÄGLICH" : days == 31 ? "MO–FR" : days == 96 ? "SA–SO" : "WOCHENTAGE");
-    big(format("%02d:%02d", s_.alarm_minute / 60, s_.alarm_minute % 60));
+    alarm_time();
     // Seven weekday segments, Monday first.
     for (int day = 0; day < 7; ++day)
       it_.filled_rectangle(left + day * 21, 137, 18, 12, days & (1 << day) ? color_->bar : color_->bar_off);

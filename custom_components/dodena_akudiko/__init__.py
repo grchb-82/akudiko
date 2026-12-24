@@ -16,7 +16,7 @@ from .llm_api import AkudikoAPI
 from .policy import Denied
 
 
-PLATFORMS = [Platform.DEVICE_TRACKER]
+PLATFORMS = [Platform.CONVERSATION, Platform.DEVICE_TRACKER]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
