@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.1.21**
-- Home Assistant custom integration: **0.1.6**
+- Home Assistant custom integration: **0.1.7**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -72,15 +72,15 @@ Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am Pod bereit, z. B
 
 ### Anfragen zur eigenen Person
 
-„Zeige mir, wo ich bin“ öffnet die Ortung mit dem eigenen Beacon, „Wo bin ich?“ wird gesprochen beantwortet. Als eigener Beacon gilt der, der dem gefragten Pod am nächsten ist. Die Stimme wird nicht erkannt: Liegt ein fremder Beacon näher, wird dieser verwendet. Berücksichtigt werden nur Beacons und Pods mit freigegebener Ortungsansicht (Abschnitt 9). Bei der gesprochenen Antwort erhält das Sprachmodell Name, Raum und Deck dieser Person.
+„Zeige mir, wo ich bin“ öffnet die Ortung mit dem eigenen Beacon, „Wo bin ich?“ wird gesprochen beantwortet. Als eigener Beacon gilt der, der dem gefragten Pod am nächsten ist. Die Stimme wird nicht erkannt: Liegt ein fremder Beacon näher, wird dieser verwendet. Berücksichtigt werden nur Beacons und Pods mit freigegebener Ortungsansicht (Abschnitt 9). Bei der gesprochenen Antwort erhält das Sprachmodell Name, Raum, Deck und die Angabe, ob der Raum unsicher ist.
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.21 / 0.1.6
+## 5. Update auf 0.1.21 / 0.1.7
 
 Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
 
-Dieses Update setzt 0.1.20 / 0.1.5 voraus. Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
+Für Pods mit Firmware 0.1.21 genügt die Aktualisierung der Integration. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
 
 Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
 
@@ -219,13 +219,24 @@ Distanzanzeige nur bei kalibriertem Beacon; RSSI-Distanz ist eine Näherung. Fü
 
 | Vorhandene Anker | Anzeige |
 |---|---|
-| Ein Anker mit Deck | Deck; Raum des Ankers bei höchstens 4 m Entfernung |
+| Ein Anker mit Deck | Deck und Raum des Ankers; bei mehr als etwa 4 m Entfernung als unsicher gekennzeichnet |
 | Zwei Anker mit Koordinaten auf dem Deck | Zusätzlich angenäherter Ort (Ring) |
 | Drei oder mehr Anker mit Koordinaten auf dem Deck, nicht auf einer Linie, und kalibrierter Beacon | Gemessene Position mit geschätzter Abweichung |
 
 Das Deck ist das des Ankers mit dem stärksten Empfang. Wände, Decken und Körper dämpfen das Signal; Abweichungen von mehreren Metern oder ein falsches Deck sind möglich. Die Ansicht eignet sich nicht für Sicherheits- oder Aufsichtszwecke. Der Beacon-Wecker verwendet weiterhin seine strengere eigene Berechnung.
 
 Home Assistant sendet Orte nur an Pods mit geöffneter Ortungsansicht. Diese Übertragung wird nicht im Verlauf gespeichert; der Pod verwirft sie beim Schließen der Ansicht. Räume werden nur gespeichert, wenn für den Beacon ein Gerätetracker aktiviert ist.
+
+Ohne Daten nennt der Pod den Grund:
+
+| Anzeige | Abhilfe |
+|---|---|
+| NICHT EINGETRAGEN | Pod in AKUDIKO hinzufügen (Abschnitt 3) |
+| RAUM PRÜFEN | Der Bereich des Pods in Home Assistant und in AKUDIKO muss übereinstimmen, als Gemeinschaftsraum oder Privatquartier eingetragen sein und darf nur einen Pod enthalten |
+| POD AKTUALISIEREN | Firmware ab 0.1.21 installieren |
+| NICHT FREIGEGEBEN | „Ortungsansicht auf diesem Pod freigeben“ aktivieren |
+| KEIN BEACON FREI | „Ort dieses Beacons auf freigegebenen Pods anzeigen“ aktivieren |
+| WARTE AUF HA | Integration ist nicht geladen oder älter als 0.1.6: aktualisieren und Home Assistant neu starten |
 
 ### Beacon einer Person zuordnen
 
@@ -235,10 +246,13 @@ Home Assistant sendet Orte nur an Pods mit geöffneter Ortungsansicht. Diese Üb
 | Zustand | Bedeutung |
 |---|---|
 | Name des Raums | Raum ist bekannt |
-| Zuhause | Beacon wird empfangen, Raum ist unbekannt |
+| Name des Raums (unsicher) | Raum ist nur vermutet, siehe unten |
+| Zuhause | Beacon wird empfangen, dem Anker ist kein Raum zugeordnet |
 | Abwesend | Seit drei Minuten kein Empfang |
 
 Die Person übernimmt den Raum als Zustand und zählt weiterhin zur Zone „Zuhause“, auch wenn zusätzlich das Handy zugeordnet ist. Ohne Empfang des Beacons gilt wieder das Handy. Ein neuer Raum wird erst übernommen, wenn er sich 30 Sekunden lang bestätigt.
+
+**Unsichere Ortung:** Der Raum des nächsten Pods wird auch dann übermittelt, wenn dieser mehr als etwa 4 m entfernt oder der Beacon nicht kalibriert ist. Er ist dann gekennzeichnet: im Gerätetracker als „Küche (unsicher)“, auf dem Pod als „KÜCHE?“, in der Sprachantwort mit „vermutlich“. Auch ein Wechsel zwischen sicher und unsicher gilt im Gerätetracker erst nach 30 Sekunden. Die Attribute `room` (Raumname ohne Zusatz) und `unsure` eignen sich für Automationen; ein Vergleich des Zustands mit „Küche“ trifft bei unsicherer Ortung nicht zu.
 
 **Bestehende Automationen prüfen:** Wer den Zustand der Person mit „home“ vergleicht, erhält jetzt z. B. „Küche“. Stattdessen die Zone „Zuhause“ abfragen. Für andere Personen den Gerätetracker nur mit deren Einverständnis aktivieren, da Home Assistant den Raumverlauf speichert.
 

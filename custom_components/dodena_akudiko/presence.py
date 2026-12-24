@@ -21,6 +21,8 @@ class Stay:
     deck: int | None = None
     candidate: str | None = None
     since: float = 0.0
+    unsure: bool = False
+    doubted: float | None = None   # since when the certainty differs
 
 
 def tracked(options: dict) -> list[str]:
@@ -48,19 +50,20 @@ class Presence:
         self.stays = {label: stay for label, stay in self.stays.items() if label in labels}
         for label in labels:
             place = self.m.location.place(label)
-            self.observe(label, place.area, place.deck, bool(place.levels), now)
+            self.observe(label, place.area, place.deck, bool(place.levels), now, place.unsure)
         for listener in self.listeners:
             listener()
 
-    def observe(self, label, area, deck, heard, now):
+    def observe(self, label, area, deck, heard, now, unsure=False):
         stay = self.stays.setdefault(label, Stay(received=now))
         if not heard:
             if now - stay.received >= AWAY:
                 self.stays[label] = Stay(received=stay.received, present=False)
             return
         stay.received = now
+        known = stay.area
         if not stay.present:
-            stay.present, stay.area, stay.candidate = True, area, area
+            stay.present, stay.area, stay.candidate, stay.unsure = True, area, area, unsure
         elif area == stay.area:
             stay.candidate = area
         elif area != stay.candidate:
@@ -69,6 +72,19 @@ class Presence:
             stay.area = area
         if stay.candidate == stay.area:
             stay.deck = deck
+        self.certainty(stay, area, unsure, now, moved=stay.area != known)
+
+    @staticmethod
+    def certainty(stay, area, unsure, now, moved):
+        """A new room brings its certainty; otherwise a change has to persist, too."""
+        if moved:
+            stay.unsure, stay.doubted = unsure, None
+        elif area != stay.area or unsure == stay.unsure:
+            stay.doubted = None
+        elif stay.doubted is None:
+            stay.doubted = now
+        elif now - stay.doubted >= SETTLE:
+            stay.unsure, stay.doubted = unsure, None
 
     def person(self, label) -> str | None:
         """Person to whom the device tracker of a beacon belongs."""

@@ -134,7 +134,9 @@ class MeTool(PodTool):
     name = "akudiko_me"
     description = (
         "Name, room and deck of the person who is presumably speaking, derived from the beacon closest "
-        "to the requesting pod. Without a received beacon, say that no beacon is received."
+        "to the requesting pod. Without a received beacon, say that no beacon is received. "
+        "If unsure is true, say that the person is presumably there, in German for example "
+        "'Du bist vermutlich in der Küche.'"
     )
     parameters = vol.Schema({})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)

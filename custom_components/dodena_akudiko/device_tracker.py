@@ -62,12 +62,13 @@ class BeaconTracker(BaseScannerEntity):
             manufacturer="DODENA", model="Beacon", name=f"Beacon {label}")
         self.shown = self.contents()
 
-    def contents(self) -> tuple[bool | None, str, int | None]:
-        """Presence, name of the room and deck."""
+    def contents(self) -> tuple[bool | None, str, int | None, bool]:
+        """Presence, name of the room, deck and whether the room is doubtful."""
         stay = self.presence.stays.get(self.label)
         if stay is None or not stay.present:
-            return (stay.present if stay else None), "", None
-        return True, self.presence.m.location.area_name(stay.area) if stay.area else "", stay.deck
+            return (stay.present if stay else None), "", None, False
+        room = self.presence.m.location.area_name(stay.area) if stay.area else ""
+        return True, room, stay.deck, bool(room) and stay.unsure
 
     @callback
     def publish(self) -> None:
@@ -84,9 +85,10 @@ class BeaconTracker(BaseScannerEntity):
     @property
     def state(self) -> str | None:
         """The person takes this state over and still counts as being at home."""
-        return self.shown[1] or super().state
+        _, room, _, unsure = self.shown
+        return (f"{room} (unsicher)" if unsure else room) or super().state
 
     @property
     def extra_state_attributes(self) -> dict:
-        _, room, deck = self.shown
-        return {"room": room or None, "deck": deck}
+        _, room, deck, unsure = self.shown
+        return {"room": room or None, "deck": deck, "unsure": unsure}

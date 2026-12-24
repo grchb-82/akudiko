@@ -13,7 +13,7 @@ import re
 
 from .anchors import distance
 from .const import (
-    FAST_SCAN_NAME, LOCATION_PLAN_NAME, LOCATION_POSITION_NAME, LOCATION_VIEW_NAME,
+    FAST_SCAN_NAME, LOCATION_PLAN_NAME, LOCATION_POSITION_NAME, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME,
 )
 from .policy import Denied
 
@@ -78,6 +78,7 @@ class Place:
     levels: dict
     ranges: dict
     by_deck: dict
+    unsure: bool = False   # room named although it cannot be relied on
 
 
 def clean(text: str, length: int) -> str:
@@ -182,6 +183,9 @@ class Location:
             if views[pod] is None:
                 self.sent.pop(pod, None)
         opened = {pod: view for pod, view in views.items() if view is not None}
+        for pod in list(opened):
+            if await self.explain(pod):
+                del opened[pod]
         for pod, (index, chosen_deck) in opened.items():
             plan, position = self.texts(pod, index, chosen_deck)
             if self.sent.get(pod) != plan and await self._send(pod, LOCATION_PLAN_NAME, plan):
@@ -192,10 +196,39 @@ class Location:
             self.fast_scan_at = now
             await asyncio.gather(*(self._press_fast_scan(pod) for pod in pods))
 
-    def _entity(self, pod, domain, name):
-        """Entity object of a registered, reachable pod."""
+    def obstacle(self, pod) -> str | None:
+        """Why a pod cannot show any location, as a text for its display."""
+        if pod not in self.c.options.get("pods", {}):
+            return "Nicht eingetragen"
+        try:
+            self.c.verify_origin(pod)
+        except Denied:
+            return "Raum prüfen"
+        # Firmware before 0.1.21 lacks this entity and cannot read the positions.
+        return None if self.has_entity(pod, "number", LOCATION_TARGET_NAME) else "Pod aktualisieren"
+
+    def has_entity(self, pod, domain, name) -> bool:
+        """Whether the firmware offers an entity, even if it has been disabled."""
+        from homeassistant.helpers import entity_registry as er
+        entries = er.async_entries_for_device(er.async_get(self.c.hass), pod, include_disabled_entities=True)
+        return any(e.platform == "esphome" and e.domain == domain
+                   and (getattr(e, "original_name_unprefixed", None) or e.original_name) == name for e in entries)
+
+    async def explain(self, pod) -> bool:
+        """Name the obstacle on the display instead of leaving the pod waiting."""
+        message = self.obstacle(pod)
+        if message is None:
+            return False
+        self.sent.pop(pod, None)
+        # The text contains no location, so the pod needs no verified room.
+        await self._send(pod, LOCATION_POSITION_NAME, f"!{message}", verified=False)
+        return True
+
+    def _entity(self, pod, domain, name, verified=True):
+        """Entity object of a reachable pod; everything but a hint needs a verified room."""
         from .coordinator import pod_entity
-        self.c.verify_origin(pod)
+        if verified:
+            self.c.verify_origin(pod)
         entity_id = pod_entity(self.c.hass, pod, domain, name)
         component = self.c.hass.data.get(domain)
         entity = component.get_entity(entity_id) if entity_id and component else None
@@ -203,10 +236,10 @@ class Location:
             raise Denied("pod endpoint unavailable")
         return entity
 
-    async def _send(self, pod, name, value) -> bool:
+    async def _send(self, pod, name, value, verified=True) -> bool:
         try:
             async with asyncio.timeout(3):
-                await self._entity(pod, "text", name).async_set_value(value)
+                await self._entity(pod, "text", name, verified).async_set_value(value)
             return True
         except Exception:
             _LOGGER.debug("Pod location endpoint unavailable: %s", name)
@@ -336,9 +369,11 @@ class Location:
         # Without any deck assignment the nearest anchor still names the room.
         nearest = max(on_deck or [a for a in anchors if a.id in levels], key=lambda a: levels[a.id], default=None)
         room = room_at(rooms, deck, fix.x, fix.y) if fix.kind == MEASURED else None
-        if room is None and nearest and ranges[nearest.id] <= ROOM_RANGE:
+        # A distant anchor or an uncalibrated beacon still names a room, but marked.
+        unsure = bool(nearest) and (not config.get("calibrated") or ranges[nearest.id] > ROOM_RANGE)
+        if room is None and nearest:
             room = nearest.area
-        return Place(deck, room, fix, samples, levels, ranges, by_deck)
+        return Place(deck, room, fix, samples, levels, ranges, by_deck, unsure and bool(room))
 
     def position(self, name, place, anchors, house) -> str:
         now, fix, levels, ranges, by_deck = self.m.anchors.clock(), place.fix, place.levels, place.ranges, place.by_deck
@@ -346,9 +381,12 @@ class Location:
         age = min(999, max(0, round(now - max((place.samples[a].received for a in levels), default=now))))
         bars = "".join("0" if by_deck[d] is None else str(max(1, min(5, math.ceil((by_deck[d] + 100) / 12))))
                        for d in DECKS)
+        room = clean(self.area_name(place.area), 14) if place.area else ""
+        if room and place.unsure:
+            room += "?"
         return "|".join((
             clean(name, 14), "" if place.deck is None else str(DECKS.index(place.deck)),
-            clean(self.area_name(place.area), 14) if place.area else "", str(fix.kind),
+            room, str(fix.kind),
             str(int(at[:2])) if at else "", str(int(at[2:])) if at else "",
             str(round(fix.error * 10)) if fix.kind == MEASURED else "", str(age),
             f"{len(levels)}/{len(anchors)}", bars,

@@ -171,7 +171,8 @@ class Coordinator:
             return {"result": "no beacon received"}
         place = location.place(beacon)
         return {"name": self.management.presence.person_name(beacon) or beacon,
-                "room": location.area_name(place.area) if place.area else None, "deck": place.deck}
+                "room": location.area_name(place.area) if place.area else None, "deck": place.deck,
+                "unsure": place.unsure}
 
     async def deny_voice(self, pod_id: str | None, context: Context | None) -> None:
         # Feedback must never address any other pod. Even an unclassified but
@@ -215,9 +216,12 @@ class Coordinator:
         if not entity or not entity.device_id or entity.platform != "esphome" or entity.disabled_by:
             return
         pod_id = entity.device_id
-        if pod_id not in self.options.get("pods", {}):
-            return
         original_name = getattr(entity, "original_name_unprefixed", None) or entity.original_name
+        if pod_id not in self.options.get("pods", {}):
+            if (original_name == LOCATION_VIEW_NAME and new.state not in {"", "unknown", "unavailable"}
+                    and pod_is_valid(self.hass, pod_id)):
+                self.hass.async_create_task(self.management.location.explain(pod_id))
+            return
         if new.domain == "sensor" and original_name == MEASUREMENT_NAME:
             self.management.record_pod(pod_id, new)
             self.management.presence.update()
