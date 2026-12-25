@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er, intent
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from . import voice_log
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN
 from .policy import Denied
 from .sentences import alarm_command, call_command, light_command
@@ -59,13 +60,19 @@ class AkudikoAgent(conversation.ConversationEntity):
 
     async def _async_handle_message(self, user_input: conversation.ConversationInput,
                                     chat_log: conversation.ChatLog) -> conversation.ConversationResult:
+        pod = user_input.device_id
+        voice_log.write(self.coordinator, pod, f"Erkannt: {user_input.text!r}")
         answer = await self.own_answer(user_input)
         if answer is None:
             if self.model:
-                return await self.ask_model(user_input)
+                result = await self.ask_model(user_input)
+                speech = result.response.speech.get("plain", {}).get("speech")
+                voice_log.write(self.coordinator, pod, f"Antwort des Sprachmodells: {speech!r}")
+                return result
             answer = "In AKUDIKO ist kein Sprachmodell ausgewählt."
         # The markers for the pod do not belong into the history of the language model.
         note = {CONFIRMED: "Erledigt.", DENIED: "Abgelehnt."}.get(answer, answer)
+        voice_log.write(self.coordinator, pod, f"Antwort von AKUDIKO ohne Sprachmodell: {note!r}")
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=user_input.agent_id, content=note))
         response = intent.IntentResponse(language=user_input.language)
@@ -83,7 +90,9 @@ class AkudikoAgent(conversation.ConversationEntity):
             if command := alarm_command(user_input.text):
                 return await self.set_alarm(pod, *command)
             if name := call_command(user_input.text):
-                return self.call(pod, name)
+                # "Kannst du Lukas anrufen" names nobody; the model understands it.
+                if self.model is None or self.coordinator.management.calls.known(name):
+                    return self.call(pod, name)
         except (Denied, HomeAssistantError, TimeoutError) as err:
             _LOGGER.warning("Command of a pod could not be carried out: %s", err or type(err).__name__)
             await self.coordinator.deny_voice(pod, user_input.context)

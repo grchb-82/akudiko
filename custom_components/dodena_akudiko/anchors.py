@@ -4,6 +4,8 @@ import math
 import time
 
 MAX_AGE = 40.0
+# A call may still go to the pod that received a person up to this long ago.
+RECENT_AGE = 600.0
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,7 @@ class Anchors:
         self.clock = clock
         self.samples: dict[tuple[str, str], Sample] = {}
         self.last: dict[str, float] = {}  # latest reception of a beacon by any anchor
+        self.heard: dict[tuple[str, str], tuple[float, float]] = {}  # (anchor, beacon) -> time, level
 
     def record(self, anchor, beacon, coordinates, rssi, offset=0):
         if not math.isfinite(rssi) or not -127 <= rssi <= 0 or not math.isfinite(offset):
@@ -59,6 +62,20 @@ class Anchors:
         average = .75*old.mean+.25*rssi if old and now-old.received < MAX_AGE and old.coordinates==coords else rssi
         self.samples[anchor,beacon] = Sample(anchor,beacon,coords,rssi,average,offset,now)
         self.last[beacon] = now
+        self.heard[anchor, beacon] = now, rssi + offset
+
+    def latest_anchor(self, beacons, anchors) -> str | None:
+        """Anchor that received one of these beacons last, within RECENT_AGE.
+
+        Of receptions that are about equally recent the strongest one counts.
+        """
+        now = self.clock()
+        found = [(at, level, anchor) for (anchor, beacon), (at, level) in self.heard.items()
+                 if beacon in beacons and anchor in anchors and 0 <= now - at <= RECENT_AGE]
+        if not found:
+            return None
+        newest = max(at for at, _, _ in found)
+        return max((level, anchor) for at, level, anchor in found if newest - at <= MAX_AGE)[1]
 
     def fresh(self, beacon=None):
         now = self.clock()
@@ -99,4 +116,5 @@ class Anchors:
     def clear(self, registered=()):
         """Forget all measurements; registered beacons keep their last reception."""
         self.samples.clear()
+        self.heard = {key: value for key, value in self.heard.items() if key[1] in registered}
         self.last = {beacon: at for beacon, at in self.last.items() if beacon in registered}

@@ -98,14 +98,20 @@ class Calls:
         return persons
 
     def pod_next_to(self, labels) -> str | None:
-        """Pod that receives one of these beacons strongest at the moment."""
+        """Pod that receives one of these beacons strongest, otherwise the one that received it last."""
         levels = {}
         for label in labels:
             for sample in self.m.anchors.fresh(label):
                 if sample.anchor in self.c.options.get("pods", {}):
                     level = sample.rssi + sample.offset
                     levels[sample.anchor] = max(level, levels.get(sample.anchor, level))
-        return max(levels, key=levels.get, default=None)
+        if levels:
+            return max(levels, key=levels.get)
+        return self.m.anchors.latest_anchor(labels, self.c.options.get("pods", {}))
+
+    def known(self, name: str) -> bool:
+        """Whether a spoken name is a person or a room."""
+        return self.target(name)[0] is not None
 
     def caller_name(self, pod) -> str:
         """Person closest to the calling pod, otherwise the room of the pod."""

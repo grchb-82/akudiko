@@ -171,9 +171,10 @@
       },
       "voice": {
         "title": "Sprachassistent",
-        "description": "Die AKUDIKO-Unterhaltung führt „Licht an“ und „Licht aus“ sofort selbst aus. Alle anderen Sätze beantwortet das hier gewählte Sprachmodell, z. B. Mistral. Danach unter Einstellungen → Sprachassistenten beim Assistenten der Pods „AKUDIKO“ als Konversationsagent wählen.",
+        "description": "Die AKUDIKO-Unterhaltung führt „Licht an“ und „Licht aus“ sofort selbst aus. Alle anderen Sätze beantwortet das hier gewählte Sprachmodell, z. B. Mistral. Danach unter Einstellungen → Sprachassistenten beim Assistenten der Pods „AKUDIKO“ als Konversationsagent wählen. Das Sprachprotokoll schreibt erkannte Sätze, Aktionen und Ablehnungsgründe in das Protokoll von Home Assistant.",
         "data": {
-          "conversation_agent": "Sprachmodell"
+          "conversation_agent": "Sprachmodell",
+          "voice_log": "Sprachprotokoll"
         }
       },
       "alarm": {

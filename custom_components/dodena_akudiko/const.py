@@ -24,6 +24,7 @@ SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Über")
 DENIED = "AKUDIKO_DENIED"
 CONFIRMED = "AKUDIKO_OK"
 AGENT_OPTION = "conversation_agent"
+VOICE_LOG_OPTION = "voice_log"
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
 IP_NAME = "AKUDIKO IP Adresse"

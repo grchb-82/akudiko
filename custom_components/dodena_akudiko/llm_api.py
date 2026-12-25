@@ -11,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 
+from . import voice_log
 from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, SCREENS
 from .coordinator import Coordinator
 from .policy import Denied
@@ -32,6 +33,7 @@ PROMPT = (
     "for example 'zeige mir, wo ich bin', or with the name as person, for example 'zeige mir, wo Anna ist'. "
     "For spoken answers call akudiko_me for 'wo bin ich' or 'wer bin ich', and akudiko_where for other persons. "
     "For the alarm clocks of the pod use akudiko_alarm without akudiko_list. "
+    "To call or phone a person or a room use akudiko_call without akudiko_list. "
     "If a tool returns say, answer with exactly that text. "
     "General non-device questions can be answered normally."
 )
@@ -57,7 +59,18 @@ class PodTool(llm.Tool):
     def __init__(self, coordinator: Coordinator) -> None:
         self.coordinator = coordinator
 
-    async def rejected(self, context: llm.LLMContext) -> llm.ToolResult:
+    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                         llm_context: llm.LLMContext) -> llm.ToolResult:
+        """Carry out the tool and note call and outcome in the voice log."""
+        result = await self.run(hass, tool_input, llm_context)
+        outcome = {key: result.data[key] for key in ("result", "say") if key in result.data} or "ok"
+        voice_log.write(self.coordinator, llm_context.device_id,
+                        f"Werkzeug {tool_input.tool_name} {tool_input.tool_args}: {outcome}")
+        return result
+
+    async def rejected(self, context: llm.LLMContext, reason: object) -> llm.ToolResult:
+        voice_log.write(self.coordinator, context.device_id,
+                        f"Abgelehnt: {str(reason) or type(reason).__name__}")
         await self.coordinator.deny_voice(context.device_id, context.context)
         return llm.ToolResult(data={"result": DENIED}, error=True)
 
@@ -73,12 +86,12 @@ class ListTool(PodTool):
     parameters = vol.Schema({})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
             return llm.ToolResult(data={"entities": self.coordinator.list_entities(llm_context.device_id)})
-        except Denied:
-            return await self.rejected(llm_context)
+        except Denied as err:
+            return await self.rejected(llm_context, err)
 
 
 class ReadTool(PodTool):
@@ -87,13 +100,13 @@ class ReadTool(PodTool):
     parameters = vol.Schema({vol.Required("entity_id"): str})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
             return llm.ToolResult(data=self.coordinator.get_state(
                 llm_context.device_id, tool_input.tool_args["entity_id"]))
-        except (Denied, KeyError):
-            return await self.rejected(llm_context)
+        except (Denied, KeyError) as err:
+            return await self.rejected(llm_context, err)
 
 
 # Argument that belongs to an operation; turning on and off needs none.
@@ -117,8 +130,8 @@ class CommandTool(PodTool):
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
         args = tool_input.tool_args
         try:
             wanted = ARGUMENTS.get(args["operation"])
@@ -127,8 +140,8 @@ class CommandTool(PodTool):
             await self.coordinator.command(
                 llm_context.device_id, args["entity_id"], args["operation"],
                 value=args.get(wanted), context=llm_context.context)
-        except (Denied, HomeAssistantError, KeyError):
-            return await self.rejected(llm_context)
+        except (Denied, HomeAssistantError, KeyError) as err:
+            return await self.rejected(llm_context, err)
         return self.done(llm_context)
 
 
@@ -145,14 +158,14 @@ class LightsTool(PodTool):
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
         args = tool_input.tool_args
         try:
             count = await self.coordinator.room_lights(
                 llm_context.device_id, args["operation"], args.get("room"), llm_context.context)
-        except (Denied, HomeAssistantError, KeyError):
-            return await self.rejected(llm_context)
+        except (Denied, HomeAssistantError, KeyError) as err:
+            return await self.rejected(llm_context, err)
         if not count and (problem := self.coordinator.light_problem(llm_context.device_id, args.get("room"))):
             return llm.ToolResult(data={"result": "not possible", "say": problem})
         if not count:
@@ -175,8 +188,8 @@ class AlarmTool(PodTool):
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
         args, pod = tool_input.tool_args, llm_context.device_id
         alarms, operation, slot = self.coordinator.management.alarms, args["operation"], args.get("number")
         try:
@@ -187,8 +200,8 @@ class AlarmTool(PodTool):
                 text = await alarms.set(pod, slot, int(hours) * 60 + int(minutes))
             else:
                 text = await alarms.switch(pod, slot, operation == "on")
-        except (Denied, HomeAssistantError, TimeoutError, KeyError):
-            return await self.rejected(llm_context)
+        except (Denied, HomeAssistantError, TimeoutError, KeyError) as err:
+            return await self.rejected(llm_context, err)
         return llm.ToolResult(data={"result": "ok", "say": text}) if text else self.done(llm_context)
 
 
@@ -207,14 +220,14 @@ class ShowTool(PodTool):
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
             await self.coordinator.show_screen(llm_context.device_id, tool_input.tool_args["page"],
                                                tool_input.tool_args.get("own_location", False),
                                                tool_input.tool_args.get("person"))
-        except (Denied, HomeAssistantError, TimeoutError, KeyError):
-            return await self.rejected(llm_context)
+        except (Denied, HomeAssistantError, TimeoutError, KeyError) as err:
+            return await self.rejected(llm_context, err)
         return self.done(llm_context)
 
 
@@ -229,12 +242,12 @@ class MeTool(PodTool):
     parameters = vol.Schema({})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
             return llm.ToolResult(data=self.coordinator.own_location(llm_context.device_id))
-        except Denied:
-            return await self.rejected(llm_context)
+        except Denied as err:
+            return await self.rejected(llm_context, err)
 
 
 class WhereTool(PodTool):
@@ -248,13 +261,34 @@ class WhereTool(PodTool):
     parameters = vol.Schema({vol.Required("person"): str})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
             return llm.ToolResult(data=self.coordinator.person_location(
                 llm_context.device_id, tool_input.tool_args["person"]))
-        except (Denied, KeyError):
-            return await self.rejected(llm_context)
+        except (Denied, KeyError) as err:
+            return await self.rejected(llm_context, err)
+
+
+class CallTool(PodTool):
+    name = "akudiko_call"
+    description = (
+        "Only if the user explicitly asks to call or phone somebody: start a voice call from the requesting pod "
+        "to a person or to the pod of a room. Give only the name of the person or room as target. "
+        "The other side has to accept the call."
+    )
+    parameters = vol.Schema({vol.Required("target"): str})
+    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=False, open_world=False)
+
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
+        try:
+            problem = self.coordinator.management.calls.place(llm_context.device_id, tool_input.tool_args["target"])
+        except (Denied, HomeAssistantError, KeyError) as err:
+            return await self.rejected(llm_context, err)
+        if problem:
+            return llm.ToolResult(data={"result": "not possible", "say": problem[0].upper() + problem[1:]})
+        return self.done(llm_context)
 
 
 class DenyTool(PodTool):
@@ -262,9 +296,9 @@ class DenyTool(PodTool):
     description = "Signal that a request could not be completed; play only the requesting pod's denial tone."
     parameters = vol.Schema({})
 
-    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                         llm_context: llm.LLMContext) -> llm.ToolResult:
-        return await self.rejected(llm_context)
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
+        return await self.rejected(llm_context, "the model declined the request")
 
 
 class AkudikoAPI(llm.API):
@@ -277,5 +311,6 @@ class AkudikoAPI(llm.API):
         return llm.APIInstance(
             api=self, api_prompt=prompt(room, tone, dt_util.now()), llm_context=llm_context,
             tools=[tool(self.coordinator) for tool in (
-                ListTool, ReadTool, CommandTool, LightsTool, AlarmTool, ShowTool, MeTool, WhereTool, DenyTool)],
+                ListTool, ReadTool, CommandTool, LightsTool, AlarmTool, ShowTool, MeTool, WhereTool,
+                CallTool, DenyTool)],
         )

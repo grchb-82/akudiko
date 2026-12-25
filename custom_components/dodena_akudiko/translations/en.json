@@ -171,9 +171,10 @@
       },
       "voice": {
         "title": "Voice assistant",
-        "description": "The AKUDIKO conversation switches lights on and off at once. All other sentences are answered by the language model selected here, e.g. Mistral. Afterwards select “AKUDIKO” as conversation agent of the assistant used by the pods under Settings → Voice assistants.",
+        "description": "The AKUDIKO conversation switches lights on and off at once. All other sentences are answered by the language model selected here, e.g. Mistral. Afterwards select “AKUDIKO” as conversation agent of the assistant used by the pods under Settings → Voice assistants. The voice log writes recognised sentences, actions and reasons for rejections to the Home Assistant log.",
         "data": {
-          "conversation_agent": "Language model"
+          "conversation_agent": "Language model",
+          "voice_log": "Voice log"
         }
       },
       "alarm": {

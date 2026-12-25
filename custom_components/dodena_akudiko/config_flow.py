@@ -12,7 +12,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
 from .beacons import IBEACON, MAX_BEACONS, identity
-from .const import AGENT_OPTION, DOMAIN, READ_DOMAINS
+from .const import AGENT_OPTION, DOMAIN, READ_DOMAINS, VOICE_LOG_OPTION
 from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
 from .forecast import suitable
@@ -509,12 +509,15 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
                 errors[AGENT_OPTION] = "agent_invalid"
             else:
                 options[AGENT_OPTION] = agent or ""
+                options[VOICE_LOG_OPTION] = user_input.get(VOICE_LOG_OPTION, False)
                 return self.async_create_entry(title="", data=options)
-        suggested = user_input if user_input is not None else {AGENT_OPTION: options.get(AGENT_OPTION) or None}
+        suggested = user_input if user_input is not None else {AGENT_OPTION: options.get(AGENT_OPTION) or None,
+                                                              VOICE_LOG_OPTION: options.get(VOICE_LOG_OPTION, False)}
         excluded = [agent for agent in (own_agent(self.hass), "conversation.home_assistant") if agent]
         return self.async_show_form(step_id="voice", errors=errors, data_schema=self.add_suggested_values_to_schema(
             vol.Schema({vol.Optional(AGENT_OPTION): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="conversation", exclude_entities=excluded))}), suggested))
+                selector.EntitySelectorConfig(domain="conversation", exclude_entities=excluded)),
+                        vol.Optional(VOICE_LOG_OPTION, default=False): bool}), suggested))
 
     async def async_step_alarm(self,user_input=None):
         options=self.current
