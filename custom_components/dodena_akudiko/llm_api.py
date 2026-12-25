@@ -35,6 +35,8 @@ PROMPT = (
     "For the alarm clocks of the pod use akudiko_alarm without akudiko_list. "
     "To call or phone a person or a room use akudiko_call without akudiko_list. "
     "If a tool returns say, answer with exactly that text. "
+    "Never switch on a switch to fulfil a request about light. "
+    "In answers never use the word pod; the device is called AKUDIKO. "
     "General non-device questions can be answered normally."
 )
 CONFIRM_BY_TONE = (
@@ -166,11 +168,9 @@ class LightsTool(PodTool):
                 llm_context.device_id, args["operation"], args.get("room"), llm_context.context)
         except (Denied, HomeAssistantError, KeyError) as err:
             return await self.rejected(llm_context, err)
-        if not count and (problem := self.coordinator.light_problem(llm_context.device_id, args.get("room"))):
-            return llm.ToolResult(data={"result": "not possible", "say": problem})
         if not count:
-            return llm.ToolResult(data={"result": "no released light in this room; look for a suitable switch "
-                                                  "of this room with akudiko_list, otherwise call akudiko_deny"})
+            problem = self.coordinator.light_problem(llm_context.device_id, args.get("room"))
+            return llm.ToolResult(data={"result": "not possible", "say": problem})
         return self.done(llm_context)
 
 

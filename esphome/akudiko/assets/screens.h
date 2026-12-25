@@ -268,7 +268,7 @@ class Screen {
   void alarm_settings() {
     const int days = s_.alarm_days;
     frame(standard_palette, format("WECKER %d/3", s_.slot + 1), clock(), s_.alarm_enabled ? "AN" : "AUS",
-          s_.alarm_beacon ? "BLE" : "POD");
+          s_.alarm_beacon ? "BLE" : "HIER");
     if (!s_.alarm_enabled) {
       action_button.draw(it_, inactive);
       text(130, 214, font_.label, black, TextAlign::BASELINE_LEFT, "AUS", inactive);

@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import voice_log
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN
 from .policy import Denied
-from .sentences import alarm_command, call_command, light_command
+from .sentences import LIGHT_TOPIC, alarm_command, call_command, light_command
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
@@ -65,7 +65,14 @@ class AkudikoAgent(conversation.ConversationEntity):
         answer = await self.own_answer(user_input)
         if answer is None:
             if self.model:
-                result = await self.ask_model(user_input)
+                about_light = LIGHT_TOPIC.search(user_input.text.casefold())
+                if about_light:
+                    self.coordinator.light_requests.add(pod)
+                try:
+                    result = await self.ask_model(user_input)
+                finally:
+                    if about_light:
+                        self.coordinator.light_requests.discard(pod)
                 speech = result.response.speech.get("plain", {}).get("speech")
                 voice_log.write(self.coordinator, pod, f"Antwort des Sprachmodells: {speech!r}")
                 return result
@@ -94,7 +101,7 @@ class AkudikoAgent(conversation.ConversationEntity):
                 if self.model is None or self.coordinator.management.calls.known(name):
                     return self.call(pod, name)
         except (Denied, HomeAssistantError, TimeoutError) as err:
-            _LOGGER.warning("Command of a pod could not be carried out: %s", err or type(err).__name__)
+            _LOGGER.warning("Command of an AKUDIKO could not be carried out: %s", err or type(err).__name__)
             await self.coordinator.deny_voice(pod, user_input.context)
             return DENIED
         return None
@@ -107,7 +114,6 @@ class AkudikoAgent(conversation.ConversationEntity):
             return problem
         if await self.coordinator.room_lights(pod, operation, room, context):
             return self.done(pod)
-        # Without any light the lamp may be registered as a switch.
         return self.coordinator.light_problem(pod, room)
 
     async def set_alarm(self, pod: str, slot: int | None, operation: str, minute: int | None) -> str:

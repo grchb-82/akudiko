@@ -72,6 +72,7 @@ class Coordinator:
         self.entry = entry
         self.active = True
         self.locks: dict[str, asyncio.Lock] = {}
+        self.light_requests: set[str] = set()  # devices whose sentence about light is with the model
         self.last_event: dict[tuple[str, str], datetime] = {}
         self.modes: dict[str, str] = {}  # thermostat -> mode before it was switched off
         self.management = Management(self)
@@ -146,7 +147,7 @@ class Coordinator:
         self.verify_origin(pod_id)
         target = self.target(entity_id)
         if target.device_id in self.options.get("pods", {}):
-            raise Denied("pod management endpoints are not voice controls")
+            raise Denied("AKUDIKO settings are not voice controls")
         area = target.area or target.device_area
         if not area or not ar.async_get(self.hass).async_get_area(area):
             raise Denied("target area missing")
@@ -187,12 +188,12 @@ class Coordinator:
         """
         lock = self.locks.setdefault(pod_id, asyncio.Lock())
         if lock.locked() and not wait:
-            raise Denied("pod busy")
+            raise Denied("AKUDIKO busy")
         try:
             async with asyncio.timeout(BUSY_TIMEOUT):
                 await lock.acquire()
         except TimeoutError as err:
-            raise Denied("pod busy") from err
+            raise Denied("AKUDIKO busy") from err
         try:
             yield
         finally:
@@ -207,6 +208,9 @@ class Coordinator:
             state = self.require(pod_id, entity_id, write=True, local_only=local_only)
             domain = state.domain
             data = {"entity_id": entity_id}
+            # A heater on a plug must never be taken for a lamp.
+            if operation == "turn_on" and domain in {"switch", "input_boolean"} and pod_id in self.light_requests:
+                raise Denied("a request about light never switches on a switch")
             if operation in {"turn_on", "turn_off"} and domain in {"light", "switch", "input_boolean"} and value is None:
                 service = operation
             elif operation in {"turn_on", "turn_off"} and domain == "climate" and local_only and value is None:
@@ -263,7 +267,9 @@ class Coordinator:
                     target = self.target(entity.entity_id)
                 except Denied:
                     continue
-                if (target.area or target.device_area) == area:
+                # Display lamps of the devices and other settings are no room light.
+                own = target.config_entity or target.device_id in self.options.get("pods", {})
+                if not own and (target.area or target.device_area) == area:
                     result.append(entity.entity_id)
         return sorted(result)
 
@@ -278,15 +284,15 @@ class Coordinator:
         try:
             self.verify_origin(pod_id)
         except Denied:
-            return "Der Bereich dieses Pods stimmt nicht mit AKUDIKO überein oder ist nicht freigegeben."
+            return "Der Bereich dieses AKUDIKO passt nicht zu seinen Einstellungen oder ist nicht freigegeben."
         return None
 
-    def light_problem(self, pod_id: str | None, room: str | None = None) -> str | None:
-        """Why no light of a room can be switched, as a sentence; None if the room has no light."""
+    def light_problem(self, pod_id: str | None, room: str | None = None) -> str:
+        """Why no light of a room can be switched, as a sentence."""
         origin = self.verify_origin(pod_id)
         area = origin if room is None else self.area_by_name(room)
         if area != origin and area not in self.options.get("shared_areas", []):
-            return "Dieser Raum ist für diesen Pod nicht freigegeben."
+            return "Dieser Raum ist für diesen AKUDIKO nicht freigegeben."
         problems = {}
         for entity_id in self.lights(area):
             try:
@@ -294,7 +300,7 @@ class Coordinator:
             except Denied as err:
                 problems[entity_id] = str(err)
         if not problems:
-            return None
+            return "In diesem Raum gibt es kein Licht."
         _LOGGER.warning("No switchable light in this room: %s", problems)
         first = next(iter(problems))
         sentence = f"{self.hass.states.get(first).name} {LIGHT_PROBLEMS.get(problems[first], 'ist nicht freigegeben')}."

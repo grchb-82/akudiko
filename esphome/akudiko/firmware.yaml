@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.1.27 — shared firmware package
+# DODENA AKUDIKO Desktop 0.1.28 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -8,7 +8,7 @@
 substitutions:
   # The device profile supplies these values and its own credentials.
   device_name: akudiko-pod
-  device_label: AKUDIKO Pod
+  device_label: AKUDIKO
   pod_profile: unassigned
   # Override with akudiko/assets/wake.wav for the private installation.
   readiness_sound: akudiko/assets/wake.wav
@@ -48,7 +48,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.1.27
+    version: 0.1.28
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -646,24 +646,24 @@ select:
   - platform: template
     id: alarm_mode
     name: AKUDIKO Wecker Modus
-    options: ["Pod", "Beacon"]
+    options: ["AKUDIKO", "Beacon"]
     optimistic: true
     restore_value: true
-    initial_option: "Pod"
+    initial_option: "AKUDIKO"
   - platform: template
     id: alarm_mode_2
     name: AKUDIKO Wecker 2 Modus
-    options: ["Pod", "Beacon"]
+    options: ["AKUDIKO", "Beacon"]
     optimistic: true
     restore_value: true
-    initial_option: "Pod"
+    initial_option: "AKUDIKO"
   - platform: template
     id: alarm_mode_3
     name: AKUDIKO Wecker 3 Modus
-    options: ["Pod", "Beacon"]
+    options: ["AKUDIKO", "Beacon"]
     optimistic: true
     restore_value: true
-    initial_option: "Pod"
+    initial_option: "AKUDIKO"
   - platform: template
     name: "Computer Modellsprache"
     id: computer_language
@@ -993,7 +993,7 @@ touchscreen:
                               slot==1?id(alarm_mode_2).current_option():id(alarm_mode_3).current_option();
               auto call=slot==0?id(alarm_mode).make_call():
                         slot==1?id(alarm_mode_2).make_call():id(alarm_mode_3).make_call();
-              call.set_option(mode=="Pod"?"Beacon":"Pod"); call.perform(); return;
+              call.set_option(mode=="AKUDIKO"?"Beacon":"AKUDIKO"); call.perform(); return;
             }
             if(days_button.contains(x,y)) {
               const int d=int(slot==0?id(alarm_days).state:slot==1?id(alarm_days_2).state:id(alarm_days_3).state);
@@ -1287,6 +1287,8 @@ micro_wake_word:
   stop_after_detection: true
   # Bridges short stalls (flash access, display transfer) without losing audio.
   ring_buffer_duration: 300ms
+  # A wake word only counts while somebody is speaking.
+  vad:
   models:
     - model: ${computer_model}
       id: computer_wake_model

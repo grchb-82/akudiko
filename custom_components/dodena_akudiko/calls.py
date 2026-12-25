@@ -31,12 +31,12 @@ class Calls:
         if label is None:
             return f"Ich kenne {name.title()} nicht."
         if target is None:
-            return f"{label} ist gerade an keinem Pod erreichbar."
+            return f"{label} ist gerade an keinem AKUDIKO erreichbar."
         if target == origin:
-            return f"{label} ist hier an diesem Pod."
+            return f"{label} ist hier an diesem AKUDIKO."
         ends = {pod: (self.address(pod), self.action(pod)) for pod in (origin, target)}
         if not all(ends[origin]):
-            return "Dieser Pod kann noch keine Anrufe."
+            return "Dieser AKUDIKO kann noch keine Anrufe."
         if not all(ends[target]) or not self.m.quiet(target):
             return f"{label} ist gerade nicht erreichbar."
         self.c.hass.async_create_task(self.start(origin, target, ends, self.caller_name(origin), label))

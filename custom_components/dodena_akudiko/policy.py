@@ -49,7 +49,7 @@ def origin_area(options: Mapping, device_id: str | None) -> str:
     """A missing, ambiguous or unclassified origin receives no permissions."""
     pods = options.get("pods", {})
     if not device_id or device_id not in pods:
-        raise Denied("unknown pod")
+        raise Denied("unknown AKUDIKO")
     area = pods[device_id].get("area")
     shared, private = set(options.get("shared_areas", [])), set(options.get("private_areas", []))
     if not area or area not in shared | private or area in shared & private:
@@ -66,8 +66,13 @@ def entity_enabled(options: Mapping, entity_id: str, domain: str) -> bool:
             domain in options.get("automatic_domains", []))
 
 
-def needs_individual_release(platform: str, device_id: str | None) -> bool:
-    """Helpers have no device that could confirm their room."""
+def needs_individual_release(platform: str, device_id: str | None, domain: str | None = None) -> bool:
+    """Helpers have no device that could confirm their room.
+
+    A plug shown as a light stays with its device and counts as a normal lamp.
+    """
+    if platform == "switch_as_x" and domain == "light" and device_id:
+        return False
     return not device_id or platform in INDIRECT_PLATFORMS
 
 
@@ -95,7 +100,7 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
             raise Denied("group reaches other rooms")
     elif target.config_entity or target.platform in BLOCKED_PLATFORMS:
         raise Denied("not a direct entity")
-    if (needs_individual_release(target.platform, target.device_id)
+    if (needs_individual_release(target.platform, target.device_id, target.domain)
             and target.entity_id not in options.get("allowed_entities", [])):
         raise Denied("individual release required")
     # Conflicting assignments are ambiguous; never let an entity override

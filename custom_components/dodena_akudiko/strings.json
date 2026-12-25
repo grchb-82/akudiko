@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up DODENA AKUDIKO",
-        "description": "Central room control for AKUDIKO pods. After setup, classify areas, approve individual entities and register pods. Unclassified areas are blocked."
+        "description": "Central room control for AKUDIKO devices. After setup, classify areas, approve individual entities and register AKUDIKOs. Unclassified areas are blocked."
       }
     },
     "abort": {
@@ -17,21 +17,21 @@
         "menu_options": {
           "areas": "Shared areas and private quarters",
           "entities": "Release entities",
-          "pod": "Add or edit pod",
-          "remove": "Remove pod",
+          "pod": "Add or edit AKUDIKO",
+          "remove": "Remove AKUDIKO",
           "beacon": "Register / revoke beacon",
           "calibrate": "Calibrate beacon at 1 m",
           "anchor": "Further anchor (e.g. scale)",
           "pi_anchor": "Raspberry Pi anchor",
           "room": "Rooms for the location map",
-          "weather": "Weather source for the pods",
+          "weather": "Weather source for the AKUDIKOs",
           "voice": "Voice assistant and language model",
           "alarm": "House alerts and corridor lights"
         }
       },
       "areas": {
         "title": "Room permissions",
-        "description": "Only explicitly classified areas are accessible. Private quarters are restricted to their own pod.",
+        "description": "Only explicitly classified areas are accessible. Private quarters are restricted to their own AKUDIKO.",
         "data": {
           "shared_areas": "Shared areas",
           "private_areas": "Private quarters"
@@ -49,12 +49,12 @@
       "pod": {
         "title": "Choose AKUDIKO",
         "data": {
-          "device_id": "ESPHome pod"
+          "device_id": "ESPHome AKUDIKO"
         }
       },
       "pod_details": {
-        "title": "Configure pod",
-        "description": "The area must match the Home Assistant device assignment. Enable anchor coordinates only after surveying them. For the location view, enter the deck and enable the view on this pod.",
+        "title": "Configure AKUDIKO",
+        "description": "The area must match the Home Assistant device assignment. Enable anchor coordinates only after surveying them. For the location view, enter the deck and enable the view on this AKUDIKO.",
         "data": {
           "area": "Area",
           "coordinates_known": "Anchor surveyed",
@@ -63,13 +63,13 @@
           "z": "Z in metres",
           "rssi_offset": "RSSI calibration correction in dB",
           "deck": "Deck (-1 = basement to 3 = attic)",
-          "show_location": "Enable the location view on this pod"
+          "show_location": "Enable the location view on this AKUDIKO"
         }
       },
       "remove": {
-        "title": "Remove pod",
+        "title": "Remove AKUDIKO",
         "data": {
-          "device_id": "Pod"
+          "device_id": "AKUDIKO"
         }
       },
       "beacon": {
@@ -81,17 +81,17 @@
       },
       "beacon_details": {
         "title": "Manage beacon",
-        "description": "Beacon: {beacon}. The registration is transferred to all pods automatically; no ESPHome setting is required. Consent required. Disable consent to remove the registration. Allow alarm destination pods explicitly. With the device tracker the beacon can be assigned to a person under Settings → People; the room is then stored as its state.",
+        "description": "Beacon: {beacon}. The registration is transferred to all AKUDIKOs automatically; no ESPHome setting is required. Consent required. Disable consent to remove the registration. Allow alarm destination AKUDIKOs explicitly. With the device tracker the beacon can be assigned to a person under Settings → People; the room is then stored as its state.",
         "data": {
           "label": "Beacon ID",
           "address": "BLE MAC",
           "uuid": "iBeacon UUID",
           "major": "Major (0–65535)",
           "minor": "Minor (0–65535)",
-          "owner_pod": "Owner pod",
-          "alarm_pods": "Allowed alarm destination pods",
+          "owner_pod": "Owner AKUDIKO",
+          "alarm_pods": "Allowed alarm destination AKUDIKOs",
           "consent": "Consent to measurement",
-          "show_location": "Show the location of this beacon on enabled pods",
+          "show_location": "Show the location of this beacon on enabled AKUDIKOs",
           "tracker": "Provide a device tracker with the room as its location",
           "calibrated": "Calibration confirmed",
           "reference": "RSSI at 1 m (dBm)",
@@ -100,22 +100,22 @@
       },
       "calibrate": {
         "title": "Calibrate beacon",
-        "description": "Place the beacon 1 m in front of the selected pod with a clear line of sight, wait at least one minute, then submit. The measured level becomes the reference.",
+        "description": "Place the beacon 1 m in front of the selected AKUDIKO with a clear line of sight, wait at least one minute, then submit. The measured level becomes the reference.",
         "data": {
           "beacon": "Beacon",
-          "device_id": "Measuring pod"
+          "device_id": "Measuring AKUDIKO"
         }
       },
       "anchor": {
         "title": "Further anchor",
-        "description": "Select an ESPHome device that measures beacons like a pod, e.g. the DODENA Smart Scale from version 0.2.0.",
+        "description": "Select an ESPHome device that measures beacons like an AKUDIKO, e.g. the DODENA Smart Scale from version 0.2.0.",
         "data": {
           "device_id": "Device"
         }
       },
       "anchor_details": {
         "title": "Position of the anchor",
-        "description": "Coordinates in the same system as the pods. Switching off “Active” removes the anchor and clears the beacon list on the device.",
+        "description": "Coordinates in the same system as the AKUDIKOs. Switching off “Active” removes the anchor and clears the beacon list on the device.",
         "data": {
           "enabled": "Enabled",
           "area": "Area",
@@ -129,7 +129,7 @@
       },
       "pi_anchor": {
         "title": "HA Bluetooth anchor",
-        "description": "Select the local Pi adapter source, not a remote proxy. Use the same coordinate system as the pods.",
+        "description": "Select the local Pi adapter source, not a remote proxy. Use the same coordinate system as the AKUDIKOs.",
         "data": {
           "enabled": "Enabled",
           "source": "Bluetooth source",
@@ -164,14 +164,14 @@
       },
       "weather": {
         "title": "Weather source",
-        "description": "Source of the weather page on all pods, e.g. Open-Meteo. Leave empty to remove it.",
+        "description": "Source of the weather page on all AKUDIKOs, e.g. Open-Meteo. Leave empty to remove it.",
         "data": {
           "weather": "Weather entity"
         }
       },
       "voice": {
         "title": "Voice assistant",
-        "description": "The AKUDIKO conversation switches lights on and off at once. All other sentences are answered by the language model selected here, e.g. Mistral. Afterwards select “AKUDIKO” as conversation agent of the assistant used by the pods under Settings → Voice assistants. The voice log writes recognised sentences, actions and reasons for rejections to the Home Assistant log.",
+        "description": "The AKUDIKO conversation switches lights on and off at once. All other sentences are answered by the language model selected here, e.g. Mistral. Afterwards select “AKUDIKO” as conversation agent of the assistant used by the AKUDIKOs under Settings → Voice assistants. The voice log writes recognised sentences, actions and reasons for rejections to the Home Assistant log.",
         "data": {
           "conversation_agent": "Language model",
           "voice_log": "Voice log"
@@ -190,17 +190,17 @@
       "area_overlap": "Areas cannot be both private and shared.",
       "invalid_entity": "Cannot be released: {entities}. Only entities with a unique ID and a supported type are possible.",
       "area": "Selected area does not match the device assignment.",
-      "duplicate_area": "A pod is already registered for this area.",
+      "duplicate_area": "An AKUDIKO is already registered for this area.",
       "coordinates": "Invalid coordinates or calibration.",
       "beacon_label": "Beacon ID is invalid or already in use. Lower-case letters, digits, hyphen and underscore are allowed.",
       "beacon_address": "BLE MAC is invalid or already registered (format AA:BB:CC:DD:EE:FF).",
       "beacon_ibeacon": "Invalid or already registered iBeacon. Enter a UUID with 32 hexadecimal digits and major and minor from 0 to 65535.",
-      "beacon_pod": "Select registered pods only.",
+      "beacon_pod": "Select registered AKUDIKOs only.",
       "beacon_consent": "Registration requires consent.",
       "beacon_reference": "RSSI at 1 m must be between -100 and -20 dBm.",
       "beacon_exponent": "Path loss exponent must be between 1.5 and 5.",
       "beacon_limit": "At most 10 beacons are supported.",
-      "no_measurement": "No recent measurement of this beacon at this pod. Check distance, battery and the switch \"AKUDIKO Anker Messung\".",
+      "no_measurement": "No recent measurement of this beacon at this AKUDIKO. Check distance, battery and the switch \"AKUDIKO Anker Messung\".",
       "anchor_invalid": "Invalid Bluetooth source or coordinates.",
       "room_code": "Enter a short name with 1 to 8 letters, digits, spaces or hyphens.",
       "room_outline": "Invalid outline. Width and depth must be between 0.5 and 100 m.",
@@ -211,8 +211,8 @@
       "anchor_device": "The device is unavailable or not an AKUDIKO anchor."
     },
     "abort": {
-      "no_pods": "No compatible AKUDIKO pods found. Install the current ESPHome firmware first.",
-      "no_registered_pods": "No registered pods.",
+      "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",
+      "no_registered_pods": "No AKUDIKO registered.",
       "no_areas": "Classify areas first.",
       "no_beacons": "No beacons registered.",
       "no_anchors": "No further anchor found. Install the matching firmware and add the device to Home Assistant first."
@@ -232,7 +232,7 @@
       "description": "Single-use code for a remote private area, administrator only. Do not send to voice services.",
       "fields": {
         "device_id": {
-          "name": "Pod"
+          "name": "AKUDIKO"
         },
         "area_id": {
           "name": "Private area"
@@ -247,7 +247,7 @@
       "description": "Enter the one-time code in the HA administrator dialog.",
       "fields": {
         "device_id": {
-          "name": "Pod"
+          "name": "AKUDIKO"
         },
         "area_id": {
           "name": "Private area"
@@ -262,7 +262,7 @@
       "description": "Immediately ends the grant.",
       "fields": {
         "device_id": {
-          "name": "Pod"
+          "name": "AKUDIKO"
         },
         "area_id": {
           "name": "Private area"
@@ -271,7 +271,7 @@
     },
     "set_alert": {
       "name": "Set house alert",
-      "description": "Set the alert level of registered pods.",
+      "description": "Set the alert level of registered AKUDIKOs.",
       "fields": {
         "level": {
           "name": "Alert level"

@@ -207,7 +207,7 @@ class Location:
         except Denied:
             return "Raum prüfen"
         # Firmware before 0.1.21 lacks this entity and cannot read the positions.
-        return None if pod_offers(self.c.hass, pod, "number", LOCATION_TARGET_NAME) else "Pod aktualisieren"
+        return None if pod_offers(self.c.hass, pod, "number", LOCATION_TARGET_NAME) else "Bitte aktualisieren"
 
     async def explain(self, pod) -> bool:
         """Name the obstacle on the display instead of leaving the pod waiting."""

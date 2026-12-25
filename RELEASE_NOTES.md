@@ -1,16 +1,15 @@
-# DODENA AKUDIKO — Firmware 0.1.27, Integration 0.1.12
+# DODENA AKUDIKO — Firmware 0.1.28, Integration 0.1.14
 
 ## Fixes
-- The display light "Displayhelligkeit" is now a configuration entity and no longer switches off with all lights of a room or floor.
+- A request about light never switches on a plain switch, such as a fan heater. A room without a light now gets a spoken answer.
+- The display lamps of AKUDIKO devices no longer count as room lights.
+- Plugs and switches shown as a light are switched like any lamp, without an individual release.
 
-## Voice calls
-- "Rufe Lukas an" calls the pod next to that person, "Rufe im Büro an" the pod of a room.
-- The called pod rings. Accept or decline on the display.
-- Hold the talk button to speak. Nothing is transmitted before the call is accepted or while the button is released.
-- Speech goes directly from pod to pod, encrypted with a new key for every call.
-- New settings: "Anrufton Lautstaerke" and the substitution `call_sound`.
+## New
+- Voice activity detection: the wake word only counts while somebody is speaking.
+- Spoken answers, settings and displays say "AKUDIKO" instead of "Pod".
 
 ## Upgrade notes
-- Update the integration and flash all pods.
-- Keep the ESPHome API encryption enabled.
-- Pods need to reach each other on UDP port 6060.
+- Update the integration and flash all devices.
+- The alarm mode option "Pod" is now "AKUDIKO". Adjust automations that set it.
+- Lamps on plugs need to be shown as a light in Home Assistant. Block heating devices in AKUDIKO.

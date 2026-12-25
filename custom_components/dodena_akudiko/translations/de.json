@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "DODENA AKUDIKO einrichten",
-        "description": "Zentrale Raumsteuerung für AKUDIKO-Pods. Nach dem Hinzufügen in den Optionen Räume, freigegebene Einzelentitäten und Pods zuordnen. Nicht zugeordnete Räume sind gesperrt."
+        "description": "Zentrale Raumsteuerung für AKUDIKO-Geräte. Nach dem Hinzufügen in den Optionen Räume, freigegebene Einzelentitäten und AKUDIKOs zuordnen. Nicht zugeordnete Räume sind gesperrt."
       }
     },
     "abort": {
@@ -17,21 +17,21 @@
         "menu_options": {
           "areas": "Raumfreigaben und Privatquartiere",
           "entities": "Entitäten freigeben",
-          "pod": "Pod hinzufügen oder bearbeiten",
-          "remove": "Pod entfernen",
+          "pod": "AKUDIKO hinzufügen oder bearbeiten",
+          "remove": "AKUDIKO entfernen",
           "beacon": "Beacon registrieren / widerrufen",
           "calibrate": "Beacon in 1 m Abstand kalibrieren",
           "anchor": "Weiterer Anker (z. B. Waage)",
           "pi_anchor": "Raspberry Pi Anker",
           "room": "Räume für die Ortungskarte",
-          "weather": "Wetterquelle für die Pods",
+          "weather": "Wetterquelle für die AKUDIKOs",
           "voice": "Sprachassistent und Sprachmodell",
           "alarm": "Hausalarm und Flurlicht"
         }
       },
       "areas": {
         "title": "Raumfreigaben",
-        "description": "Nur ausdrücklich klassifizierte Räume sind erreichbar. Privatquartiere sind auf ihren eigenen Pod beschränkt.",
+        "description": "Nur ausdrücklich klassifizierte Räume sind erreichbar. Privatquartiere sind auf ihren eigenen AKUDIKO beschränkt.",
         "data": {
           "shared_areas": "Gemeinschaftsräume",
           "private_areas": "Privatquartiere"
@@ -49,12 +49,12 @@
       "pod": {
         "title": "AKUDIKO auswählen",
         "data": {
-          "device_id": "ESPHome-Pod"
+          "device_id": "ESPHome-AKUDIKO"
         }
       },
       "pod_details": {
-        "title": "Pod konfigurieren",
-        "description": "Der Raum muss mit der Home-Assistant-Gerätezuordnung übereinstimmen. Die Ankerkoordinaten erst aktivieren, wenn sie vermessen wurden. Für die Ortungsansicht das Deck angeben und die Anzeige auf diesem Pod freigeben.",
+        "title": "AKUDIKO konfigurieren",
+        "description": "Der Raum muss mit der Home-Assistant-Gerätezuordnung übereinstimmen. Die Ankerkoordinaten erst aktivieren, wenn sie vermessen wurden. Für die Ortungsansicht das Deck angeben und die Anzeige auf diesem AKUDIKO freigeben.",
         "data": {
           "area": "Raum",
           "coordinates_known": "Anker vermessen",
@@ -63,13 +63,13 @@
           "z": "Z in Metern",
           "rssi_offset": "RSSI-Kalibrierkorrektur in dB",
           "deck": "Deck (-1 = KG bis 3 = DG)",
-          "show_location": "Ortungsansicht auf diesem Pod freigeben"
+          "show_location": "Ortungsansicht auf diesem AKUDIKO freigeben"
         }
       },
       "remove": {
-        "title": "Pod entfernen",
+        "title": "AKUDIKO entfernen",
         "data": {
-          "device_id": "Pod"
+          "device_id": "AKUDIKO"
         }
       },
       "beacon": {
@@ -81,17 +81,17 @@
       },
       "beacon_details": {
         "title": "Beacon verwalten",
-        "description": "Beacon: {beacon}. Die Registrierung wird automatisch an alle Pods übertragen; in ESPHome ist keine Einstellung nötig. Nur mit Einwilligung. Einwilligung deaktivieren, um die Registrierung zu entfernen. Wecker-Zielpods nur nach ausdrücklicher Freigabe auswählen. Mit dem Gerätetracker lässt sich der Beacon unter Einstellungen → Personen einer Person zuordnen; der Raum wird dann als Zustand gespeichert.",
+        "description": "Beacon: {beacon}. Die Registrierung wird automatisch an alle AKUDIKOs übertragen; in ESPHome ist keine Einstellung nötig. Nur mit Einwilligung. Einwilligung deaktivieren, um die Registrierung zu entfernen. Wecker-Ziele nur nach ausdrücklicher Freigabe auswählen. Mit dem Gerätetracker lässt sich der Beacon unter Einstellungen → Personen einer Person zuordnen; der Raum wird dann als Zustand gespeichert.",
         "data": {
           "label": "Beacon-ID",
           "address": "BLE-MAC",
           "uuid": "iBeacon-UUID",
           "major": "Major (0–65535)",
           "minor": "Minor (0–65535)",
-          "owner_pod": "Zuständiger Pod",
-          "alarm_pods": "Erlaubte Wecker-Zielpods",
+          "owner_pod": "Zuständiger AKUDIKO",
+          "alarm_pods": "Erlaubte Wecker-Ziele",
           "consent": "Einwilligung zur Messung",
-          "show_location": "Ort dieses Beacons auf freigegebenen Pods anzeigen",
+          "show_location": "Ort dieses Beacons auf freigegebenen AKUDIKOs anzeigen",
           "tracker": "Gerätetracker mit dem Raum als Aufenthaltsort bereitstellen",
           "calibrated": "Kalibrierung bestätigt",
           "reference": "RSSI bei 1 m (dBm)",
@@ -100,22 +100,22 @@
       },
       "calibrate": {
         "title": "Beacon kalibrieren",
-        "description": "Beacon mit freier Sicht 1 m vor den gewählten Pod legen, mindestens eine Minute warten, dann absenden. Der gemessene Pegel wird als Referenz übernommen.",
+        "description": "Beacon mit freier Sicht 1 m vor den gewählten AKUDIKO legen, mindestens eine Minute warten, dann absenden. Der gemessene Pegel wird als Referenz übernommen.",
         "data": {
           "beacon": "Beacon",
-          "device_id": "Pod für die Messung"
+          "device_id": "AKUDIKO für die Messung"
         }
       },
       "anchor": {
         "title": "Weiterer Anker",
-        "description": "ESPHome-Gerät wählen, das Beacons wie ein Pod misst, z. B. die DODENA Smart Scale ab Version 0.2.0.",
+        "description": "ESPHome-Gerät wählen, das Beacons wie ein AKUDIKO misst, z. B. die DODENA Smart Scale ab Version 0.2.0.",
         "data": {
           "device_id": "Gerät"
         }
       },
       "anchor_details": {
         "title": "Lage des Ankers",
-        "description": "Koordinaten im selben System wie die Pods. „Aktiv“ ausschalten entfernt den Anker und löscht die Beacon-Liste auf dem Gerät.",
+        "description": "Koordinaten im selben System wie die AKUDIKOs. „Aktiv“ ausschalten entfernt den Anker und löscht die Beacon-Liste auf dem Gerät.",
         "data": {
           "enabled": "Aktiv",
           "area": "Bereich",
@@ -129,7 +129,7 @@
       },
       "pi_anchor": {
         "title": "HA Bluetooth-Anker",
-        "description": "Wähle die Quelle des lokalen Pi-Adapters, keinen entfernten Proxy. Koordinaten im selben System wie die Pods.",
+        "description": "Wähle die Quelle des lokalen Pi-Adapters, keinen entfernten Proxy. Koordinaten im selben System wie die AKUDIKOs.",
         "data": {
           "enabled": "Aktiv",
           "source": "Bluetooth-Quelle",
@@ -164,14 +164,14 @@
       },
       "weather": {
         "title": "Wetterquelle",
-        "description": "Quelle der Wetteransicht auf allen Pods, z. B. Open-Meteo. Leer lassen, um sie zu entfernen.",
+        "description": "Quelle der Wetteransicht auf allen AKUDIKOs, z. B. Open-Meteo. Leer lassen, um sie zu entfernen.",
         "data": {
           "weather": "Wetter-Entität"
         }
       },
       "voice": {
         "title": "Sprachassistent",
-        "description": "Die AKUDIKO-Unterhaltung führt „Licht an“ und „Licht aus“ sofort selbst aus. Alle anderen Sätze beantwortet das hier gewählte Sprachmodell, z. B. Mistral. Danach unter Einstellungen → Sprachassistenten beim Assistenten der Pods „AKUDIKO“ als Konversationsagent wählen. Das Sprachprotokoll schreibt erkannte Sätze, Aktionen und Ablehnungsgründe in das Protokoll von Home Assistant.",
+        "description": "Die AKUDIKO-Unterhaltung führt „Licht an“ und „Licht aus“ sofort selbst aus. Alle anderen Sätze beantwortet das hier gewählte Sprachmodell, z. B. Mistral. Danach unter Einstellungen → Sprachassistenten beim Assistenten der AKUDIKOs „AKUDIKO“ als Konversationsagent wählen. Das Sprachprotokoll schreibt erkannte Sätze, Aktionen und Ablehnungsgründe in das Protokoll von Home Assistant.",
         "data": {
           "conversation_agent": "Sprachmodell",
           "voice_log": "Sprachprotokoll"
@@ -190,17 +190,17 @@
       "area_overlap": "Räume dürfen nicht gleichzeitig privat und gemeinschaftlich sein.",
       "invalid_entity": "Nicht freigebbar: {entities}. Nur Entitäten mit eindeutiger ID und unterstütztem Typ sind möglich.",
       "area": "Der ausgewählte Raum stimmt nicht mit der Gerätezuordnung überein.",
-      "duplicate_area": "Für diesen Raum ist bereits ein Pod registriert.",
+      "duplicate_area": "Für diesen Raum ist bereits ein AKUDIKO registriert.",
       "coordinates": "Ungültige Koordinaten oder Kalibrierung.",
       "beacon_label": "Beacon-ID ungültig oder bereits vergeben. Erlaubt sind Kleinbuchstaben, Zahlen, Bindestrich und Unterstrich.",
       "beacon_address": "BLE-MAC ungültig oder bereits registriert (Format AA:BB:CC:DD:EE:FF).",
       "beacon_ibeacon": "iBeacon ungültig oder bereits registriert. UUID mit 32 Hexadezimalziffern, Major und Minor von 0 bis 65535.",
-      "beacon_pod": "Nur registrierte Pods auswählen.",
+      "beacon_pod": "Nur registrierte AKUDIKOs auswählen.",
       "beacon_consent": "Ohne Einwilligung ist keine Registrierung möglich.",
       "beacon_reference": "Der RSSI bei 1 m muss zwischen -100 und -20 dBm liegen.",
       "beacon_exponent": "Der Pfadverlustexponent muss zwischen 1,5 und 5 liegen.",
       "beacon_limit": "Es sind höchstens 10 Beacons möglich.",
-      "no_measurement": "Keine aktuelle Messung dieses Beacons an diesem Pod. Abstand, Batterie und den Schalter „AKUDIKO Anker Messung“ prüfen.",
+      "no_measurement": "Keine aktuelle Messung dieses Beacons an diesem AKUDIKO. Abstand, Batterie und den Schalter „AKUDIKO Anker Messung“ prüfen.",
       "anchor_invalid": "Bluetooth-Quelle oder Koordinaten ungültig.",
       "room_code": "Kürzel mit 1 bis 8 Buchstaben, Ziffern, Leerzeichen oder Bindestrichen eingeben.",
       "room_outline": "Umriss ungültig. Breite und Tiefe müssen zwischen 0,5 und 100 m liegen.",
@@ -211,8 +211,8 @@
       "anchor_device": "Das Gerät ist nicht erreichbar oder kein AKUDIKO-Anker."
     },
     "abort": {
-      "no_pods": "Keine passenden AKUDIKO-Pods gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
-      "no_registered_pods": "Keine Pods registriert.",
+      "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
+      "no_registered_pods": "Kein AKUDIKO registriert.",
       "no_areas": "Zuerst Räume klassifizieren.",
       "no_beacons": "Keine Beacons registriert.",
       "no_anchors": "Kein weiterer Anker gefunden. Zuerst die passende Firmware installieren und das Gerät in Home Assistant hinzufügen."
@@ -232,7 +232,7 @@
       "description": "Einmalcode für einen fremden Privatbereich, nur Administrator. Nicht an Sprachdienste senden.",
       "fields": {
         "device_id": {
-          "name": "Pod"
+          "name": "AKUDIKO"
         },
         "area_id": {
           "name": "Privatbereich"
@@ -247,7 +247,7 @@
       "description": "Einmalcode lokal im HA-Admin-Dialog eingeben.",
       "fields": {
         "device_id": {
-          "name": "Pod"
+          "name": "AKUDIKO"
         },
         "area_id": {
           "name": "Privatbereich"
@@ -262,7 +262,7 @@
       "description": "Beendet die Freigabe sofort.",
       "fields": {
         "device_id": {
-          "name": "Pod"
+          "name": "AKUDIKO"
         },
         "area_id": {
           "name": "Privatbereich"
@@ -271,7 +271,7 @@
     },
     "set_alert": {
       "name": "Hausalarm setzen",
-      "description": "Setzt die Alarmstufe der registrierten Pods.",
+      "description": "Setzt die Alarmstufe der registrierten AKUDIKOs.",
       "fields": {
         "level": {
           "name": "Alarmstufe"

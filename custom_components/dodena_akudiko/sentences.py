@@ -5,6 +5,8 @@ FILLERS = {"akudiko", "bitte", "computer", "doch", "hier", "jetzt", "mal"}
 VERB = r"(?:(?:mache?|schalte?) )?"
 NUMBERS = {"1": 1, "eins": 1, "2": 2, "zwei": 2, "3": 3, "drei": 3}
 LIGHT = r"(?:(?:das|die|alle) )?(?:licht|lichter|lampen|beleuchtung)"
+# Any sentence about light, also one that only the language model understands.
+LIGHT_TOPIC = re.compile(r"licht|lampe|leucht|\bhell(?:er)?\b|\bdunk(?:el|ler)\b")
 STATE = r"(?P<state>an|ein|aus)(?: ?(?:machen|schalten))?"
 IN = r"(?:im|in der|in dem|in den|in(?! de[rmn] ))"
 SENTENCES = tuple(re.compile(pattern) for pattern in (
