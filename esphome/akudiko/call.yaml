@@ -1,0 +1,192 @@
+# Voice call between two pods, loaded by firmware.yaml.
+# The Home Assistant integration starts a call on both pods with the address of
+# the other one and a new key. Speech then goes directly from pod to pod, only
+# after the call has been accepted and only while the talk button is held.
+
+esp32:
+  framework:
+    sdkconfig_options:
+      # Speech arrives in 50 packets per second; none must be lost while the display is drawn.
+      CONFIG_LWIP_UDP_RECVMBOX_SIZE: "20"
+      # One socket in addition to those ESPHome counts, for the call itself.
+      CONFIG_LWIP_MAX_SOCKETS: "12"
+
+api:
+  actions:
+    - action: akudiko_call
+      variables:
+        caller: bool
+        peer: string
+        name: string
+        key: string
+      then:
+        - script.execute:
+            id: start_call
+            caller: !lambda return caller;
+            peer: !lambda return peer;
+            name: !lambda return name;
+            key: !lambda return key;
+
+text_sensor:
+  # The integration passes this address to the other pod of a call.
+  - platform: wifi_info
+    ip_address:
+      name: AKUDIKO IP Adresse
+
+number:
+  - platform: template
+    id: call_volume
+    name: Anrufton Lautstaerke
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 70
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+
+script:
+  - id: start_call
+    mode: single
+    parameters:
+      caller: bool
+      peer: string
+      name: string
+      key: string
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return !akudiko_call::session.active() && !akudiko_alarm::runtime.ringing &&
+                     id(alert_level).current_option() == "Normal" && !id(boot_animation_active);
+          then:
+            # Ends Assist, wake word, microphone test and running signal tones.
+            - script.execute: cancel_voice_for_alarm
+            - lambda: |-
+                if (!akudiko_call::connection.open(peer, key, caller)) {
+                  ESP_LOGW("akudiko_call", "Call could not be opened");
+                  return;
+                }
+                akudiko_call::session.begin(caller, name, millis());
+                if (!id(backlight).remote_values.is_on()) id(backlight).turn_on().perform();
+            - component.update: screen
+            - if:
+                condition:
+                  lambda: return !caller && akudiko_call::session.active();
+                then:
+                  - script.execute: ring_call
+          else:
+            # Tell the other pod that this one is busy, without disturbing a running call.
+            - lambda: |-
+                if (!caller && !akudiko_call::connection.is_open() && akudiko_call::connection.open(peer, key, caller)) {
+                  akudiko_call::connection.send_end(akudiko_call::Reason::busy);
+                  akudiko_call::connection.close();
+                }
+
+  # Ring tone of the called pod until the call is answered or ends.
+  - id: ring_call
+    mode: restart
+    then:
+      - wait_until:
+          condition:
+            and:
+              - lambda: return id(mic).is_stopped();
+              - not:
+                  micro_wake_word.is_running: {id: computer_detector}
+              - not:
+                  voice_assistant.is_running:
+          timeout: 3s
+      - while:
+          condition:
+            lambda: return akudiko_call::session.phase() == akudiko_call::Phase::ringing;
+          then:
+            - if:
+                condition:
+                  and:
+                    - lambda: return id(call_volume).state > 0;
+                    - not:
+                        media_player.is_announcing: player
+                then:
+                  - lambda: |-
+                      id(tone_active) = true;
+                      id(player).set_announcement_volume(akudiko_tone::volume(id(call_volume).state));
+                  - media_player.speaker.play_on_device_media_file:
+                      id: player
+                      media_file: call_tone
+                      announcement: true
+            - delay: 3s
+      - script.execute: stop_ring
+
+  - id: stop_ring
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: return id(tone_active);
+          then:
+            - media_player.stop: {id: player, announcement: true}
+            - script.execute: end_signal_tone
+
+interval:
+  - interval: 10ms
+    then:
+      - lambda: |-
+          using akudiko_call::Phase, akudiko_call::Reason, akudiko_call::Type;
+          auto &session = akudiko_call::session;
+          auto &connection = akudiko_call::connection;
+          auto &speech = akudiko_call::speech;
+          static Phase shown_phase = Phase::idle;
+          static bool shown_talking = false, shown_live = false, shown_receiving = false, shown_note = false;
+          const uint32_t ms = millis();
+          struct Hardware {
+            void stop_speaker() { if (!id(call_speaker).is_stopped()) id(call_speaker).stop(); }
+            bool speaker_free() { return id(local_speaker).is_stopped(); }
+            bool detector_running() { return id(computer_detector).is_running(); }
+            void start_mic() { id(mic).start(); }
+            void stop_mic() { id(mic).stop(); }
+            bool mic_stopped() { return id(mic).is_stopped(); }
+            size_t play(const uint8_t *data, size_t size) {
+              id(call_speaker).set_audio_stream_info(esphome::audio::AudioStreamInfo(16, 1, 16000));
+              return id(call_speaker).play(data, size);
+            }
+          } hardware;
+          if (connection.is_open()) {
+            // Alarms have priority and end the call.
+            if (session.active() && (akudiko_alarm::runtime.ringing || id(alert_level).current_option() != "Normal"))
+              session.finish(Reason::interrupted, ms);
+            uint8_t frame[akudiko_call::frame_size];
+            Type type;
+            size_t size;
+            for (int i = 0; i < 20 && session.active() && connection.receive(type, frame, size); ++i) {
+              const Reason reason = type == Type::end && size == 1 ? static_cast<Reason>(frame[0]) : Reason::none;
+              session.received(type, reason, ms);
+              if (type == Type::audio) speech.received(frame, size);
+            }
+            session.tick(ms);
+            if (session.status_due(ms)) connection.send(session.status(), nullptr, 0);
+            speech.tick(session.talking(), session.phase() == Phase::connected, hardware);
+            id(apply_microphone_privacy).execute();
+            while (speech.next_frame(frame))
+              if (session.talking()) connection.send(Type::audio, frame, akudiko_call::frame_size);
+            if (!session.active()) {
+              connection.send_end(session.reason());
+              speech.release(hardware);
+              connection.close();
+              id(apply_microphone_privacy).execute();
+              id(stop_ring).execute();
+            }
+          }
+          // Redraw on every visible change of the call.
+          const bool note = !session.active() && session.shown(ms);
+          if (session.phase() != shown_phase || session.talking() != shown_talking ||
+              speech.talking() != shown_live ||
+              session.receiving(ms) != shown_receiving || note != shown_note) {
+            if (session.phase() != Phase::ringing && shown_phase == Phase::ringing) id(stop_ring).execute();
+            shown_phase = session.phase();
+            shown_talking = session.talking();
+            shown_live = speech.talking();
+            shown_receiving = session.receiving(ms);
+            shown_note = note;
+            id(screen).update();
+          }

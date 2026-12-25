@@ -106,6 +106,7 @@ interval:
                          !id(va).is_running() &&
                          !id(start_assist_with_cue).is_running() &&
                          !akudiko_mic_test::controller.active() &&
+                         !akudiko_call::session.active() &&
                          id(local_speaker).is_stopped();
           then:
             - lambda: |-
@@ -126,6 +127,7 @@ interval:
                       id(va).is_running() ||
                       id(start_assist_with_cue).is_running() ||
                       akudiko_mic_test::controller.active() ||
+                      akudiko_call::session.active() ||
                       !id(local_speaker).is_stopped());
           then:
             # An interrupted scan is discarded, not reported.

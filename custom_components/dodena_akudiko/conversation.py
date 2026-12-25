@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN
 from .policy import Denied
-from .sentences import alarm_command, light_command
+from .sentences import alarm_command, call_command, light_command
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
@@ -82,6 +82,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return await self.switch_lights(pod, *command, user_input.context)
             if command := alarm_command(user_input.text):
                 return await self.set_alarm(pod, *command)
+            if name := call_command(user_input.text):
+                return self.call(pod, name)
         except (Denied, HomeAssistantError, TimeoutError) as err:
             _LOGGER.warning("Command of a pod could not be carried out: %s", err or type(err).__name__)
             await self.coordinator.deny_voice(pod, user_input.context)
@@ -103,6 +105,11 @@ class AkudikoAgent(conversation.ConversationEntity):
         alarms = self.coordinator.management.alarms
         text = await (alarms.set(pod, slot, minute) if operation == "set" else alarms.switch(pod, slot, operation == "on"))
         return text or self.done(pod)
+
+    def call(self, pod: str, name: str) -> str:
+        # Names are spoken in lower case after parsing.
+        problem = self.coordinator.management.calls.place(pod, name)
+        return problem[0].upper() + problem[1:] if problem else self.done(pod)
 
     def done(self, pod: str) -> str:
         _, tone = self.coordinator.surroundings(pod)

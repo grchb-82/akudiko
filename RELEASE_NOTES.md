@@ -1,17 +1,16 @@
-# DODENA AKUDIKO — Firmware 0.1.26
+# DODENA AKUDIKO — Firmware 0.1.27, Integration 0.1.12
 
-## Night mode
-- All views in the LCARS layout in dark red on black.
-- Press the back button twice, or use the "Night Mode" switch in Home Assistant.
-- The display dims to "Night Mode Helligkeit" (default 40 %) and returns to the previous brightness afterwards.
+## Fixes
+- The display light "Displayhelligkeit" is now a configuration entity and no longer switches off with all lights of a room or floor.
 
-## Private mode
-- "Private Mode" is now a switch that Home Assistant can turn on and off. Anyone who may operate it can also re-enable the microphone.
-
-## Sounds
-- Separate sounds for private mode, night mode and display off. Replace them with the substitutions `private_sound`, `night_sound` and `display_off_sound`.
+## Voice calls
+- "Rufe Lukas an" calls the pod next to that person, "Rufe im Büro an" the pod of a room.
+- The called pod rings. Accept or decline on the display.
+- Hold the talk button to speak. Nothing is transmitted before the call is accepted or while the button is released.
+- Speech goes directly from pod to pod, encrypted with a new key for every call.
+- New settings: "Anrufton Lautstaerke" and the substitution `call_sound`.
 
 ## Upgrade notes
-- Copy the folder `esphome/akudiko`, then flash the pods. Copy your own sound files over it again afterwards.
-- Delete the old "Private Mode" binary sensor in Home Assistant.
-- A single press on the back button now takes effect after about 0.4 s.
+- Update the integration and flash all pods.
+- Keep the ESPHome API encryption enabled.
+- Pods need to reach each other on UDP port 6060.

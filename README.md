@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.26**
-- Home Assistant custom integration: **0.1.11**
+- ESPHome desktop firmware: **0.1.27**
+- Home Assistant custom integration: **0.1.12**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro Pod und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -122,13 +122,9 @@ Auskunft gibt es nur an Pods mit freigegebener Ortungsansicht und nur über Pers
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die Pods muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne Pod bleibt für alle anderen Pods gesperrt.
 
-## 5. Update auf 0.1.26 / 0.1.11
+## 5. Update auf 0.1.27 / 0.1.12
 
-Dieses ZIP ist ein **Quellcode-Update**, kein Factory-Image und keine neue vollständige Installation. Den Inhalt von `esphome/` und `custom_components/` in die entsprechenden bestehenden Verzeichnisse kopieren (zusammenführen, nicht den gesamten Ordner ersetzen). Lokale Profile, Zugangsdaten, Wake-Word-Modelle und private Tondateien beibehalten. Die YAML im Device Builder zuerst validieren, dann kompilieren und zunächst nur den Wohnzimmer-Pod per OTA aktualisieren. Den bisherigen Firmwarestand und eine HA-Sicherung für die Rückkehr aufbewahren. Integration nach dem Kopieren der Dateien durch HA-Neustart laden.
-
-Für Firmware 0.1.26 den Ordner `esphome/akudiko/` kopieren (neue Dateien, unter anderem `night_mode.yaml` und drei Töne) und die Pods neu flashen; eigene Töne danach erneut darüberkopieren. Der bisherige Binärsensor „Private Mode“ wird durch einen Schalter ersetzt und kann in Home Assistant gelöscht werden; die Integration 0.1.11 bleibt. Integration 0.1.11 setzt 0.1.10 voraus; für Pods ab Firmware 0.1.24 genügt dafür die Aktualisierung der Integration. Falls noch nicht geschehen, nach dem Neustart den Gesprächsagenten einrichten (Abschnitt 4, „Licht und Wecker ohne Sprachmodell“). Pods mit Firmware 0.1.21 funktionieren mit der neuen Integration weiter; der Bestätigungston und die Substitution `confirm_sound` benötigen Firmware 0.1.22. Bei älteren Ständen gilt: Firmware und Integration gemeinsam aktualisieren und den Ordner `custom_components/dodena_akudiko/` einschließlich `translations/` kopieren; mit nur einer der beiden Aktualisierungen zeigt die Ortung keine Daten. Temperaturfühler und Thermostat, die bisher nur in der Integration eingetragen waren, am Pod eintragen (Abschnitt 3). Falls das Geräteprofil eine Zeile `ble_anchor: !include akudiko/ble_anchor.yaml` oder die Werte `akudiko_beacon_mac` und `akudiko_beacon_label` enthält, diese entfernen. Die nicht mehr verwendeten Entitäten „AKUDIKO Anker RSSI“ und „AKUDIKO Anker Beacon-ID“ lassen sich danach in Home Assistant löschen. Beim Kompilieren wird die Schrift Antonio einmalig von Google Fonts geladen; alternativ in der Substitution `display_font` eine lokale TTF-Datei angeben.
-
-Für die Sprachsteuerung bleiben die exklusive AKUDIKO-API und die zuvor konfigurierte Assist-Pipeline erforderlich. Ein eigenes Wake-Word-Modell „AKUDIKO“ muss separat trainiert und bereitgestellt werden; die vorhandenen deutschen und englischen Computer-Modelle werden weiterhin verwendet.
+Den Ordner `esphome/akudiko/` kopieren, eigene Töne danach erneut darüberkopieren und alle Pods neu flashen. Den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten. Sprachanrufe benötigen beide Aktualisierungen.
 
 ## 6. Display und Bedienung
 
@@ -163,6 +159,22 @@ Der **Night Mode** zeigt alle Ansichten im LCARS-Aufbau in dunklem Rot auf Schwa
 
 Beide Zustände bleiben nach einem Neustart erhalten. Bei **dunklem Display** schaltet ein Antippen nur die Anzeige ein. Ein klingelnder Wecker und ein Hausalarm schalten sie ebenfalls ein. Nach einem Neustart ist sie an. Die Taste nicht gedrückt halten, während der Pod startet: Er wartet dann auf eine Übertragung per USB.
 
+### Sprachanruf
+
+„Rufe Lukas an“ oder „Lukas anrufen“ ruft eine Person, „Rufe im Büro an“ den Pod eines Raums. Für Personen muss ein Beacon mit Einwilligung registriert sein; gewählt wird der Pod, der ihn gerade am stärksten empfängt.
+
+| Lage | Bedienung am Display |
+|---|---|
+| Du rufst an | ABBRECHEN |
+| Es klingelt | JA nimmt an, NEIN lehnt ab |
+| Verbunden | Zum Sprechen die große Fläche halten und bei „JETZT SPRECHEN“ reden; BEENDEN unten rechts |
+
+- Ton wird erst nach der Annahme und nur bei gehaltener Fläche übertragen, auch im Private Mode.
+- Die Sprache geht verschlüsselt (AES-GCM, neuer Schlüssel je Anruf) direkt von Pod zu Pod über UDP-Port 6060; Home Assistant erhält keinen Ton. Beide Pods müssen sich im Netz direkt erreichen.
+- Den Schlüssel überträgt Home Assistant über die ESPHome-API. Die API-Verschlüsselung im Geräteprofil muss aktiv bleiben.
+- Ohne Antwort endet der Anruf nach 30 Sekunden, ein Gespräch nach 2 Minuten Stille. Ein Alarm beendet den Anruf.
+- Rufton: Substitution `call_sound`, Lautstärke „Anrufton Lautstaerke“. Ein Anruf ist wie ein Alarm auch bei stumm geschaltetem Lautsprecher hörbar.
+
 ### Ortung
 
 | Feld | Funktion |
@@ -193,6 +205,7 @@ Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klin
 | Testton Lautstaerke | 0–100 % | 50 % |
 | Begruessung Lautstaerke | 0–100 % | 60 % |
 | Wecker Lautstaerke | 30–100 % | 80 % |
+| Anrufton Lautstaerke | 0–100 % | 70 % |
 | Alarm Gelb Lautstaerke | 30–100 % | 100 % |
 | Alarm Rot Lautstaerke | 50–100 % | 100 % |
 

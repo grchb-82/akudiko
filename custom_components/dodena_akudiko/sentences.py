@@ -31,6 +31,21 @@ def words(text: str) -> str:
     return " ".join(word for word in found if word not in FILLERS)
 
 
+CALL = tuple(re.compile(pattern) for pattern in (
+    r"(?:rufe?) (?:(?:in der|in dem|im|den|die|das) )?(?P<name>.+) an",   # rufe Lukas an
+    r"(?:(?:in der|in dem|im) )?(?P<name>.+) anrufen",                    # Lukas anrufen
+))
+
+
+def call_command(text: str) -> str | None:
+    """Person or room that shall be called."""
+    sentence = words(text)
+    for pattern in CALL:
+        if match := pattern.fullmatch(sentence):
+            return match["name"]
+    return None
+
+
 def alarm_command(text: str) -> tuple[int | None, str, int | None] | None:
     """Number of the alarm if named, operation "set", "on" or "off" and minute of the day."""
     sentence = words(text)

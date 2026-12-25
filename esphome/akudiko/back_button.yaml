@@ -44,7 +44,7 @@ script:
   - id: apply_microphone_privacy
     mode: restart
     then:
-      - lambda: id(mic).set_mute_state(id(private_mode) && !id(private_listening));
+      - lambda: id(mic).set_mute_state(id(private_mode) && !id(private_listening) && !akudiko_call::speech.talking());
 
   - id: close_private_listening
     mode: restart
@@ -113,7 +113,8 @@ interval:
       - if:
           condition:
             and:
-              - lambda: return akudiko_alarm::runtime.ringing || id(alert_level).current_option() != "Normal";
+              - lambda: return akudiko_alarm::runtime.ringing || id(alert_level).current_option() != "Normal" ||
+                               akudiko_call::session.phase() == akudiko_call::Phase::ringing;
               - light.is_off: backlight
           then:
             - light.turn_on: backlight

@@ -9,6 +9,7 @@ from .alarms import Alarms
 from .anchors import Anchors, distance
 from .authorization import Authorizations
 from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
+from .calls import Calls
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .forecast import WeatherReport
 from .greeting import Greeting
@@ -38,6 +39,7 @@ class Management:
         self.location = Location(self)
         self.presence = Presence(self)
         self.weather = WeatherReport(self)
+        self.calls = Calls(self)
         self.greeting = Greeting(self)
         self.cancel_bluetooth = []
         self.routing = set()

@@ -1,6 +1,5 @@
-# feat: night mode, private mode switch and button sounds
+# feat: voice calls between pods
 
-- Add a night mode with all views in dark red on black and a dimmed display
-- Toggle night mode by pressing the back button twice or with the "Night Mode" switch
-- Replace the "Private Mode" sensor with a switch
-- Add separate sounds for private mode, night mode and display off
+- Call a person or a room by voice; the called pod rings and has to accept
+- Speech is sent encrypted from pod to pod, only while the talk button is held
+- Keep the display light out of "all lights off" commands

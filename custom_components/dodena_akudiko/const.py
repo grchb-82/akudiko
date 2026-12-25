@@ -26,6 +26,8 @@ CONFIRMED = "AKUDIKO_OK"
 AGENT_OPTION = "conversation_agent"
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
+IP_NAME = "AKUDIKO IP Adresse"
+CALL_ACTION = "akudiko_call"
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts,
 # scenes, groups, device/area targets, configuration or administrative APIs.
