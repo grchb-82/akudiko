@@ -1,6 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
+VERSION = "0.2.0"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -15,16 +16,22 @@ LOCATION_POSITION_NAME = "AKUDIKO Ortung Position"
 LOCATION_TARGET_NAME = "AKUDIKO Ortung Ziel"
 FAST_SCAN_NAME = "AKUDIKO Schnellmessung"
 WEATHER_NAME = "AKUDIKO Wetter"
+WARNINGS_NAME = "AKUDIKO Warnungen"
+WARNING_BUTTON_NAME = "AKUDIKO Warnung melden"
+LEARNING_NAME = "AKUDIKO Lernplan"
 GREETING_NAME = "AKUDIKO Begruessung"
 GREETING_OPEN_NAME = "AKUDIKO Begruessung offen"
 SCREEN_NAME = "AKUDIKO Bildschirm"
 # Options of the pod's select entity, in the order of its pages.
 LOCATION_SCREEN = "Ortung"
-SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Über")
+SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Warnungen", "Mathemarch", "Anker",
+           "Mikrofontest", "Über")
 DENIED = "AKUDIKO_DENIED"
 CONFIRMED = "AKUDIKO_OK"
 AGENT_OPTION = "conversation_agent"
 VOICE_LOG_OPTION = "voice_log"
+ANNOUNCE_OPTION = "announce_from"
+LOCATION_USERS_OPTION = "location_users"
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
 IP_NAME = "AKUDIKO IP Adresse"

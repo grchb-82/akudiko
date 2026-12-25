@@ -2,9 +2,10 @@
 #include <lwip/sockets.h>
 #include <psa/crypto.h>
 #include <string>
+#include "call_log.h"
 #include "call_packet.h"
 
-// Encrypted UDP connection to the other pod. The socket exists only during a
+// Encrypted UDP connection to the other AKUDIKO. The socket exists only during a
 // call, packets of other addresses are ignored and the key is destroyed afterwards.
 namespace akudiko_call {
 
@@ -45,6 +46,8 @@ class AesGcm {
 
 class Link {
  public:
+  Counters counters;  // packets of the current or last call
+
   bool is_open() const { return socket_ >= 0; }
 
   bool open(const std::string &peer, const std::string &key, bool caller) {
@@ -59,6 +62,7 @@ class Link {
     for (size_t i = 0; i < sizeof(bytes); ++i) wipe[i] = 0;
     if (!loaded) return false;
     codec_.reset(caller);
+    counters = {};
     socket_ = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     sockaddr_in local{};
     local.sin_family = AF_INET;
@@ -75,7 +79,9 @@ class Link {
   void send(Type type, const uint8_t *payload, size_t size) {
     if (!is_open()) return;
     const size_t length = codec_.encode(type, payload, size, out_);
-    if (length) ::sendto(socket_, out_, length, 0, reinterpret_cast<const sockaddr *>(&peer_), sizeof(peer_));
+    const bool sent = length && ::sendto(socket_, out_, length, 0, reinterpret_cast<const sockaddr *>(&peer_),
+                                         sizeof(peer_)) == static_cast<int>(length);
+    ++(sent ? counters.sent : counters.unsent);
   }
 
   // Sends the reason of the end several times, as packets can get lost.
@@ -91,7 +97,11 @@ class Link {
       socklen_t length = sizeof(from);
       const int got = ::recvfrom(socket_, in_, sizeof(in_), 0, reinterpret_cast<sockaddr *>(&from), &length);
       if (got <= 0) return false;
-      if (from.sin_addr.s_addr == peer_.sin_addr.s_addr && codec_.decode(in_, got, type, payload, size)) return true;
+      if (from.sin_addr.s_addr == peer_.sin_addr.s_addr && codec_.decode(in_, got, type, payload, size)) {
+        ++counters.received;
+        return true;
+      }
+      ++counters.rejected;
     }
     return false;
   }

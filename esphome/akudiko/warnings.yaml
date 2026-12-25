@@ -1,0 +1,61 @@
+# Page with official warnings, loaded by firmware.yaml.
+# The integration reads the NINA integration of Home Assistant, writes the
+# prepared text and presses the button once for every new warning.
+
+text:
+  - platform: template
+    id: warnings_data
+    name: AKUDIKO Warnungen
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_warnings::page.receive(x);
+
+number:
+  - platform: template
+    id: warning_volume
+    name: Warnton Lautstaerke
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 60
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+
+button:
+  - platform: template
+    name: AKUDIKO Warnung melden
+    entity_category: diagnostic
+    on_press:
+      - if:
+          condition:
+            lambda: return !id(boot_animation_active);
+          then:
+            - script.execute: {id: announce_warning, was_dark: !lambda "return !id(backlight).remote_values.is_on();"}
+
+script:
+  - id: announce_warning
+    mode: restart
+    parameters:
+      was_dark: bool
+    then:
+      - lambda: akudiko_warnings::page.announce();
+      - script.execute: {id: open_page, page: 8}
+      - light.turn_on: backlight
+      - script.execute: {id: play_feedback_tone, tone: 5}
+      # A display that was dark becomes dark again unless somebody has touched it.
+      - delay: 60s
+      - if:
+          condition:
+            lambda: |-
+              return was_dark && akudiko_warnings::page.popup && !akudiko_alarm::runtime.ringing &&
+                     id(alert_level).current_option() == "Normal" && !akudiko_call::session.active();
+          then:
+            - light.turn_off: backlight

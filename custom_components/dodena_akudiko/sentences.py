@@ -27,6 +27,19 @@ ALARM_SWITCH = re.compile(rf"(?:(?:mache?|schalte?|stelle?) )?{ALARM} "
                           r"(?P<state>an|ein|aus|ab)(?: ?(?:machen|schalten|stellen))?")
 
 
+RED = r"(?:(?:den|einen) )?(?:rote[rn]? ?alarm|alarm(?:stufe)? rot)"
+RED_ALERT = tuple(re.compile(pattern) for pattern in (
+    rf"{RED}(?: (?:an|auslösen|aktivieren|starten|einschalten|anschalten))?",   # roter Alarm (an)
+    rf"löse {RED} aus", rf"(?:aktiviere|starte) {RED}", rf"schalte {RED} (?:an|ein)",
+))
+ANY_ALERT = r"(?:(?:den|der) )?(?:rote[rn]? ?)?alarm(?:stufe)?(?: rot)?"
+END_ALERT = tuple(re.compile(pattern) for pattern in (
+    rf"{ANY_ALERT} (?:aus|beenden|ausschalten|abschalten|stoppen|stopp|aufheben|deaktivieren)",  # Alarm beenden
+    rf"(?:beende|stoppe?|deaktiviere) {ANY_ALERT}", rf"(?:schalte|mache?) {ANY_ALERT} aus", rf"hebe {ANY_ALERT} auf",
+    r"entwarnung",
+))
+
+
 def words(text: str) -> str:
     """Sentence in lower case without punctuation and filler words; times stay complete."""
     found = re.findall(r"\d{1,2}[:.]\d{2}(?!\d)|[\w-]+", text.casefold())
@@ -37,6 +50,14 @@ CALL = tuple(re.compile(pattern) for pattern in (
     r"(?:rufe?) (?:(?:in der|in dem|im|den|die|das) )?(?P<name>.+) an",   # rufe Lukas an
     r"(?:(?:in der|in dem|im) )?(?P<name>.+) anrufen",                    # Lukas anrufen
 ))
+
+
+def alert_command(text: str) -> bool | None:
+    """True starts the red alert, False ends an alert. The alarm clock is always called "Wecker"."""
+    sentence = words(text)
+    if any(pattern.fullmatch(sentence) for pattern in END_ALERT):
+        return False
+    return True if any(pattern.fullmatch(sentence) for pattern in RED_ALERT) else None
 
 
 def call_command(text: str) -> str | None:

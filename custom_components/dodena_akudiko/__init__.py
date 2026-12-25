@@ -10,6 +10,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 from homeassistant.helpers.event import async_track_time_interval
 
+from . import dashboard
 from .const import DOMAIN
 from .coordinator import Coordinator
 from .llm_api import AkudikoAPI
@@ -87,6 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     register("set_alert",alert,{vol.Required("level"):vol.In(["Normal","Gelb","Rot"])},True)
     if management.smoke_active():
         hass.async_create_task(management.broadcast("Rot"))
+    await dashboard.async_setup(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

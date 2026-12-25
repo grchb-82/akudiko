@@ -1,7 +1,7 @@
 # BLE anchor of a pod, loaded by firmware.yaml.
 # Beacons are registered in the Home Assistant integration only. The integration
 # transfers the list to the pod; no beacon is configured in ESPHome.
-# Passive short scans, paused during voice, microphone test and alarm activity.
+# Passive short scans, paused during voice, calls, microphone test and alarm clock.
 
 # Keep internal RAM available for audio and Wi-Fi.
 esp32_ble:
@@ -86,7 +86,7 @@ switch:
     restore_mode: RESTORE_DEFAULT_ON
 
 interval:
-  # Every 30 s, or every 10 s while a location view is open or a greeting is due.
+  # Every 30 s, or every 10 s while a location view is open, a greeting is due or an alert is active.
   - interval: 10s
     then:
       - if:
@@ -95,19 +95,21 @@ interval:
               - lambda: |-
                   static uint8_t tick = 0;
                   tick = (tick + 1) % 3;
-                  return tick == 0 || int32_t(id(akudiko_fast_scan_until) - millis()) > 0 || id(greeting_open).state;
+                  return tick == 0 || int32_t(id(akudiko_fast_scan_until) - millis()) > 0 || id(greeting_open).state ||
+                         id(alert_level).current_option() != "Normal";
               - switch.is_on: anchor_scan_enabled
               - wifi.connected:
               - lambda: |-
                   return !akudiko_beacon::registry.empty() &&
                          id(ha_api).is_connected_with_state_subscription() &&
                          !id(boot_animation_active) &&
-                         !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal" &&
+                         !akudiko_alarm::runtime.ringing &&
                          !id(va).is_running() &&
                          !id(start_assist_with_cue).is_running() &&
                          !akudiko_mic_test::controller.active() &&
                          !akudiko_call::session.active() &&
-                         id(local_speaker).is_stopped();
+                         // During a house alert the integration needs to know who is close by.
+                         (id(local_speaker).is_stopped() || id(alert_level).current_option() != "Normal");
           then:
             - lambda: |-
                 id(akudiko_anchor_scanning) = true;
@@ -123,12 +125,12 @@ interval:
               return id(akudiko_anchor_scanning) &&
                      (!id(anchor_scan_enabled).state ||
                       !id(ha_api).is_connected_with_state_subscription() ||
-                      akudiko_alarm::runtime.ringing || id(alert_level).current_option()!="Normal" ||
+                      akudiko_alarm::runtime.ringing ||
                       id(va).is_running() ||
                       id(start_assist_with_cue).is_running() ||
                       akudiko_mic_test::controller.active() ||
                       akudiko_call::session.active() ||
-                      !id(local_speaker).is_stopped());
+                      (!id(local_speaker).is_stopped() && id(alert_level).current_option() == "Normal"));
           then:
             # An interrupted scan is discarded, not reported.
             - lambda: id(akudiko_anchor_scanning) = false;

@@ -10,6 +10,9 @@ esp32:
       CONFIG_LWIP_UDP_RECVMBOX_SIZE: "20"
       # One socket in addition to those ESPHome counts, for the call itself.
       CONFIG_LWIP_MAX_SOCKETS: "12"
+      # Speech is encrypted by the processor. The DMA of the crypto unit waits without
+      # a time limit and needs internal memory that audio and Wi-Fi compete for.
+      CONFIG_MBEDTLS_HARDWARE_AES: "n"
 
 api:
   actions:
@@ -32,6 +35,12 @@ text_sensor:
   - platform: wifi_info
     ip_address:
       name: AKUDIKO IP Adresse
+  # Course of the last call, to find the cause of an interruption.
+  - platform: template
+    id: call_report
+    name: AKUDIKO Anruf Diagnose
+    entity_category: diagnostic
+    update_interval: never
 
 number:
   - platform: template
@@ -69,6 +78,7 @@ script:
                   return;
                 }
                 akudiko_call::session.begin(caller, name, millis());
+                akudiko_call::call_log.begin(millis());
                 if (!id(backlight).remote_values.is_on()) id(backlight).turn_on().perform();
             - component.update: screen
             - if:
@@ -137,7 +147,8 @@ interval:
           auto &connection = akudiko_call::connection;
           auto &speech = akudiko_call::speech;
           static Phase shown_phase = Phase::idle;
-          static bool shown_talking = false, shown_live = false, shown_receiving = false, shown_note = false;
+          static bool shown_talking = false, shown_live = false, shown_receiving = false,
+                      shown_interrupted = false, shown_note = false;
           const uint32_t ms = millis();
           struct Hardware {
             void stop_speaker() { if (!id(call_speaker).is_stopped()) id(call_speaker).stop(); }
@@ -155,12 +166,14 @@ interval:
             // Alarms have priority and end the call.
             if (session.active() && (akudiko_alarm::runtime.ringing || id(alert_level).current_option() != "Normal"))
               session.finish(Reason::interrupted, ms);
+            akudiko_call::call_log.loop(ms);
             uint8_t frame[akudiko_call::frame_size];
             Type type;
             size_t size;
             for (int i = 0; i < 20 && session.active() && connection.receive(type, frame, size); ++i) {
               const Reason reason = type == Type::end && size == 1 ? static_cast<Reason>(frame[0]) : Reason::none;
               session.received(type, reason, ms);
+              akudiko_call::call_log.packet(ms);
               if (type == Type::audio) speech.received(frame, size);
             }
             session.tick(ms);
@@ -170,6 +183,10 @@ interval:
             while (speech.next_frame(frame))
               if (session.talking()) connection.send(Type::audio, frame, akudiko_call::frame_size);
             if (!session.active()) {
+              const std::string report = akudiko_call::call_log.report(
+                  session.reason(), ms, connection.counters, esphome::wifi::global_wifi_component->wifi_rssi());
+              ESP_LOGI("akudiko_call", "%s", report.c_str());
+              id(call_report).publish_state(report);
               connection.send_end(session.reason());
               speech.release(hardware);
               connection.close();
@@ -181,12 +198,14 @@ interval:
           const bool note = !session.active() && session.shown(ms);
           if (session.phase() != shown_phase || session.talking() != shown_talking ||
               speech.talking() != shown_live ||
-              session.receiving(ms) != shown_receiving || note != shown_note) {
+              session.receiving(ms) != shown_receiving || session.interrupted(ms) != shown_interrupted ||
+              note != shown_note) {
             if (session.phase() != Phase::ringing && shown_phase == Phase::ringing) id(stop_ring).execute();
             shown_phase = session.phase();
             shown_talking = session.talking();
             shown_live = speech.talking();
             shown_receiving = session.receiving(ms);
+            shown_interrupted = session.interrupted(ms);
             shown_note = note;
             id(screen).update();
           }

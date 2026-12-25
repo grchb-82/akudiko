@@ -11,6 +11,7 @@ class AboutScreen : public Screen {
 
   void draw(const char *firmware, const char *esphome_version) {
     frame(standard_palette, "ÜBER", clock(), "SYSTEM");
+    segment_labels("", "MENÜ");
     heading("FIRMWARE");
     symbol(84, 103);
     text(118, 113, font_.title, color_->value, TextAlign::BASELINE_LEFT, std::string("V ") + firmware);

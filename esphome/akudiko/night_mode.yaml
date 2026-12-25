@@ -1,4 +1,4 @@
-# Night mode, loaded by firmware.yaml: dark red views and a dimmed display.
+# Night mode, loaded by firmware.yaml: dark red views, a dimmed display and quiet tones.
 # Switched by pressing the button on the back twice, or from Home Assistant.
 
 globals:
@@ -42,6 +42,19 @@ number:
             lambda: return id(night_mode);
           then:
             - script.execute: apply_night_brightness
+
+  # Confirmation and readiness tones in night mode, as a share of their usual volume.
+  - platform: template
+    id: night_tone_share
+    name: Night Mode Tonlautstaerke
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 10
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
 
 script:
   - id: set_night_mode

@@ -157,6 +157,11 @@ class Screen {
     text(42, 115, font_.label, black, TextAlign::BASELINE_RIGHT, side, side_color);
     text(130, 214, font_.label, black, TextAlign::BASELINE_LEFT, action, color.primary);
   }
+  // Labels of the two lower segments on the left when they are buttons.
+  void segment_labels(const char *highlight, const char *footer) {
+    text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, highlight, color_->highlight);
+    text(112, 214, font_.label, black, TextAlign::BASELINE_RIGHT, footer, color_->secondary);
+  }
   void heading(const std::string &value, const std::string &note = "") {
     const int available = right - left - (note.empty() ? 0 : width(font_.label, note) + 8);
     text(left, 70, font_.label, color_->label, TextAlign::BASELINE_LEFT, cut(font_.label, value, available));
@@ -338,7 +343,9 @@ class Screen {
     heading("HAUSALARM");
     big(level);
     draw_bar(it_, *color_, 10);
-    row("HA GESTEUERT");
+    // Speaking pauses the tone of this device, for example to end the alert.
+    const int phase = s_.voice_phase;
+    row(phase == 0 ? "TIPPEN: SPRECHEN" : phase == 1 ? "ICH HÖRE ZU" : phase == 5 ? "MOMENT ..." : "VERARBEITUNG");
   }
 
   void wake_alarm() {

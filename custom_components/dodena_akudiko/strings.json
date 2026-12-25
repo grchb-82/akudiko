@@ -25,8 +25,11 @@
           "pi_anchor": "Raspberry Pi anchor",
           "room": "Rooms for the location map",
           "weather": "Weather source for the AKUDIKOs",
+          "warnings": "Official warnings (NINA)",
           "voice": "Voice assistant and language model",
-          "alarm": "House alerts and corridor lights"
+          "alarm": "House alerts and corridor lights",
+          "crew": "Captain and Number One",
+          "dashboard": "Dashboard cards"
         }
       },
       "areas": {
@@ -184,6 +187,28 @@
           "smoke_sources": "Smoke detectors",
           "alarm_lights": "Corridor lights"
         }
+      },
+      "warnings": {
+        "title": "Official warnings",
+        "description": "New warnings of the NINA integration open the warnings page once and play a tone. Warnings of a lower severity are shown without a tone. This does not replace sirens or a warning app.",
+        "data": {
+          "announce_from": "Announce from severity"
+        }
+      },
+      "crew": {
+        "title": "Captain and Number One",
+        "description": "Only they may start the red alert or end an alert by voice. The beacon closest to the device that was asked decides. It shows that somebody is close by, not who is speaking.",
+        "data": {
+          "captain_beacons": "Beacons of the captain",
+          "first_officer_beacons": "Beacons of Number One"
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard cards",
+        "description": "Administrators always see the location card. Select further users here; everybody else sees a note instead.",
+        "data": {
+          "location_users": "Users who see the location card"
+        }
       }
     },
     "error": {
@@ -223,6 +248,14 @@
       "options": {
         "new": "Register a new beacon by MAC",
         "new_ibeacon": "Register a new iBeacon"
+      }
+    },
+    "severity": {
+      "options": {
+        "minor": "All warnings",
+        "moderate": "Moderate",
+        "severe": "Severe",
+        "extreme": "Extreme only"
       }
     }
   },

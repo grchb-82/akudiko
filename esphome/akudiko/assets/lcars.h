@@ -87,6 +87,8 @@ constexpr Box alarm_switch{days_button};          // clock: next active alarm
 constexpr Box mode_switch{days_button};           // location: cube or list
 constexpr Box floor_plan{62, 76, 151, 87};        // location: map, opens the zoom
 constexpr Box beacon_button{0, 172, 118, 68};     // location: next beacon, bottom left segment
+constexpr Box footer_button{beacon_button};       // settings, warnings and learning plan
+constexpr Box menu_next{days_button};             // settings: next entry
 
 inline void draw_angle(Display &it, const Palette &color, Color accent) {
   using namespace angle;
@@ -141,21 +143,25 @@ inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10)
 }
 
 // ---- View selection -----------------------------------------------------------
-constexpr int pages = 8;  // the first views are the pages
-enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about,
+constexpr int pages = 10;  // the first views are the pages
+enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about, warnings, learning,
                   voice, authorization, red_alert, yellow_alert, wake_alarm,
                   startup, denied, connection };
-// Pages in the swipe order. The microphone test (2) and the anchor page (4) are hidden.
-constexpr int shown_pages[] = {0, 1, 3, 5, 6, 7};
-constexpr int shown_count = sizeof(shown_pages) / sizeof(shown_pages[0]);
-// Position of a page in the swipe order; a hidden page counts as the first one.
-inline int shown_index(int page) {
-  for (int i = 0; i < shown_count; ++i)
-    if (shown_pages[i] == page) return i;
+// All pages in the swipe order. Clock and about, which leads to the settings, cannot be hidden.
+constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 4, 2, 7};
+constexpr uint32_t never_hidden = 1u << 0 | 1u << 7;
+inline int order_index(int page) {
+  for (int i = 0; i < pages; ++i)
+    if (page_order[i] == page) return i;
   return 0;
 }
-inline int neighbour(int page, int step) {
-  return shown_pages[(shown_index(page) + step + shown_count) % shown_count];
+// Next page that is not hidden; "hidden" has one bit per page.
+inline int neighbour(int page, int step, uint32_t hidden) {
+  int index = order_index(page);
+  do {
+    index = (index + step + pages) % pages;
+  } while (hidden & ~never_hidden & (1u << page_order[index]));
+  return page_order[index];
 }
 inline View view(int page, bool boot, int alert, bool alarm, bool auth, bool denied, int voice,
                  bool connection) {

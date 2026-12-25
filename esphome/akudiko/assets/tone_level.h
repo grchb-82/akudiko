@@ -19,6 +19,11 @@ inline float volume(float percent) {
   return volume_from_db(maximum_db + db_per_decade * std::log10(std::min(percent, 100.0f) / 100.0f));
 }
 
+// Signal tones are much quieter in night mode; "share" is the remaining part in percent.
+inline float volume(float percent, bool night, float share) {
+  return volume(night ? percent * share / 100.0f : percent);
+}
+
 // Converts a slider value of the former direct scale to the same loudness.
 inline float from_direct_percent(float percent) {
   if (!(percent > 0.0f)) return 0.0f;

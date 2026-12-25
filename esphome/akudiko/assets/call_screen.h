@@ -42,7 +42,7 @@ class CallScreen : public Screen {
     switch (call_.phase()) {
       case Phase::calling: return "RUFE";
       case Phase::ringing: return "ANRUF VON";
-      case Phase::connected: return call_.receiving(s_.now_ms) ? "SPRICHT" : "VERBUNDEN MIT";
+      case Phase::connected: return call_.interrupted(s_.now_ms) ? "SUCHE VERBINDUNG" : call_.receiving(s_.now_ms) ? "SPRICHT" : "VERBUNDEN MIT";
       default: break;
     }
     switch (call_.reason()) {

@@ -1,0 +1,30 @@
+# Speaking during a house alert, loaded by firmware.yaml.
+# A tap on the display pauses the alert tone of this device and starts Assist,
+# for example to end the alert. The tone returns as soon as the request is over.
+
+globals:
+  - id: alert_talk_until
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+
+script:
+  - id: talk_in_alert
+    mode: single
+    then:
+      - lambda: id(alert_talk_until) = millis() + 30000U;
+      - script.execute: stop_alarm_audio
+      - wait_until:
+          condition:
+            speaker.is_stopped: local_speaker
+          timeout: 3s
+      - script.execute: {id: start_assist_with_cue, detected_word: ""}
+      - delay: 1s
+      # End of the pause; at the latest after 30 s.
+      - wait_until:
+          condition:
+            lambda: |-
+              return int32_t(id(alert_talk_until) - millis()) <= 0 ||
+                     (!id(va).is_running() && !id(start_assist_with_cue).is_running() &&
+                      id(assist_reply_player).state != esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING);
+      - lambda: id(alert_talk_until) = 0;

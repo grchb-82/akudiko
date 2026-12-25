@@ -1,0 +1,16 @@
+# Page with the learning plan of the children, loaded by firmware.yaml.
+# The integration reads DODENA MATHEMARCH and writes the prepared text.
+
+text:
+  - platform: template
+    id: learning_data
+    name: AKUDIKO Lernplan
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_learning::page.plan = akudiko_learning::parse(x);

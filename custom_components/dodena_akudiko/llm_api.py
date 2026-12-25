@@ -210,7 +210,9 @@ class ShowTool(PodTool):
     description = (
         "Only on explicit request, open a page on the display of the requesting pod: Uhr (clock), Raumklima (room temperature), "
         "Wecker (alarm clock), Ortung (where persons and beacons are), "
-        "Wetter (weather and forecast), Über (firmware version). "
+        "Wetter (weather and forecast), Warnungen (official warnings of NINA), "
+        "Mathemarch (learning plan of the children), Anker (reception of the beacons), "
+        "Mikrofontest (microphone test), Über (firmware version and settings). "
         "Only for Ortung: own_location shows the person who is speaking, person shows the named one."
     )
     parameters = vol.Schema({

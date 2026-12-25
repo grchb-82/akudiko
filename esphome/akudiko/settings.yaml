@@ -1,0 +1,57 @@
+# Settings menu of the about page, loaded by firmware.yaml.
+# It changes the same entities that Home Assistant offers.
+
+globals:
+  # One bit per page. First installation: microphone test (2) and anchor page (4).
+  - id: hidden_pages
+    type: uint32_t
+    restore_value: true
+    initial_value: '20'
+
+script:
+  # Button at the bottom left: change the shown entry.
+  - id: change_setting
+    mode: restart
+    then:
+      - lambda: |-
+          using namespace akudiko_settings;
+          if (menu.in_screens()) {
+            id(hidden_pages) ^= 1u << akudiko_lcars::page_order[menu.screen()];
+            return;
+          }
+          switch (menu.item()) {
+            case Item::voice_volume:
+              id(player).make_call().set_volume(next_value(id(player).volume * 100.0f, 10, 100, 10) / 100.0f).perform();
+              break;
+            case Item::alarm_volume:
+              id(wake_volume).make_call().set_value(next_value(id(wake_volume).state, 30, 100, 10)).perform();
+              break;
+            case Item::brightness: {
+              // Night mode has its own brightness.
+              if (id(night_mode)) {
+                id(night_brightness).make_call().set_value(next_value(id(night_brightness).state, 10, 100, 10)).perform();
+                break;
+              }
+              auto call = id(backlight).make_call();
+              call.set_brightness(next_value(id(backlight).remote_values.get_brightness() * 100.0f, 10, 100, 10) / 100.0f);
+              call.perform();
+              break;
+            }
+            case Item::language:
+              id(computer_language).make_call().select_next(true).perform();
+              break;
+            case Item::cutoff:
+              id(computer_cutoff).make_call().set_value(next_value(id(computer_cutoff).state, 20, 95, 5)).perform();
+              break;
+            case Item::screens:
+              menu.enter_screens();
+              break;
+          }
+      - component.update: screen
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          auto &menu = akudiko_settings::menu;
+          if (menu.open() && (id(screen_page) != 7 || menu.idle(millis()))) menu.close();

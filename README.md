@@ -1,37 +1,18 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.1.28**
-- Home Assistant custom integration: **0.1.14**
+- ESPHome desktop firmware: **0.2.0**
+- Home Assistant custom integration: **0.2.0**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
-## 1. Migration des Test-AKUDIKOs zum Wohnzimmer
+## 1. Firmware installieren
 
-Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder neuer für die Integration. Für das erste OTA muss der bisherige Test-AKUDIKO im WLAN erreichbar sein.
+Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder neuer für die Integration.
 
-1. Sichere den bisherigen ESPHome-Ordner, insbesondere `akudiko.yaml`, `secrets.yaml`, sämtliche Assets und die bisherige Factory-Firmware.
-2. Erstelle im vorhandenen ESPHome-Konfigurationsordner `akudiko/assets/`. Kopiere zuerst **den gesamten bisherigen Ordner `assets/`** dorthin. Wichtig sind auch die lokal vorhandenen Dateien `wake.wav`, `test-tone.wav`, `computer.json`, `computer_en.json` und alle von deren Manifests referenzierten TFLite-Dateien. Diese privat bereitgestellten Dateien befinden sich nicht im GitHub-Paket.
-3. Kopiere anschließend den **Inhalt** von `esphome/` aus diesem Repository in deinen ESPHome-Konfigurationsordner. Die neue Struktur lautet:
-
-   ```text
-   esphome/
-   ├── secrets.yaml                # unverändert vorhanden; nicht veröffentlichen
-   ├── akudiko-wohnzimmer.yaml
-   └── akudiko/
-       ├── firmware.yaml
-       ├── ble_anchor.yaml          # BLE-Messung, von firmware.yaml geladen
-       ├── location.yaml            # Ortungsansicht, von firmware.yaml geladen
-       ├── weather.yaml             # Wetteransicht, von firmware.yaml geladen
-       ├── greeting.yaml            # Begrüßung nach dem Start, von firmware.yaml geladen
-       └── assets/
-   ```
-
-4. Die bisherige `secrets.yaml` bleibt im ESPHome-Hauptordner. Das Wohnzimmer-Profil verwendet die bestehenden Secret-Namen `wifi_ssid`, `wifi_password`, `akudiko_api_key` und `akudiko_ota_password`. Keine neuen Schlüssel nötig. Falls du die bisherige YAML lokal angepasst hattest (Raumwerte oder Dateinamen), übertrage diese Einstellungen in die Substitutionen des neuen Geräteprofils.
-5. Versuche die Installation des Profils `akudiko-wohnzimmer.yaml` über ESPHome **im Netzwerk**. Bei der ersten Installation ignoriert der Device Builder möglicherweise die bestehende OTA-Installation; wähle unter erweiterten Optionen die bekannte IP des Test-AKUDIKOs, falls der eingetragene alte Hostname nicht aufgelöst wird. `wifi.use_address` zeigt absichtlich zunächst auf `akudiko-test-<mac-suffix>.local`. Überprüfe, dass es tatsächlich der Test-AKUDIKO ist.
-6. Nach erfolgreicher Umbenennung auf `akudiko-wohnzimmer-<mac-suffix>.local` entferne `wifi.use_address` aus dem Profil (bzw. den leeren lokalen `wifi:`-Block). Weitere OTA-Updates verwenden dann den neuen Namen. Prüfe in Home Assistant die bestehende ESPHome-Geräteregistrierung und teile dem Gerät den Bereich Wohnzimmer zu. Falls die Verbindung nicht automatisch wieder hergestellt wird, konfiguriere den vorhandenen ESPHome-Eintrag mit der neuen IP/dem neuen Hostnamen neu. Alte Entitäts-IDs nicht pauschal löschen oder ändern.
-7. Verschiebe die alte Test-YAML *nach erfolgreicher Migration* außerhalb des ESPHome-Konfigurationsordners. Noch nicht funktionierende Updates lassen sich mit der gesicherten Firmware über USB wiederherstellen.
-
-Weitere Geräte erhalten je ein kleines YAML-Profil, einen eindeutigen Namen/Profilbezeichner und eigene API-/OTA-Secrets in derselben privaten secrets.yaml. Das gemeinsam genutzte Paket und die Assets müssen nicht kopiert werden. Bei einem neuen Gerät wird `use_address` nicht benötigt.
+1. Den **Inhalt** von `esphome/` in den ESPHome-Konfigurationsordner kopieren. `akudiko/firmware.yaml` lädt alle weiteren Dateien des Ordners selbst.
+2. Diese Dateien sind **nicht im GitHub-Paket** und müssen in `akudiko/assets/` liegen: `wake.wav`, `test-tone.wav`, `computer.json`, `computer_en.json` und die darin genannten TFLite-Modelle. Eigene Töne nach jedem Update erneut darüberkopieren.
+3. Je Gerät ein kleines YAML-Profil nach dem Muster `akudiko-wohnzimmer.yaml` anlegen, mit eindeutigem Namen und eigenen API- und OTA-Secrets in der privaten `secrets.yaml`. Paket und Assets werden gemeinsam genutzt.
+4. Gerät flashen, in Home Assistant hinzufügen und ihm seinen Bereich zuweisen.
 
 ## 2. Integration installieren
 
@@ -104,7 +85,7 @@ Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und
 
 ### Ansichten per Sprache öffnen
 
-„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter und Über. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
+„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
 
 Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, z. B. für eigene Automationen.
 
@@ -128,26 +109,47 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.1.28 / 0.1.14
+## 5. Update auf 0.2.0
 
-Den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten. Den Ordner `esphome/akudiko/` kopieren, eigene Töne danach erneut darüberkopieren und alle AKUDIKOs neu flashen. Die Auswahl „Pod“ beim Wecker-Modus heißt danach „AKUDIKO“; Automationen, die sie setzen, anpassen.
+Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren, eigene Töne erneut darüberkopieren und alle AKUDIKOs flashen. Die Verbesserungen beim Anruf wirken nur, wenn beide Geräte aktualisiert sind. Nach dem Flashen Farben und Ausrichtung des Displays prüfen, weil ein anderer Treiber verwendet wird.
+
+Anschließend in den AKUDIKO-Optionen **Captain und Nummer 1** festlegen (Abschnitt 11). Vorher nimmt kein AKUDIKO den roten Alarm per Sprache an.
 
 ## 6. Display und Bedienung
 
-Horizontal wischen wechselt zyklisch durch sechs Ansichten. Die Anzeige verwendet zwei Rahmen: den Winkel mit farbigem Band oben, links und unten sowie den Doppelwinkel mit zwei Feldern für das Raumklima. Touchflächen verwenden dieselbe Geometrie wie die Darstellung.
+Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anzeige verwendet zwei Rahmen: den Winkel mit farbigem Band oben, links und unten sowie den Doppelwinkel mit zwei Feldern für das Raumklima. Touchflächen verwenden dieselbe Geometrie wie die Darstellung.
 
 | Ansicht | Anzeige und Bedienung |
 |---|---|
 | Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; sind mehrere Wecker aktiv, zeigt das Feld unter WLAN z. B. 1/3 und wechselt beim Antippen zum nächsten, nach 30 Sekunden erscheint wieder der nächste fällige; sonst tippen für Assist, nach oben oder unten wischen wechselt zwischen Uhrzeit und Sternzeit |
 | Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat; das Feld unten links zeigt AN oder AUS und schaltet das Thermostat |
-| Wecker | Titel oben wechselt den Wecker; POD/BLE wählt den Modus; TAGE wechselt das Tagesmuster; auf den Stunden oder Minuten nach oben oder unten wischen stellt sie, −5/+5 ändert die Zeit um fünf Minuten; Feld unten rechts schaltet AN/AUS |
+| Wecker | Titel oben wechselt den Wecker; HIER/BLE wählt den Modus; TAGE wechselt das Tagesmuster; auf den Stunden oder Minuten nach oben oder unten wischen stellt sie, −5/+5 ändert die Zeit um fünf Minuten; Feld unten rechts schaltet AN/AUS |
 | Ortung | Drehender 3D-Würfel oder Deckliste, Karte und Zoom; siehe unten |
 | Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag |
-| Über | Firmwareversion und ESPHome-Version |
+| Warnungen | Amtliche Warnungen der NINA-Integration; WEITER zeigt die nächste, siehe Abschnitt 12 |
+| Mathemarch | Lernzeit heute, offene Aufgaben und nächste Klassenarbeit je Kind; WEITER zeigt das nächste, siehe Abschnitt 13 |
+| Anker | Empfang der Beacons an diesem Gerät; anfangs ausgeblendet |
+| Mikrofontest | Aufnahme und Wiedergabe zum Prüfen; anfangs ausgeblendet |
+| Über | Firmwareversion und ESPHome-Version; MENÜ öffnet die Einstellungen |
 
 Das linke blaue Feld zeigt die Verbindung. Es wird rot und nennt WLAN oder HA, wenn diese Verbindung fehlt.
 
 Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte Anfrage (Hinweis und vorhandener Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+
+### Einstellungen am Gerät
+
+In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **WEITER** (links) geht zum nächsten Eintrag, **ÄNDERN** (unten links) stellt den nächsten Wert ein und beginnt nach dem höchsten wieder beim niedrigsten, **FERTIG** führt zurück. Ohne Berührung schließt sich das Menü nach 30 Sekunden.
+
+| Eintrag | Bereich |
+|---|---|
+| Sprachausgabe | 10–100 % |
+| Wecker | 30–100 % |
+| Helligkeit | 10–100 %, im Night Mode dessen eigene Helligkeit |
+| Computer | Aktivierungswort Deutsch, Englisch oder beide |
+| Schwelle | 20–95 %, siehe „Aktivierungswort“ |
+| Screens | ÄNDERN öffnet die Liste der Ansichten und schaltet dort jede ein oder aus |
+
+Uhr und Über lassen sich nicht ausblenden. Die Auswahl gilt je Gerät und bleibt nach einem Neustart erhalten.
 
 ### Taste auf der Rückseite, Private Mode, Night Mode
 
@@ -161,7 +163,7 @@ Ein einzelner Druck wirkt nach etwa 0,4 Sekunden, weil der AKUDIKO auf einen zwe
 
 Im **Private Mode** steht oben in Rot „PRIVAT“. Das Aktivierungswort ist aus und das Mikrofon stummgeschaltet, auch gegenüber Anforderungen aus Home Assistant und für den Mikrofontest. Nur ein Tippen auf den Uhrenbildschirm öffnet es für eine Anfrage, bis diese verstanden wurde; Rückfragen werden dort erneut per Tippen beantwortet. Uhr, Wecker, Durchsagen, Touch-Bedienung und Ortung laufen weiter. Der Schalter „Private Mode“ in Home Assistant schaltet ihn ebenfalls ein **und aus**; wer diesen Schalter bedienen darf, kann also auch das Mikrofon wieder freigeben. Die Sperre erfolgt in der Firmware und trennt das Mikrofon nicht elektrisch.
 
-Der **Night Mode** zeigt alle Ansichten im LCARS-Aufbau in dunklem Rot auf Schwarz, auch den Hausalarm; welcher Alarm gilt, steht als Wort da. Die Helligkeit wird auf den Wert „Night Mode Helligkeit“ (Vorgabe 40 %) gesenkt und beim Ausschalten auf den vorherigen Wert zurückgesetzt. Der Schalter „Night Mode“ eignet sich für Zeitpläne; er schaltet ein dunkles Display nicht ein, sein Ton erklingt aber auch dann.
+Der **Night Mode** zeigt alle Ansichten im LCARS-Aufbau in dunklem Rot auf Schwarz, auch den Hausalarm; welcher Alarm gilt, steht als Wort da. Die Helligkeit wird auf den Wert „Night Mode Helligkeit“ (Vorgabe 40 %) gesenkt und beim Ausschalten auf den vorherigen Wert zurückgesetzt. Bereitschafts-, Bestätigungs-, Fehler- und Tastentöne erklingen nur mit dem Anteil „Night Mode Tonlautstaerke“ (Vorgabe 10 %) ihrer üblichen Lautstärke; Wecker, Hausalarm, Warnton, Rufton und Sprachantworten bleiben gleich laut. Der Schalter „Night Mode“ eignet sich für Zeitpläne; er schaltet ein dunkles Display nicht ein, sein Ton erklingt aber auch dann.
 
 Beide Zustände bleiben nach einem Neustart erhalten. Bei **dunklem Display** schaltet ein Antippen nur die Anzeige ein. Ein klingelnder Wecker und ein Hausalarm schalten sie ebenfalls ein. Nach einem Neustart ist sie an. Die Taste nicht gedrückt halten, während der AKUDIKO startet: Er wartet dann auf eine Übertragung per USB.
 
@@ -179,6 +181,8 @@ Beide Zustände bleiben nach einem Neustart erhalten. Bei **dunklem Display** sc
 - Die Sprache geht verschlüsselt (AES-GCM, neuer Schlüssel je Anruf) direkt von AKUDIKO zu AKUDIKO über UDP-Port 6060; Home Assistant erhält keinen Ton. Beide AKUDIKOs müssen sich im Netz direkt erreichen.
 - Den Schlüssel überträgt Home Assistant über die ESPHome-API. Die API-Verschlüsselung im Geräteprofil muss aktiv bleiben.
 - Ohne Antwort endet der Anruf nach 30 Sekunden, ein Gespräch nach 2 Minuten Stille. Ein Alarm beendet den Anruf.
+- Bei einer kurzen Störung steht „SUCHE VERBINDUNG“ auf dem Display; erst nach 20 Sekunden ohne Empfang endet das Gespräch.
+- Bricht ein Anruf ab, nennt der Sensor „AKUDIKO Anruf Diagnose“ auf beiden Geräten Grund, Dauer, Pakete und die längsten Pausen. „AKUDIKO Neustart Grund“ zeigt, ob das Gerät abgestürzt ist. Gesprochenes wird nicht aufgezeichnet.
 - Rufton: Substitution `call_sound`, Lautstärke „Anrufton Lautstaerke“. Ein Anruf ist wie ein Alarm auch bei stumm geschaltetem Lautsprecher hörbar.
 
 ### Ortung
@@ -212,6 +216,7 @@ Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klin
 | Begruessung Lautstaerke | 0–100 % | 60 % |
 | Wecker Lautstaerke | 30–100 % | 80 % |
 | Anrufton Lautstaerke | 0–100 % | 70 % |
+| Warnton Lautstaerke | 0–100 % | 60 % |
 | Alarm Gelb Lautstaerke | 30–100 % | 100 % |
 | Alarm Rot Lautstaerke | 50–100 % | 100 % |
 
@@ -233,6 +238,10 @@ Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens et
 - Gesprochen wird mit der Stimme der Assist-Pipeline des AKUDIKO. „Begruessung Lautstaerke“ auf 0 % schaltet die Begrüßung für diesen AKUDIKO ab.
 - Für eine passende Entfernung den Beacon kalibrieren (Abschnitt 9).
 
+### Akku
+
+„Akku Ladestand“ schätzt den Ladestand aus der Spannung. Am Netzteil ist die Spannung höher, der Wert zeigt dann meist 100 %. Verlässlich ist er etwa zehn Minuten nach dem Abziehen.
+
 ### Aktivierungswort
 
 „Computer Modellsprache“ muss zur Aussprache passen:
@@ -243,7 +252,7 @@ Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens et
 | Englisch (US) | Englische Aussprache |
 | Deutsch + Englisch | Beide Aussprachen, mit etwas höherem Risiko für Fehlauslösungen |
 
-Die „Mikrofon Pegelautomatik“ hält die Verstärkung zwischen 36 und 54 dB. Ein einzelnes lautes Geräusch verändert sie nicht. Bei wiederholter Übersteuerung sinkt sie um 6 dB und kehrt in ruhigen Phasen auf mindestens 48 dB zurück. Laufende Gespräche oder Fernsehton im Hintergrund verschlechtern die Erkennung deutlich; den AKUDIKO möglichst nicht neben Lautsprecher stellen. Die Empfindlichkeit lässt sich mit „Computer Erkennungsschwelle“ anpassen: niedriger bei ausbleibender Erkennung, höher bei Fehlauslösungen.
+Die „Mikrofon Pegelautomatik“ hält die Verstärkung zwischen 36 und 54 dB. Ein einzelnes lautes Geräusch verändert sie nicht. Bei wiederholter Übersteuerung sinkt sie um 6 dB und kehrt in ruhigen Phasen auf mindestens 48 dB zurück. Laufende Gespräche oder Fernsehton im Hintergrund verschlechtern die Erkennung deutlich; den AKUDIKO möglichst nicht neben Lautsprecher stellen. Die Empfindlichkeit lässt sich mit „Computer Erkennungsschwelle“ anpassen: niedriger bei ausbleibender Erkennung, höher bei Fehlauslösungen. Im ESPHome-Log steht bei jeder Erkennung, ob das deutsche oder das englische Modell angesprochen hat.
 
 ## 7. Wecker
 
@@ -267,7 +276,7 @@ Nach fünf Fehlversuchen pro AKUDIKO innerhalb von zwei Minuten wird die Eingabe
 
 Beacons werden ausschließlich in der Integration angelegt. In ESPHome ist keine Einstellung nötig: Die Integration überträgt die Registrierungen an alle AKUDIKOs, auch nach einem AKUDIKO-Neustart. Die AKUDIKOs messen dann automatisch.
 
-1. **Beacon registrieren:** In den Integrationsoptionen „Beacon registrieren / widerrufen“ eine Beacon-ID (Kleinbuchstaben, Zahlen, Bindestrich/Unterstrich), zuständigen AKUDIKO (nur dessen Beacon-Wecker folgt diesem Beacon), erlaubte Alarm-Zielpods und ausdrückliche Einwilligung angeben. „Neuen Beacon mit MAC registrieren“ eignet sich für Sender mit fester BLE-MAC. „Neuen iBeacon registrieren“ verwendet stattdessen UUID, Major und Minor und funktioniert auch bei wechselnder MAC, z. B. mit dem BLE-Sender der Home-Assistant-App für Android. Bis zu zehn Beacons sind möglich. Zum Bearbeiten den vorhandenen Beacon auswählen; ohne Einwilligung wird er entfernt.
+1. **Beacon registrieren:** In den Integrationsoptionen „Beacon registrieren / widerrufen“ eine Beacon-ID (Kleinbuchstaben, Zahlen, Bindestrich/Unterstrich), zuständigen AKUDIKO (nur dessen Beacon-Wecker folgt diesem Beacon), erlaubte AKUDIKOs als Alarmziel und ausdrückliche Einwilligung angeben. „Neuen Beacon mit MAC registrieren“ eignet sich für Sender mit fester BLE-MAC. „Neuen iBeacon registrieren“ verwendet stattdessen UUID, Major und Minor und funktioniert auch bei wechselnder MAC, z. B. mit dem BLE-Sender der Home-Assistant-App für Android. Bis zu zehn Beacons sind möglich. Zum Bearbeiten den vorhandenen Beacon auswählen; ohne Einwilligung wird er entfernt.
 2. **Anker vermessen:** Unter „AKUDIKO hinzufügen oder bearbeiten“ für jeden AKUDIKO X/Y/Z in Metern eintragen und „Anker vermessen“ aktivieren.
 3. **Beacon kalibrieren:** Beacon mit freier Sicht 1 m vor einen AKUDIKO legen, mindestens eine Minute warten und „Beacon in 1 m Abstand kalibrieren“ ausführen. Der gemessene Pegel wird als Referenz übernommen. Referenz und Pfadverlustexponent lassen sich im Beacon-Dialog auch von Hand eintragen.
 
@@ -321,7 +330,7 @@ Ohne Daten nennt der AKUDIKO den Grund:
 |---|---|
 | NICHT EINGETRAGEN | AKUDIKO in AKUDIKO hinzufügen (Abschnitt 3) |
 | RAUM PRÜFEN | Der Bereich des AKUDIKOs in Home Assistant und in AKUDIKO muss übereinstimmen, als Gemeinschaftsraum oder Privatquartier eingetragen sein und darf nur einen AKUDIKO enthalten |
-| POD AKTUALISIEREN | Firmware ab 0.1.21 installieren |
+| BITTE AKTUALISIEREN | Firmware ab 0.1.21 installieren |
 | NICHT FREIGEGEBEN | „Ortungsansicht auf diesem AKUDIKO freigeben“ aktivieren |
 | KEIN BEACON FREI | „Ort dieses Beacons auf freigegebenen AKUDIKOs anzeigen“ aktivieren |
 | WARTE AUF HA | Integration ist nicht geladen oder älter als 0.1.6: aktualisieren und Home Assistant neu starten |
@@ -352,4 +361,37 @@ In den AKUDIKO-Optionen „Wetterquelle für die AKUDIKOs“ eine Wetter-Entitä
 
 In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren AKUDIKOs Rot aus. Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. AKUDIKOs, die sich wieder verbinden, übernehmen den aktiven Alarm.
 
-Die mitgelieferten roten und gelben Töne der Bestätigungston sowie die Töne für Private Mode, Night Mode und Display aus sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound`, `confirm_sound`, `private_sound`, `night_sound` und `display_off_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Der Weckton `alarm.wav` stammt vom Betreiber und ist kein eigenes Signal des Projekts; vor einer Veröffentlichung die Nutzungsrechte klären. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.
+### Roter Alarm per Sprache
+
+„Computer, roter Alarm“ löst Rot auf allen AKUDIKOs aus, „Alarm beenden“ setzt jeden Hausalarm zurück. Beides dürfen nur der **Captain und Nummer 1**. Ihre Beacons in den Optionen „Captain und Nummer 1“ auswählen. Entscheidend ist, wessen Beacon dem gefragten AKUDIKO am nächsten ist; ist jemand anderes näher, wird abgelehnt.
+
+Während eines Alarms hört der AKUDIKO nicht auf das Aktivierungswort. Zum Sprechen **auf das Display tippen**: Der Ton dieses Geräts pausiert, bis die Anfrage beendet ist, höchstens 30 Sekunden. Solange ein Rauchmelder Rauch meldet, lässt sich der Alarm nicht beenden.
+
+Ein Beacon zeigt nur, dass jemand in der Nähe ist, nicht wer spricht. iBeacons lassen sich nachahmen. Die Regel ist eine Bediensperre im Haushalt, kein Zugangsschutz.
+
+Die mitgelieferten roten und gelben Töne, der Warnton, der Bestätigungston sowie die Töne für Private Mode, Night Mode und Display aus sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound`, `confirm_sound`, `private_sound`, `night_sound`, `display_off_sound` und `warning_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Der Weckton `alarm.wav` stammt vom Betreiber und ist kein eigenes Signal des Projekts; vor einer Veröffentlichung die Nutzungsrechte klären. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.
+
+## 12. Amtliche Warnungen (NINA)
+
+Die Integration [NINA](https://www.home-assistant.io/integrations/nina) in Home Assistant mit dem eigenen Landkreis oder der eigenen Stadt einrichten; AKUDIKO findet sie selbst. Jede neue Warnung öffnet einmalig die Ansicht „Warnungen“ auf allen AKUDIKOs und gibt einen Ton, auch im Night Mode und bei ausgeblendeter Ansicht. Ein Tippen schließt sie. War das Display dunkel, geht es nach einer Minute ohne Berührung wieder aus. Schwere und extreme Warnungen erscheinen in Rot, mittlere in Gelb.
+
+In den Optionen „Amtliche Warnungen (NINA)“ lässt sich festlegen, ab welcher Warnstufe gemeldet wird. Geringere Warnungen stehen dann nur in der Ansicht. NINA fragt alle fünf Minuten nach. Das ersetzt weder Sirene noch Warn-App: Ohne Internet, Home Assistant oder WLAN kommt nichts an.
+
+## 13. Lernplan (MATHEMARCH)
+
+Ist die Integration DODENA MATHEMARCH eingerichtet, zeigt die Ansicht „Mathemarch“ je Kind Lernzeit und Fortschritt von heute, offene Aufgaben oder die nächste Einheit sowie die nächste Klassenarbeit. Zuerst erscheint das Kind, dessen Beacon dem AKUDIKO am nächsten ist; dafür muss der Vorname der Person oder die Beacon-ID mit dem Vornamen des Kindes übereinstimmen. Noten und persönliche Rückmeldungen werden nicht gelesen. Was angezeigt wird, kann jeder im Raum sehen.
+
+## 14. Dashboard-Karten
+
+Die Integration bringt zwei Karten mit. Nach dem Neustart die Browserseite einmal neu laden, dann im Dashboard **Karte hinzufügen** und nach „AKUDIKO“ suchen. In YAML:
+
+```yaml
+type: custom:akudiko-status-card
+---
+type: custom:akudiko-location-card
+```
+
+- **AKUDIKO Status:** alle AKUDIKOs und weiteren Anker mit Akku, Version, WLAN, Private Mode, Night Mode, nächstem Wecker und Alarm. „Update offen“ bedeutet, dass ein anderer AKUDIKO eine neuere Firmware hat. Administratoren öffnen mit einem Tippen das Gerät.
+- **AKUDIKO Ortung:** 3D-Ansicht, Deckliste und Karte mit Vergrößerung für Beacons, deren Ortsanzeige freigegeben ist. Administratoren sehen sie immer, weitere Benutzer nur, wenn sie in den Optionen „Dashboard-Karten“ ausgewählt sind. Die Integration prüft das bei jeder Abfrage.
+
+Beide Karten akzeptieren `title`. Die Schrift Antonio liegt der Integration bei (SIL Open Font License, siehe `frontend/OFL.txt`).

@@ -1,0 +1,32 @@
+# Battery charge and cause of the last restart, loaded by firmware.yaml.
+
+sensor:
+  - platform: template
+    id: battery_level
+    name: Akku Ladestand
+    device_class: battery
+    state_class: measurement
+    entity_category: diagnostic
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return akudiko_battery::percent(id(battery_voltage).state);
+
+text_sensor:
+  - platform: template
+    id: restart_reason
+    name: AKUDIKO Neustart Grund
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      if (id(restart_reason).has_state()) return {};
+      switch (esp_reset_reason()) {
+        case ESP_RST_POWERON: return std::string("Eingeschaltet");
+        case ESP_RST_SW: return std::string("Neustart oder Update");
+        case ESP_RST_PANIC: return std::string("Absturz");
+        case ESP_RST_INT_WDT:
+        case ESP_RST_TASK_WDT:
+        case ESP_RST_WDT: return std::string("Blockiert");
+        case ESP_RST_BROWNOUT: return std::string("Unterspannung");
+        default: return std::string("Unbekannt");
+      }

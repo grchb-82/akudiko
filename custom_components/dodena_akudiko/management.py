@@ -11,9 +11,12 @@ from .authorization import Authorizations
 from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
 from .calls import Calls
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
+from .crew import Crew
 from .forecast import WeatherReport
 from .greeting import Greeting
+from .learning import LearningPlan
 from .location import Location
+from .nina import Nina
 from .policy import Denied
 from .presence import Presence
 
@@ -41,6 +44,9 @@ class Management:
         self.weather = WeatherReport(self)
         self.calls = Calls(self)
         self.greeting = Greeting(self)
+        self.crew = Crew(self)
+        self.nina = Nina(self)
+        self.learning = LearningPlan(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -211,6 +217,8 @@ class Management:
         self.presence.update()
         await self.location.update()
         await self.weather.update()
+        await self.nina.update()
+        await self.learning.update()
 
     async def _update_summaries(self):
         beacon_list=encode_list(self.c.options.get("beacons",{}))
@@ -326,6 +334,11 @@ class Management:
             _LOGGER.debug("Beacon alarm routing unavailable; local fallback remains armed")
         finally:
             self.routing.discard(pod)
+
+    def alert_active(self):
+        """A house alert is active on at least one device."""
+        return self.alert_level!="Normal" or any(
+            self.state(pod,"select",ALERT) in ("Gelb","Rot") for pod in self.c.options.get("pods",{}))
 
     def smoke_active(self):
         for entity in self.c.options.get("smoke_sources",[]):

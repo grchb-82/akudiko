@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import voice_log
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN
 from .policy import Denied
-from .sentences import LIGHT_TOPIC, alarm_command, call_command, light_command
+from .sentences import LIGHT_TOPIC, alarm_command, alert_command, call_command, light_command
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
@@ -92,6 +92,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         if pod not in self.coordinator.options.get("pods", {}):
             return None
         try:
+            if (start := alert_command(user_input.text)) is not None:
+                return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
             if command := light_command(user_input.text):
                 return await self.switch_lights(pod, *command, user_input.context)
             if command := alarm_command(user_input.text):

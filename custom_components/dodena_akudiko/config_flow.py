@@ -12,13 +12,15 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
 from .beacons import IBEACON, MAX_BEACONS, identity
-from .const import AGENT_OPTION, DOMAIN, READ_DOMAINS, VOICE_LOG_OPTION
+from .const import AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, LOCATION_USERS_OPTION, READ_DOMAINS, VOICE_LOG_OPTION
 from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
+from .crew import CAPTAIN, FIRST_OFFICER
 from .forecast import suitable
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
 from .management import LABEL, MAC
+from .nina import ANNOUNCE_FROM
 
 NEW_BEACON = "new"
 NEW_IBEACON = "new_ibeacon"
@@ -84,7 +86,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "voice", "alarm"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -499,6 +501,47 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         suggested = user_input if user_input is not None else {"weather": options.get("weather") or None}
         return self.async_show_form(step_id="weather", errors=errors, data_schema=self.add_suggested_values_to_schema(
             vol.Schema({vol.Optional("weather"): entity_selector(["weather"])}), suggested))
+
+    async def async_step_warnings(self, user_input=None):
+        """Severity from which a new warning opens the page and plays a tone."""
+        options = self.current
+        if user_input is not None:
+            options[ANNOUNCE_OPTION] = user_input[ANNOUNCE_OPTION]
+            return self.async_create_entry(title="", data=options)
+        return self.async_show_form(step_id="warnings", data_schema=vol.Schema({
+            vol.Required(ANNOUNCE_OPTION, default=options.get(ANNOUNCE_OPTION, ANNOUNCE_FROM[0])):
+                selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=list(ANNOUNCE_FROM), translation_key="severity",
+                    mode=selector.SelectSelectorMode.DROPDOWN)),
+        }))
+
+    async def async_step_crew(self, user_input=None):
+        """Beacons of the persons who may control the red alert by voice."""
+        options = self.current
+        beacons = sorted(label for label, config in options.get("beacons", {}).items() if config.get("consent"))
+        if not beacons:
+            return self.async_abort(reason="no_beacons")
+        if user_input is not None:
+            options.update({key: sorted(user_input.get(key, [])) for key in (CAPTAIN, FIRST_OFFICER)})
+            return self.async_create_entry(title="", data=options)
+        return self.async_show_form(step_id="crew", data_schema=vol.Schema({
+            vol.Optional(key, default=[label for label in options.get(key, []) if label in beacons]):
+                choices([(label, label) for label in beacons], multiple=True)
+            for key in (CAPTAIN, FIRST_OFFICER)}))
+
+    async def async_step_dashboard(self, user_input=None):
+        """Users who see the location card in addition to the administrators."""
+        options = self.current
+        users = sorted(((user.id, user.name or user.id) for user in await self.hass.auth.async_get_users()
+                        if user.is_active and not user.system_generated and not user.is_admin),
+                       key=lambda pair: pair[1].casefold())
+        if user_input is not None:
+            options[LOCATION_USERS_OPTION] = sorted(user_input.get(LOCATION_USERS_OPTION, []))
+            return self.async_create_entry(title="", data=options)
+        known = {value for value, _ in users}
+        return self.async_show_form(step_id="dashboard", data_schema=vol.Schema({
+            vol.Optional(LOCATION_USERS_OPTION, default=[u for u in options.get(LOCATION_USERS_OPTION, []) if u in known]):
+                choices(users, multiple=True)}))
 
     async def async_step_voice(self, user_input=None):
         """Language model for everything the AKUDIKO agent does not answer itself."""

@@ -7,7 +7,8 @@
 namespace akudiko_call {
 
 constexpr uint32_t ring_time = 30000;      // ms until an unanswered call ends
-constexpr uint32_t lost_time = 8000;       // ms without any packet of the peer
+constexpr uint32_t lost_time = 20000;      // ms without any packet of the peer; bridges a short Wi-Fi outage
+constexpr uint32_t weak_time = 2000;       // ms without any packet until the display says so
 constexpr uint32_t silent_time = 120000;   // ms of a call in which nobody speaks
 constexpr uint32_t talk_time = 60000;      // longest single transmission
 constexpr uint32_t status_time = 500;      // ms between status packets
@@ -29,6 +30,8 @@ class Session {
   const std::string &name() const { return name_; }
   bool talking() const { return talking_; }
   bool receiving(uint32_t now) const { return heard_audio_ && now - audio_ < 400; }
+  // Nothing arrives at the moment, but the call goes on.
+  bool interrupted(uint32_t now) const { return phase_ == Phase::connected && now - heard_ >= weak_time; }
 
   bool begin(bool caller, const std::string &name, uint32_t now) {
     if (active()) return false;

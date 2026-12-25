@@ -25,8 +25,11 @@
           "pi_anchor": "Raspberry Pi Anker",
           "room": "Räume für die Ortungskarte",
           "weather": "Wetterquelle für die AKUDIKOs",
+          "warnings": "Amtliche Warnungen (NINA)",
           "voice": "Sprachassistent und Sprachmodell",
-          "alarm": "Hausalarm und Flurlicht"
+          "alarm": "Hausalarm und Flurlicht",
+          "crew": "Captain und Nummer 1",
+          "dashboard": "Dashboard-Karten"
         }
       },
       "areas": {
@@ -184,6 +187,28 @@
           "smoke_sources": "Rauchwarnmelder",
           "alarm_lights": "Flurlicht"
         }
+      },
+      "warnings": {
+        "title": "Amtliche Warnungen",
+        "description": "Neue Warnungen der NINA-Integration öffnen einmalig die Ansicht „Warnungen“ und geben einen Ton. Warnungen mit geringerer Stufe werden ohne Ton angezeigt. Das ersetzt weder Sirene noch Warn-App.",
+        "data": {
+          "announce_from": "Melden ab Warnstufe"
+        }
+      },
+      "crew": {
+        "title": "Captain und Nummer 1",
+        "description": "Nur sie dürfen den roten Alarm per Sprache auslösen und einen Alarm beenden. Entscheidend ist der Beacon, der dem gefragten AKUDIKO am nächsten ist. Er zeigt, dass jemand in der Nähe ist, nicht wer spricht.",
+        "data": {
+          "captain_beacons": "Beacons des Captains",
+          "first_officer_beacons": "Beacons von Nummer 1"
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard-Karten",
+        "description": "Administratoren sehen die Ortungskarte immer. Weitere Benutzer hier auswählen; alle anderen sehen stattdessen einen Hinweis.",
+        "data": {
+          "location_users": "Benutzer, die die Ortungskarte sehen"
+        }
       }
     },
     "error": {
@@ -223,6 +248,14 @@
       "options": {
         "new": "Neuen Beacon mit MAC registrieren",
         "new_ibeacon": "Neuen iBeacon registrieren"
+      }
+    },
+    "severity": {
+      "options": {
+        "minor": "Alle Warnungen",
+        "moderate": "Mittel",
+        "severe": "Schwer",
+        "extreme": "Nur extrem"
       }
     }
   },
