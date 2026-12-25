@@ -12,10 +12,11 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
 from .beacons import IBEACON, MAX_BEACONS, identity
-from .const import AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, LOCATION_USERS_OPTION, READ_DOMAINS, VOICE_LOG_OPTION
+from .const import AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, LOCATION_USERS_OPTION, READ_DOMAINS, SOURCES_OPTION, VOICE_LOG_OPTION
 from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
 from .crew import CAPTAIN, FIRST_OFFICER
+from .dodena import CHOICES
 from .forecast import suitable
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
@@ -86,7 +87,7 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "dashboard"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "sources", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -528,6 +529,16 @@ class AkudikoOptionsFlow(config_entries.OptionsFlow):
             vol.Optional(key, default=[label for label in options.get(key, []) if label in beacons]):
                 choices([(label, label) for label in beacons], multiple=True)
             for key in (CAPTAIN, FIRST_OFFICER)}))
+
+    async def async_step_sources(self, user_input=None):
+        """DODENA integrations that may be asked by voice."""
+        options, known = self.current, [key for key, _ in CHOICES]
+        if user_input is not None:
+            options[SOURCES_OPTION] = [key for key in known if key in user_input.get(SOURCES_OPTION, [])]
+            return self.async_create_entry(title="", data=options)
+        return self.async_show_form(step_id="sources", data_schema=vol.Schema({
+            vol.Optional(SOURCES_OPTION, default=[key for key in options.get(SOURCES_OPTION, known) if key in known]):
+                choices(CHOICES, multiple=True)}))
 
     async def async_step_dashboard(self, user_input=None):
         """Users who see the location card in addition to the administrators."""

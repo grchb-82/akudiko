@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.2.0"  # as in manifest.json
+VERSION = "0.2.1"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -32,6 +32,7 @@ AGENT_OPTION = "conversation_agent"
 VOICE_LOG_OPTION = "voice_log"
 ANNOUNCE_OPTION = "announce_from"
 LOCATION_USERS_OPTION = "location_users"
+SOURCES_OPTION = "dodena_sources"
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
 IP_NAME = "AKUDIKO IP Adresse"

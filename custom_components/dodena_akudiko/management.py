@@ -12,6 +12,7 @@ from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
 from .calls import Calls
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .crew import Crew
+from .dodena import Dodena
 from .forecast import WeatherReport
 from .greeting import Greeting
 from .learning import LearningPlan
@@ -19,6 +20,7 @@ from .location import Location
 from .nina import Nina
 from .policy import Denied
 from .presence import Presence
+from .private_talk import PrivateTalk
 
 _LOGGER = logging.getLogger(__name__)
 SUMMARY = "AKUDIKO Anker Status"
@@ -47,6 +49,8 @@ class Management:
         self.crew = Crew(self)
         self.nina = Nina(self)
         self.learning = LearningPlan(self)
+        self.private_talk = PrivateTalk(self)
+        self.dodena = Dodena(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"

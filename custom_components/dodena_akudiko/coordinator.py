@@ -19,6 +19,7 @@ from .const import (
 )
 from .policy import Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id
 from .management import Management
+from .private_talk import RESTRICTED
 
 _LOGGER = logging.getLogger(__name__)
 LIGHT_PROBLEMS = {
@@ -148,6 +149,8 @@ class Coordinator:
         target = self.target(entity_id)
         if target.device_id in self.options.get("pods", {}):
             raise Denied("AKUDIKO settings are not voice controls")
+        if (ranks := RESTRICTED.get(target.platform)) and self.management.private_talk.refusal(pod_id, ranks):
+            raise Denied("restricted to certain persons")
         area = target.area or target.device_area
         if not area or not ar.async_get(self.hass).async_get_area(area):
             raise Denied("target area missing")

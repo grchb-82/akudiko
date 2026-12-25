@@ -1,12 +1,9 @@
-# feat: add settings menu, warnings, learning plan, dashboard cards and voice red alert
+# feat: ask and control the other DODENA integrations by voice
 
-- Keep calls alive during short outages and report the cause of an interruption
-- Drive the display with mipi_spi instead of the deprecated ili9xxx
-- Start and end the red alert by voice, for the captain and Number One only
-- Add a settings menu to the about page, including the choice of visible pages
-- Show official warnings of NINA and announce new ones once
-- Show the learning plan of DODENA MATHEMARCH without grades
-- Add dashboard cards for device status and beacon locations
-- Report the battery charge in percent and the reason of the last restart
-- Lower signal tones in night mode, average the wake word over a longer window
-- Replace the migration chapter of the README by short installation steps
+- Restore the limit of the automatic microphone gain that keeps the wake word intelligible nearby
+- Restrict individually released entities of SOMA and Zyxel to the captain and Number One
+- Answer questions about KATHARCH, Home Inventory, SCALOS, MATHEMARCH, phase6, hot water heat pump, Zyxel and SOMA
+- Let KATHARCH clean rooms by voice, respecting private quarters
+- Book the household stock after a spoken confirmation
+- Keep health and network values out of the talks of other persons and out of the voice log
+- Add an option to select the DODENA integrations that may be asked

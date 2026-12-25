@@ -20,11 +20,11 @@ class Crew:
         self.m = management
         self.c = management.c
 
-    def members(self) -> set[str]:
-        """Consented beacons of the captain and of Number One."""
+    def members(self, ranks: tuple[str, ...] = (CAPTAIN, FIRST_OFFICER)) -> set[str]:
+        """Consented beacons of the captain and of Number One, or of only one of them."""
         options = self.c.options
         beacons = options.get("beacons", {})
-        return {label for label in (*options.get(CAPTAIN, []), *options.get(FIRST_OFFICER, []))
+        return {label for rank in ranks for label in options.get(rank, [])
                 if beacons.get(label, {}).get("consent")}
 
     def closest(self, pod) -> str | None:
@@ -38,6 +38,10 @@ class Crew:
         newest = max((at for at, _ in found.values()), default=0)
         present = {label: reach for label, (at, reach) in found.items() if newest - at <= MAX_AGE}
         return min(present, key=present.get, default=None)
+
+    def present(self, pod, ranks: tuple[str, ...]) -> bool:
+        """Whether the person closest to the device holds one of the ranks."""
+        return self.closest(pod) in self.members(ranks)
 
     async def red_alert(self, pod, on: bool) -> str | None:
         """Start the red alert or end any alert; a text is returned if that is not possible."""

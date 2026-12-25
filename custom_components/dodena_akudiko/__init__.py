@@ -13,7 +13,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from . import dashboard
 from .const import DOMAIN
 from .coordinator import Coordinator
-from .llm_api import AkudikoAPI
+from .dodena_tools import DodenaAPI
 from .policy import Denied
 
 
@@ -24,7 +24,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = Coordinator(hass, entry)
     entry.runtime_data = coordinator
     management = coordinator.management
-    entry.async_on_unload(llm.async_register_api(hass, AkudikoAPI(hass, coordinator)))
+    entry.async_on_unload(llm.async_register_api(hass, DodenaAPI(hass, coordinator)))
     entry.async_on_unload(hass.bus.async_listen(EVENT_STATE_CHANGED, coordinator.state_changed))
     entry.async_on_unload(async_track_time_interval(hass,management.update_summaries,timedelta(seconds=10)))
     management.start_bluetooth()

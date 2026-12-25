@@ -29,6 +29,7 @@
           "voice": "Sprachassistent und Sprachmodell",
           "alarm": "Hausalarm und Flurlicht",
           "crew": "Captain und Nummer 1",
+          "sources": "DODENA-Integrationen",
           "dashboard": "Dashboard-Karten"
         }
       },
@@ -201,6 +202,13 @@
         "data": {
           "captain_beacons": "Beacons des Captains",
           "first_officer_beacons": "Beacons von Nummer 1"
+        }
+      },
+      "sources": {
+        "title": "DODENA-Integrationen",
+        "description": "Diese Integrationen dürfen per Sprache gefragt werden, sobald sie installiert sind. SOMA antwortet nur dem Captain, Zyxel nur dem Captain und Nummer 1. Alle anderen antworten jedem. Bei freien Fragen erhält das Sprachmodell die dafür nötigen Werte.",
+        "data": {
+          "dodena_sources": "Freigegebene Integrationen"
         }
       },
       "dashboard": {

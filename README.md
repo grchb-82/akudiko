@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.2.0**
-- Home Assistant custom integration: **0.2.0**
+- ESPHome desktop firmware: **0.2.1**
+- Home Assistant custom integration: **0.2.1**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -109,11 +109,13 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.2.0
+## 5. Update auf 0.2.1
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren, eigene Töne erneut darüberkopieren und alle AKUDIKOs flashen. Die Verbesserungen beim Anruf wirken nur, wenn beide Geräte aktualisiert sind. Nach dem Flashen Farben und Ausrichtung des Displays prüfen, weil ein anderer Treiber verwendet wird.
 
-Anschließend in den AKUDIKO-Optionen **Captain und Nummer 1** festlegen (Abschnitt 11). Vorher nimmt kein AKUDIKO den roten Alarm per Sprache an.
+Anschließend in den AKUDIKO-Optionen **Captain und Nummer 1** festlegen (Abschnitt 11). Vorher nimmt kein AKUDIKO den roten Alarm per Sprache an, und SOMA und Zyxel geben keine Auskunft (Abschnitt 15).
+
+Für Fragen nach dem Vorrat Home Inventory auf 0.1.16 oder neuer aktualisieren.
 
 ## 6. Display und Bedienung
 
@@ -395,3 +397,26 @@ type: custom:akudiko-location-card
 - **AKUDIKO Ortung:** 3D-Ansicht, Deckliste und Karte mit Vergrößerung für Beacons, deren Ortsanzeige freigegeben ist. Administratoren sehen sie immer, weitere Benutzer nur, wenn sie in den Optionen „Dashboard-Karten“ ausgewählt sind. Die Integration prüft das bei jeder Abfrage.
 
 Beide Karten akzeptieren `title`. Die Schrift Antonio liegt der Integration bei (SIL Open Font License, siehe `frontend/OFL.txt`).
+
+## 15. DODENA-Integrationen per Sprache
+
+AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODENA-Integrationen** lässt sich jede einzeln abwählen. Eine Freigabe einzelner Entitäten ist dafür nicht nötig.
+
+| Integration | Beispiel | Wer darf fragen |
+|---|---|---|
+| KATHARCH | „Wann wurde das Bad gewischt?“, „Reinige die Küche“, „Sauge das Bad“ | jeder |
+| Home Inventory ab 0.1.16 | „Wie viel Waschpulver ist noch da?“ | jeder |
+| SCALOS | „Wie viel Weichspüler ist noch da?“ | jeder |
+| MATHEMARCH | „Was muss Lukas heute lernen?“ | jeder |
+| phase6 | „Wie viele Vokabeln sind fällig?“ | jeder |
+| Hot Water Heat Pump | „Ist noch genug warmes Wasser da?“ | jeder |
+| Zyxel | „Gibt es neue Geräte im WLAN?“ | Captain und Nummer 1 |
+| SOMA | „Wie habe ich geschlafen?“, „Was wiege ich?“ | nur der Captain |
+
+Diese Sätze beantwortet AKUDIKO selbst. Andere Formulierungen übernimmt das Sprachmodell und erhält dafür die nötigen Werte, auch die aus SOMA. Noten, Kenntnisstand und persönliche Rückmeldungen aus MATHEMARCH sowie Hardware- und IP-Adressen aus Zyxel werden nie weitergegeben.
+
+**Reinigung:** Räume heißen wie in KATHARCH oder wie ihr Bereich. Kann der Roboter nicht sofort starten, sagt AKUDIKO, dass der Raum vorgemerkt ist. Privatquartiere lassen sich nur von innen oder mit Autorisierung reinigen (Abschnitt 8). Nur Saugen oder nur Wischen setzt im Raumprofil von KATHARCH eine feste Reinigungsart voraus.
+
+**Vorrat buchen:** „Ich habe eine Packung Waschpulver verbraucht“ oder „Buche zwei Packungen Reis ein“. AKUDIKO nennt Artikel, Menge und Lagerort und fragt nach. Gebucht wird nur nach einem deutlichen „Ja“ am selben Gerät innerhalb von einer Minute, jeder andere Satz bricht ab. Artikel mit Haltbarkeitsdatum oder Charge direkt in Home Inventory einbuchen. Bestellen und Löschen sind nicht möglich. Buchen setzt ein Sprachmodell voraus.
+
+**Persönliche Werte:** Entscheidend ist, wessen Beacon dem gefragten AKUDIKO am nächsten ist. Er zeigt, dass jemand in der Nähe ist, nicht wer spricht; mithören kann jeder im Raum. Spricht danach jemand anderes weiter, beginnt für das Sprachmodell ein neues Gespräch ohne diese Werte. Im Sprachprotokoll stehen sie nicht. Home Assistant selbst zeigt Administratoren die letzten Anfragen in der Fehlersuche des Sprachassistenten. Dieselbe Regel gilt für Entitäten von SOMA und Zyxel, die einzeln freigegeben sind. SOMA-Werte müssen in SOMA nicht veröffentlicht werden.

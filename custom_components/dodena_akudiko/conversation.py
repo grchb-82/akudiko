@@ -14,11 +14,14 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import voice_log
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN
+from .dodena.inventory import QUESTION
+from .dodena.sentences import confirmed, declined
 from .policy import Denied
 from .sentences import LIGHT_TOPIC, alarm_command, alert_command, call_command, light_command
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
+HIDDEN = "(persönliche Werte, nicht gespeichert)"
 
 
 def own_agent(hass: HomeAssistant) -> str | None:
@@ -62,6 +65,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                                     chat_log: conversation.ChatLog) -> conversation.ConversationResult:
         pod = user_input.device_id
         voice_log.write(self.coordinator, pod, f"Erkannt: {user_input.text!r}")
+        private_talk = self.coordinator.management.private_talk
+        private_talk.begin(pod)
         answer = await self.own_answer(user_input)
         if answer is None:
             if self.model:
@@ -74,11 +79,17 @@ class AkudikoAgent(conversation.ConversationEntity):
                     if about_light:
                         self.coordinator.light_requests.discard(pod)
                 speech = result.response.speech.get("plain", {}).get("speech")
-                voice_log.write(self.coordinator, pod, f"Antwort des Sprachmodells: {speech!r}")
+                self.check_question(pod, speech)
+                private = private_talk.remember(
+                    user_input.conversation_id, result.conversation_id, private_talk.end(pod))
+                voice_log.write(self.coordinator, pod,
+                                f"Antwort des Sprachmodells: {HIDDEN if private else repr(speech)}")
                 return result
             answer = "In AKUDIKO ist kein Sprachmodell ausgewählt."
         # The markers for the pod do not belong into the history of the language model.
         note = {CONFIRMED: "Erledigt.", DENIED: "Abgelehnt."}.get(answer, answer)
+        if private_talk.end(pod):
+            note = HIDDEN
         voice_log.write(self.coordinator, pod, f"Antwort von AKUDIKO ohne Sprachmodell: {note!r}")
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=user_input.agent_id, content=note))
@@ -92,6 +103,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         if pod not in self.coordinator.options.get("pods", {}):
             return None
         try:
+            if (reply := await self.confirm_booking(pod, user_input.text)) is not None:
+                return reply
             if (start := alert_command(user_input.text)) is not None:
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
             if command := light_command(user_input.text):
@@ -102,11 +115,30 @@ class AkudikoAgent(conversation.ConversationEntity):
                 # "Kannst du Lukas anrufen" names nobody; the model understands it.
                 if self.model is None or self.coordinator.management.calls.known(name):
                     return self.call(pod, name)
+            if (reply := await self.coordinator.management.dodena.answer(pod, user_input.text)) is not None:
+                return self.done(pod) if reply == CONFIRMED else reply
         except (Denied, HomeAssistantError, TimeoutError) as err:
             _LOGGER.warning("Command of an AKUDIKO could not be carried out: %s", err or type(err).__name__)
             await self.coordinator.deny_voice(pod, user_input.context)
             return DENIED
         return None
+
+    async def confirm_booking(self, pod: str, text: str) -> str | None:
+        """Yes books what was asked last. Every other sentence cancels it and is answered as usual."""
+        inventory = self.coordinator.management.dodena.inventory
+        if not inventory.pending(pod):
+            return None
+        if not confirmed(text):
+            inventory.discard(pod)
+            return "Nicht gebucht." if declined(text) else None
+        reply = await inventory.confirm(pod)
+        return self.done(pod) if reply == CONFIRMED else reply
+
+    def check_question(self, pod: str, speech: str | None) -> None:
+        """A yes counts only for the question that was really asked."""
+        inventory = self.coordinator.management.dodena.inventory
+        if inventory.pending(pod) and QUESTION not in (speech or ""):
+            inventory.discard(pod)
 
     async def switch_lights(self, pod: str, operation: str, names: list[str], context) -> str | None:
         room = next((name for name in names if self.is_room(name)), None)
@@ -140,7 +172,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         return True
 
     async def ask_model(self, user_input: conversation.ConversationInput) -> conversation.ConversationResult:
+        talk = self.coordinator.management.private_talk.model_talk(user_input.device_id, user_input.conversation_id)
         return await conversation.async_converse(
-            self.hass, user_input.text, user_input.conversation_id, user_input.context,
+            self.hass, user_input.text, talk, user_input.context,
             language=user_input.language, agent_id=self.model, device_id=user_input.device_id,
             satellite_id=user_input.satellite_id, extra_system_prompt=user_input.extra_system_prompt)
