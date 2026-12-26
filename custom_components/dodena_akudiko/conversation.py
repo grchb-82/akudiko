@@ -16,11 +16,12 @@ from homeassistant.util import dt as dt_util
 
 from . import voice_log
 from .calendar_sentences import calendar_question
-from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME
+from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR
 from .dodena.sentences import confirmed, declined
 from .policy import Denied
-from .refusal import Refusal, notice_of
-from .sentences import LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command
+from .refusal import NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
+from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command,
+                        nearly_red_alert, ringing_command)
 from .thermostat import known_preset
 from .thermostat_sentences import room_names, thermostat_command
 from .voice_code import REQUIRED, spoken_code
@@ -143,12 +144,18 @@ class AkudikoAgent(conversation.ConversationEntity):
             if pod in management.codes.requested:
                 answer = REQUIRED
                 management.codes.keep(pod, user_input.text)
-            if notice:
+            if answer == UNCLEAR:
+                notice = NOT_UNDERSTOOD_NOTICE
+                answer = DENIED if await self.show_reason(pod, notice) else NOT_UNDERSTOOD
+            elif notice:
                 await self.show_reason(pod, notice)
             if answer != speech:
                 speech = answer
                 result.response.async_set_speech(speech)
             result.continue_conversation = result.continue_conversation or self.expects_answer(pod, speech)
+        elif answer == UNCLEAR:
+            speech = NOT_UNDERSTOOD
+            result.response.async_set_speech(speech)
         self.check_question(pod, speech)
         private = management.private_talk.remember(
             pod, user_input.conversation_id, result.conversation_id, management.private_talk.end(pod))
@@ -180,6 +187,10 @@ class AkudikoAgent(conversation.ConversationEntity):
         try:
             if (reply := await self.confirm_question(pod, user_input.text)) is not None:
                 return reply
+            alarms = self.coordinator.management.alarms
+            if (command := ringing_command(user_input.text)) and alarms.ringing(pod):
+                await alarms.answer(pod, command == "snooze")
+                return self.done(pod)
             if (start := alert_command(user_input.text)) is not None:
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
             if command := light_command(user_input.text):
@@ -197,6 +208,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return self.done(pod) if reply == CONFIRMED else reply
             if question := calendar_question(user_input.text, dt_util.now().date()):
                 return await self.coordinator.management.calendar.answer(pod, question)
+            if nearly_red_alert(user_input.text):
+                return self.coordinator.management.alert_question.ask(pod)
         except (Denied, HomeAssistantError, TimeoutError) as err:
             _LOGGER.warning("Command of an AKUDIKO could not be carried out: %s", err or type(err).__name__)
             if await self.show_reason(pod, notice_of(err)):
@@ -208,7 +221,7 @@ class AkudikoAgent(conversation.ConversationEntity):
     def confirmations(self) -> tuple:
         """Everything that is carried out only after a spoken yes."""
         management = self.coordinator.management
-        return management.dodena.inventory, management.calendar
+        return management.dodena.inventory, management.calendar, management.alert_question
 
     async def confirm_question(self, pod: str, text: str) -> str | None:
         """Yes carries out what was asked last. Every other sentence cancels it and is answered as usual."""

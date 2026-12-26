@@ -20,6 +20,8 @@ script:
             return;
           }
           if (menu.item() == Item::language) id(computer_language).make_call().select_next(true).perform();
+          if (menu.item() == Item::wake_word) id(wake_words).make_call().select_next(true).perform();
+          if (menu.item() == Item::training) akudiko_training::session.open(millis());
           if (menu.item() == Item::screens) menu.enter_screens();
       - component.update: screen
 
@@ -51,6 +53,9 @@ script:
             }
             case Item::cutoff:
               id(computer_cutoff).make_call().set_value(percent).perform();
+              break;
+            case Item::okay_cutoff:
+              id(okay_cutoff).make_call().set_value(percent).perform();
               break;
             default:
               break;

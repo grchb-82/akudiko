@@ -1,0 +1,20 @@
+# Reminder of an appointment on the display, loaded by firmware.yaml.
+# The integration sends it only if it was not announced at this device.
+
+text:
+  - platform: template
+    id: reminder_note
+    name: AKUDIKO Erinnerung
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 120
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: |-
+          const auto now = id(ha_time).now();
+          akudiko_reminder::note.receive(x, now.is_valid() ? now.hour * 60 + now.minute : 0, millis());
+          if (akudiko_reminder::note.shown(millis()) && !id(voice_phase) && !akudiko_settings::menu.open())
+            id(open_page).execute(0);

@@ -1,4 +1,5 @@
 """Fixed German sentences that need no language model."""
+from difflib import SequenceMatcher
 import re
 
 FILLERS = {"akudiko", "bitte", "computer", "doch", "hier", "jetzt", "mal"}
@@ -40,6 +41,16 @@ END_ALERT = tuple(re.compile(pattern) for pattern in (
 ))
 
 
+# "Roter Alarm" as short sentence; what sounds alike leads to a question, never to an alarm.
+ALIKE = 0.7
+# Answers to an alarm clock that is ringing.
+SNOOZE = re.compile(r"(?:den )?(?:wecker )?(?:schlummern|snooze|später|weiterschlafen)|(?:ich will )?weiterschlafen|"
+                    r"(?:noch |in )?(?:5|fünf|ein paar) minuten(?: (?:noch|später|schlummern|weiterschlafen))?")
+STOP = re.compile(r"(?:(?:den )?(?:wecker|alarm) )?(?:aus|ab|stopp?|beenden|ausmachen|ausschalten|abstellen|ruhe|genug)|"
+                  r"(?:mache?|schalte?|stelle?) (?:den )?(?:wecker|alarm) (?:aus|ab)|(?:beende|stoppe?) (?:den )?(?:wecker|alarm)|"
+                  r"(?:ich bin )?(?:schon )?wach|ich stehe auf|okay|ja")
+
+
 def words(text: str) -> str:
     """Sentence in lower case without punctuation and filler words; times stay complete."""
     found = re.findall(r"\d{1,2}[:.]\d{2}(?!\d)|[\w-]+", text.casefold())
@@ -67,6 +78,19 @@ def alert_command(text: str) -> bool | None:
     if any(pattern.fullmatch(sentence) for pattern in END_ALERT):
         return False
     return True if any(pattern.fullmatch(sentence) for pattern in RED_ALERT) else None
+
+
+def nearly_red_alert(text: str) -> bool:
+    """A misheard "Roter Alarm", for example "Roter Lauch"."""
+    sentence = words(text)
+    return (len(sentence.split()) == 2 and not LIGHT_TOPIC.search(sentence) and alert_command(text) is None
+            and "wecker" not in sentence and SequenceMatcher(None, sentence, "roter alarm").ratio() >= ALIKE)
+
+
+def ringing_command(text: str) -> str | None:
+    """"stop" or "snooze" as an answer to a ringing alarm clock."""
+    sentence = words(text)
+    return "snooze" if SNOOZE.fullmatch(sentence) else "stop" if STOP.fullmatch(sentence) else None
 
 
 def call_command(text: str) -> str | None:

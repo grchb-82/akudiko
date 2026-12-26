@@ -5,7 +5,8 @@ import math
 import re
 from datetime import datetime, timezone
 
-from .alarms import Alarms
+from .alarms import STATUS_NAME as ALARM_STATUS, Alarms
+from .alert_question import AlertQuestion
 from .anchors import Anchors, distance
 from .authorization import Authorizations
 from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
@@ -25,9 +26,11 @@ from .outcome import Outcomes
 from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
+from .reminders import Reminders
 from .scope import Scope
 from .thermostat import Thermostats
 from .voice_code import VoiceCodes
+from .wake_word import WakeWord
 
 _LOGGER = logging.getLogger(__name__)
 SUMMARY = "AKUDIKO Anker Status"
@@ -36,7 +39,6 @@ ALERT = "AKUDIKO Alarmstufe"
 BEACON = "AKUDIKO Wecker Beacon-ID"
 REMOTE = "AKUDIKO Beacon Wecker ausloesen"
 ACK = "AKUDIKO Beacon Wecker bestaetigt"
-ALARM_STATUS = "AKUDIKO Wecker Status"
 MEASURING = "AKUDIKO Anker Messung"
 MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}\Z")
 LABEL = re.compile(r"[a-z0-9_-]{1,48}\Z")
@@ -54,6 +56,7 @@ class Management:
         self.calls = Calls(self)
         self.greeting = Greeting(self)
         self.crew = Crew(self)
+        self.alert_question = AlertQuestion(self)
         self.codes = VoiceCodes(self)
         self.nina = Nina(self)
         self.learning = LearningPlan(self)
@@ -64,7 +67,9 @@ class Management:
         self.dodena = Dodena(self)
         self.history = History(self)
         self.calendar = FamilyCalendar(self)
+        self.reminders = Reminders(self)
         self.daylight = Daylight(self)
+        self.wake_word = WakeWord(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -78,6 +83,7 @@ class Management:
         self.cancel_bluetooth.clear()
         self.auth.clear()
         self.codes.clear()
+        self.wake_word.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()
         self.weather.clear()
@@ -106,6 +112,26 @@ class Management:
             raise Denied("pod endpoint unavailable")
         async with asyncio.timeout(3):
             await self.c.hass.services.async_call(domain,service,{"entity_id":entity,**data},blocking=True)
+
+    def pod_action(self,pod,name):
+        """Name of an ESPHome action of a pod; None if its firmware does not offer it."""
+        from homeassistant.helpers import device_registry as dr
+        device=dr.async_get(self.c.hass).async_get(pod)
+        for entry_id in device.config_entries if device else ():
+            entry=self.c.hass.config_entries.async_get_entry(entry_id)
+            if entry and entry.domain=="esphome" and (node:=entry.data.get("device_name")):
+                action=f"{node.replace('-','_')}_{name}"
+                return action if self.c.hass.services.has_service("esphome",action) else None
+        return None
+
+    async def run_pod_action(self,pod,name,**data):
+        """Run an ESPHome action of a pod."""
+        self.c.verify_station(pod)
+        action=self.pod_action(pod,name)
+        if action is None:
+            raise Denied("pod endpoint unavailable")
+        async with asyncio.timeout(3):
+            await self.c.hass.services.async_call("esphome",action,data,blocking=True)
 
     def state(self,pod,domain,name):
         from .coordinator import pod_entity
@@ -244,7 +270,9 @@ class Management:
         await self.learning.update()
         self.codes.update()
         await self.calendar.update()
+        await self.reminders.update()
         await self.daylight.update()
+        await self.wake_word.update()
 
     async def _update_summaries(self):
         beacon_list=encode_list(self.c.options.get("beacons",{}))

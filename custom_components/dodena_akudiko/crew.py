@@ -7,6 +7,9 @@ from .policy import Denied
 from .refusal import Refusal
 
 CAPTAIN, FIRST_OFFICER = "captain_beacons", "first_officer_beacons"
+# Titles by which the two are asked for.
+SPOKEN_TITLES = {"captain": CAPTAIN, "käptn": CAPTAIN, "kapitän": CAPTAIN, "commander": FIRST_OFFICER,
+                 "nummer 1": FIRST_OFFICER, "nummer eins": FIRST_OFFICER, "erster offizier": FIRST_OFFICER}
 NOT_CONFIGURED = Refusal("Captain und Nummer 1 sind in AKUDIKO noch nicht festgelegt.", "NICHT EINGERICHTET")
 NOT_ALLOWED = Refusal("Das darf nur der Captain oder Nummer 1.", "NICHT BERECHTIGT")
 NO_BEACON = Refusal("Ich empfange hier gerade keinen Beacon.", "KEIN BEACON")
@@ -27,6 +30,12 @@ class Crew:
         beacons = options.get("beacons", {})
         return {label for rank in ranks for label in options.get(rank, [])
                 if beacons.get(label, {}).get("consent")}
+
+    def by_title(self, name: str) -> set[str]:
+        """Beacons of the person who holds a spoken title, for example "der Captain"."""
+        words = [word for word in name.casefold().split() if word not in ("der", "die", "den", "dem", "unser", "unseren")]
+        rank = SPOKEN_TITLES.get(" ".join(words))
+        return self.members((rank,)) if rank else set()
 
     def closest(self, pod) -> str | None:
         """Registered beacon that is closest to this device at the moment."""

@@ -33,6 +33,8 @@
           "dashboard": "Dashboard-Karten",
           "person": "Personen: Autorisierungscode, Privatquartier, Kalender",
           "calendar": "Familienkalender",
+          "reminder": "Kalender-Erinnerungen",
+          "wake_word": "Aktivierungswort „Okay Akudiko“",
           "night": "Night Mode bei Tageslicht beenden"
         }
       },
@@ -252,6 +254,28 @@
         "data": {
           "daylight_lux": "Helligkeit"
         }
+      },
+      "reminder": {
+        "title": "Kalender auswählen",
+        "description": "Home Assistant gibt die im Kalender eingestellten Erinnerungen nicht weiter. Die Vorlaufzeit wird deshalb hier je Kalender festgelegt.",
+        "data": {
+          "calendar": "Kalender"
+        }
+      },
+      "reminder_details": {
+        "title": "Erinnerungen",
+        "description": "Kalender: {calendar}. Angesagt wird am AKUDIKO, bei dem die Person gerade ist. Aus persönlichen Kalendern wird nie der Titel genannt.",
+        "data": {
+          "lead": "Vor Terminen mit Uhrzeit",
+          "evening": "Ganztägige Termine am Vorabend um 19 Uhr ansagen"
+        }
+      },
+      "wake_word": {
+        "title": "Okay Akudiko",
+        "description": "Ordner: {folder}. Modell vorhanden: {model}. Aufnahmen: {recordings}. Das Modell besteht aus okay_akudiko.json und der darin genannten Datei. AKUDIKO überträgt es selbst an alle Geräte. Aufnahmen enthalten die Stimme der Person; nur mit ihrem Einverständnis aufnehmen.",
+        "data": {
+          "delete": "Aufnahmen löschen"
+        }
       }
     },
     "error": {
@@ -288,7 +312,8 @@
       "no_areas": "Zuerst Räume klassifizieren.",
       "no_beacons": "Keine Beacons registriert.",
       "no_anchors": "Kein weiterer Anker gefunden. Zuerst die passende Firmware installieren und das Gerät in Home Assistant hinzufügen.",
-      "no_persons": "Keine Person gefunden. Zuerst beim Beacon den Gerätetracker einschalten und ihn unter Einstellungen → Personen einer Person zuordnen."
+      "no_persons": "Keine Person gefunden. Zuerst beim Beacon den Gerätetracker einschalten und ihn unter Einstellungen → Personen einer Person zuordnen.",
+      "no_calendars": "Es ist noch kein Kalender ausgewählt."
     }
   },
   "selector": {
@@ -304,6 +329,17 @@
         "moderate": "Mittel",
         "severe": "Schwer",
         "extreme": "Nur extrem"
+      }
+    },
+    "lead": {
+      "options": {
+        "0": "Aus",
+        "5": "5 Minuten",
+        "10": "10 Minuten",
+        "15": "15 Minuten",
+        "30": "30 Minuten",
+        "60": "1 Stunde",
+        "120": "2 Stunden"
       }
     }
   },

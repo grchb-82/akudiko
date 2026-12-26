@@ -9,10 +9,9 @@ import ipaddress
 import logging
 import secrets
 
-from homeassistant.helpers import area_registry as ar, device_registry as dr
+from homeassistant.helpers import area_registry as ar
 
 from .const import CALL_ACTION, IP_NAME
-from .policy import Denied
 
 _LOGGER = logging.getLogger(__name__)
 # The requesting pod first finishes the spoken request.
@@ -66,19 +65,15 @@ class Calls:
 
     def action(self, pod) -> str | None:
         """Name of the ESPHome action of a pod that opens a call."""
-        device = dr.async_get(self.c.hass).async_get(pod)
-        for entry_id in device.config_entries if device else ():
-            entry = self.c.hass.config_entries.async_get_entry(entry_id)
-            if entry and entry.domain == "esphome" and (node := entry.data.get("device_name")):
-                action = f"{node.replace('-', '_')}_{CALL_ACTION}"
-                return action if self.c.hass.services.has_service("esphome", action) else None
-        return None
+        return self.m.pod_action(pod, CALL_ACTION)
 
     def target(self, name: str) -> tuple[str | None, str | None]:
         """Name and pod for a spoken person or room; (None, None) if unknown."""
         wanted = name.strip().casefold()
         persons = self.persons()
-        found = ([person for person in persons if person.casefold() == wanted]
+        titled = self.m.crew.by_title(wanted)
+        found = ([person for person, labels in persons.items() if titled.intersection(labels)]
+                 or [person for person in persons if person.casefold() == wanted]
                  or [person for person in persons if person.casefold().split()[:1] == [wanted]])
         if len(found) == 1:
             return found[0], self.pod_next_to(persons[found[0]])
@@ -99,15 +94,17 @@ class Calls:
 
     def pod_next_to(self, labels) -> str | None:
         """Pod that receives one of these beacons strongest, otherwise the one that received it last."""
+        return self.strongest(labels) or self.m.anchors.latest_anchor(labels, self.c.options.get("pods", {}))
+
+    def strongest(self, labels) -> str | None:
+        """Pod that receives one of these beacons strongest at the moment."""
         levels = {}
         for label in labels:
             for sample in self.m.anchors.fresh(label):
                 if sample.anchor in self.c.options.get("pods", {}):
                     level = sample.rssi + sample.offset
                     levels[sample.anchor] = max(level, levels.get(sample.anchor, level))
-        if levels:
-            return max(levels, key=levels.get)
-        return self.m.anchors.latest_anchor(labels, self.c.options.get("pods", {}))
+        return max(levels, key=levels.get, default=None)
 
     def known(self, name: str) -> bool:
         """Whether a spoken name is a person or a room."""

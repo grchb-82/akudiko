@@ -33,6 +33,8 @@
           "dashboard": "Dashboard cards",
           "person": "Persons: authorization code, private quarters, calendars",
           "calendar": "Family calendar",
+          "reminder": "Calendar reminders",
+          "wake_word": "Wake word \"Okay Akudiko\"",
           "night": "End night mode by daylight"
         }
       },
@@ -252,6 +254,28 @@
         "data": {
           "daylight_lux": "Brightness"
         }
+      },
+      "reminder": {
+        "title": "Choose calendar",
+        "description": "Home Assistant does not pass on the reminders set in a calendar. The lead time is therefore set here for each calendar.",
+        "data": {
+          "calendar": "Calendar"
+        }
+      },
+      "reminder_details": {
+        "title": "Reminders",
+        "description": "Calendar: {calendar}. Reminders are spoken at the AKUDIKO next to the person. The title is never mentioned for personal calendars.",
+        "data": {
+          "lead": "Before appointments with a time",
+          "evening": "Announce whole-day appointments on the evening before at 7 pm"
+        }
+      },
+      "wake_word": {
+        "title": "Okay Akudiko",
+        "description": "Folder: {folder}. Model available: {model}. Recordings: {recordings}. The model consists of okay_akudiko.json and the file named in it. AKUDIKO transfers it to all devices. Recordings contain the voice of the person; record only with their consent.",
+        "data": {
+          "delete": "Delete recordings"
+        }
       }
     },
     "error": {
@@ -288,7 +312,8 @@
       "no_areas": "Classify areas first.",
       "no_beacons": "No beacons registered.",
       "no_anchors": "No further anchor found. Install the matching firmware and add the device to Home Assistant first.",
-      "no_persons": "No person found. First enable the device tracker of the beacon and assign it to a person under Settings → People."
+      "no_persons": "No person found. First enable the device tracker of the beacon and assign it to a person under Settings → People.",
+      "no_calendars": "No calendar has been chosen yet."
     }
   },
   "selector": {
@@ -304,6 +329,17 @@
         "moderate": "Moderate",
         "severe": "Severe",
         "extreme": "Extreme only"
+      }
+    },
+    "lead": {
+      "options": {
+        "0": "Off",
+        "5": "5 minutes",
+        "10": "10 minutes",
+        "15": "15 minutes",
+        "30": "30 minutes",
+        "60": "1 hour",
+        "120": "2 hours"
       }
     }
   },

@@ -1,0 +1,88 @@
+#pragma once
+#include <memory>
+#include <string>
+#include "call_link.h"
+#include "esphome/components/micro_wake_word/micro_wake_word.h"
+#include "esphome/components/micro_wake_word/model_data.h"
+#include "esphome/core/helpers.h"
+#include "training.h"
+#include "transfer.h"
+#include "wake_source.h"
+
+// Transfers for the wake word "Okay Akudiko": loads its model and sends recordings.
+namespace akudiko_okay {
+using esphome::micro_wake_word::ModelData;
+constexpr const char *model_id = "okay_akudiko";
+
+inline akudiko_transfer::Exchange<akudiko_call::AesGcm> exchange;
+inline akudiko_transfer::Target sample_target;
+
+// "version,size,cutoff,window,arena" from the integration.
+struct Model {
+  std::string version;
+  int size{0}, cutoff{0}, window{0}, arena{0};
+  bool valid{false};
+
+  static Model parse(const std::string &info) {
+    Model model;
+    const size_t comma = info.find(',');
+    if (comma == std::string::npos) return model;
+    model.version = info.substr(0, comma);
+    model.valid = std::sscanf(info.c_str() + comma, ",%d,%d,%d,%d", &model.size, &model.cutoff, &model.window,
+                              &model.arena) == 4 &&
+                  model.size > 8 && model.size <= 262144 && model.cutoff > 0 && model.cutoff < 256 &&
+                  model.window > 0 && model.window <= 20 && model.arena >= 8000 && model.arena <= 200000;
+    return model;
+  }
+  uint32_t number() const { return esphome::fnv1_hash(version); }
+  // Recommended threshold in the steps of the setting.
+  float threshold() const { return std::max(20.0f, std::min(95.0f, std::round(cutoff / 255.0f * 20.0f) * 5.0f)); }
+};
+inline Model expected;
+
+inline void random_bytes(uint8_t *data, size_t size) { esphome::random_bytes(data, size); }
+
+inline bool fetching() { return expected.valid; }
+inline bool fetch(const akudiko_transfer::Target &target, const std::string &info, uint32_t now) {
+  if (exchange.busy() || fetching()) return false;
+  expected = Model::parse(info);
+  if (expected.valid && exchange.begin(target, akudiko_transfer::model, 0, nullptr, 0, expected.size, now, random_bytes))
+    return true;
+  expected.valid = false;
+  return false;
+}
+
+// Hands the received model to the detector, which must not be running. "valid" tells the result.
+template<class Detector> Model finish_fetch(Detector *detector) {
+  Model model = expected;
+  expected.valid = false;
+  const bool received = exchange.state() == akudiko_transfer::State::done;
+  model.valid = false;
+  if (received) {
+    auto data = std::make_shared<ModelData>();
+    if (data->allocate(model.size)) {
+      std::memcpy(data->get_write_pointer(), exchange.answer(), model.size);
+      if (data->validate_and_mark_ready()) {
+        akudiko_wake::okay = nullptr;
+        detector->remove_runtime_model(model_id);
+        auto fresh = std::make_unique<esphome::micro_wake_word::WakeWordModel>(
+            model_id, data, uint8_t(model.cutoff), size_t(model.window), "Okay Akudiko", std::vector<std::string>{"de"},
+            size_t(model.arena));
+        auto *pointer = fresh.get();
+        model.valid = detector->add_runtime_model(std::move(fresh));
+        if (model.valid) akudiko_wake::okay = pointer;
+      }
+    }
+  }
+  exchange.close();
+  return model;
+}
+
+inline bool send_sample(int person, int situation, const uint8_t *sound, size_t size, uint32_t now) {
+  akudiko_transfer::Buffer content;
+  if (sample_target.host.empty() || exchange.busy() || !content.reserve(size + 1)) return false;
+  content.data()[0] = uint8_t(situation);
+  std::memcpy(content.data() + 1, sound, size);
+  return exchange.begin(sample_target, akudiko_transfer::sample, uint8_t(person), content.data(), size + 1, 1, now, random_bytes);
+}
+}  // namespace akudiko_okay

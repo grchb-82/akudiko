@@ -5,7 +5,7 @@ refusal of the request yet; that is decided with the answer of the model.
 """
 from dataclasses import dataclass
 
-from .const import CONFIRMED, DENIED
+from .const import CONFIRMED, DENIED, UNCLEAR
 from .refusal import NO_DATA
 
 
@@ -41,11 +41,16 @@ class Outcomes:
         """Answer for the device and the reason of a refusal.
 
         A refused request is never confirmed, a marker is never read aloud, and a
-        question without data is no refusal.
+        question without data is no refusal. Without data and without a question
+        the sentence was probably misheard.
         """
         steps = self.open.pop(pod, Steps())
-        marker = next((marker for marker in (DENIED, CONFIRMED) if marker in (speech or "")), None)
+        marker = next((marker for marker in (DENIED, CONFIRMED, UNCLEAR) if marker in (speech or "")), None)
         if marker == CONFIRMED and steps.failed and not steps.done:
+            marker = DENIED
+        if not question and not steps.done and (speech or "").strip() == NO_DATA:
+            marker = UNCLEAR
+        if marker == UNCLEAR and steps.refused:
             marker = DENIED
         if marker == DENIED:
             return (NO_DATA, "") if question and not steps.refused else (DENIED, steps.notice)

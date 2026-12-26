@@ -1,8 +1,10 @@
 """Alarm clocks of a pod, set by voice. The schedules themselves run on the pod."""
 from homeassistant.util import dt as dt_util
 
+from .const import RINGING_ACTION
 from .policy import Denied
 
+STATUS_NAME = "AKUDIKO Wecker Status"
 # Switch, minute of the day and weekdays of every alarm, by their names on the pod.
 ALARMS = {
     1: ("AKUDIKO Pod Wecker", "AKUDIKO Weckminute des Tages", "AKUDIKO Wecker 1 Wochentage"),
@@ -34,6 +36,15 @@ class Alarms:
             return int(float(self.m.state(pod, "number", name)))
         except ValueError as err:
             raise Denied("alarm unavailable") from err
+
+    def ringing(self, pod) -> bool:
+        """An alarm clock is ringing at this device, also while it pauses for a request."""
+        return self.m.state(pod, "sensor", STATUS_NAME) in ("Ringing", "Remote")
+
+    async def answer(self, pod, snooze: bool) -> None:
+        """Stop the ringing or let it start again after five minutes; the setting of the alarm stays."""
+        self.m.c.verify_origin(pod)
+        await self.m.run_pod_action(pod, RINGING_ACTION, snooze=snooze)
 
     def active(self, pod) -> list[int]:
         return [slot for slot, (switch, _, _) in ALARMS.items() if self.m.state(pod, "switch", switch) == "on"]

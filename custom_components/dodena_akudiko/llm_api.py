@@ -27,6 +27,8 @@ PROMPT = (
     "scenes or any alternative control route. If a command cannot be executed, "
     "call akudiko_deny and return exactly AKUDIKO_DENIED with no other text. "
     "If a question cannot be answered because no tool provides the data, answer exactly 'Dazu habe ich keine Daten.' "
+    "The text comes from speech recognition and may contain misheard words. If it makes no sense as a question, "
+    "a request or a remark, answer exactly AKUDIKO_UNCLEAR; never guess a command from it. "
     "If any AKUDIKO tool returns AKUDIKO_DENIED, stop and return exactly that marker. "
     "Never request, repeat, redeem or process authorization codes; they are handled only by the local administrator interface. "
     "Call akudiko_show only if the user explicitly asks to show or open something, for example "

@@ -54,4 +54,26 @@ class Cue {
 };
 
 inline Cue cue;
+
+// The alarm clock listens for the wake word between two tones. The detector needs a
+// moment, so it starts while the tone fades out and stops before the next one.
+class Pause {
+ public:
+  static constexpr uint32_t length_ms = 4000;       // quiet time between two tones
+  void begin(uint32_t now, uint32_t duration) {
+    started_ = now;
+    duration_ = duration;
+  }
+  // Time from the beginning of a tone to the next one; at least "shortest".
+  static uint32_t period(uint32_t duration, uint32_t shortest) { return std::max(shortest, duration + length_ms); }
+  bool listening(uint32_t now) const {
+    const uint32_t since = now - started_;
+    return duration_ && since + warm_up_ms >= duration_ && since < duration_ + length_ms - 500;
+  }
+
+ private:
+  static constexpr uint32_t warm_up_ms = 1500;
+  uint32_t started_{0}, duration_{0};
+};
+inline Pause pause;
 }  // namespace akudiko_cue

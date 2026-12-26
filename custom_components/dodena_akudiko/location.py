@@ -328,8 +328,10 @@ class Location:
     def beacon_of(self, pod, name: str) -> str | None:
         """Best received released beacon of a person, or the one received last."""
         name, names = name.strip().casefold(), self.persons(pod)
+        titled = {self.m.presence.person_name(label) or label for label in self.m.crew.by_title(name)}
         # The first name is sufficient while it is unambiguous.
-        found = ([n for n in names if n.casefold() == name]
+        found = ([n for n in names if n in titled]
+                 or [n for n in names if n.casefold() == name]
                  or [n for n in names if n.casefold().split()[:1] == [name]])
         if len(found) != 1:
             return None

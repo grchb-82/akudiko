@@ -15,7 +15,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from .const import (
     BEACON_LIST_NAME, BUSY_TIMEOUT, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME,
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
-    LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME,
+    LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
 from .policy import Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id
 from .management import Management
@@ -458,14 +458,16 @@ class Coordinator:
             self.hass.async_create_task(self.management.location.update())
             return
         beacon_request = original_name == "AKUDIKO Beacon Weckanforderung"
-        if new.domain != "event" or original_name not in {REQUEST_NAME, "AKUDIKO Beacon Weckanforderung"} or old.state == new.state:
+        training_request = original_name == TRAINING_NAME
+        if (new.domain != "event" or original_name not in {REQUEST_NAME, "AKUDIKO Beacon Weckanforderung", TRAINING_NAME}
+                or old.state == new.state):
             return
         if pod_entity(self.hass, pod_id, "event", original_name) != new.entity_id:
             return
         if old.state == "unavailable":
             return
         event_type = new.attributes.get("event_type")
-        if event_type not in ({"ring"} if beacon_request else CLIMATE_REQUESTS):
+        if event_type not in ({"ring"} if beacon_request else {"begin", "end"} if training_request else CLIMATE_REQUESTS):
             return
         try:
             stamp = datetime.fromisoformat(new.state.replace("Z", "+00:00"))
@@ -479,5 +481,7 @@ class Coordinator:
         self.last_event[key] = stamp
         if beacon_request:
             self.hass.async_create_task(self.management.route_alarm(pod_id, stamp))
+        elif training_request:
+            self.hass.async_create_task(self.management.wake_word.training(pod_id, event_type == "begin"))
         else:
             self.hass.async_create_task(self.touch(pod_id, event_type, event.context))

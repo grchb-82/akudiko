@@ -9,8 +9,8 @@
 // The values belong to the entities of the firmware; nothing is stored here.
 namespace akudiko_settings {
 
-enum class Item { voice_volume, alarm_volume, brightness, language, cutoff, screens };
-constexpr int item_count = 6;
+enum class Item { voice_volume, alarm_volume, brightness, wake_word, language, cutoff, okay_cutoff, training, screens };
+constexpr int item_count = 9;
 constexpr uint32_t idle_time = 30000;  // ms without a touch until the menu closes
 
 // Names of the pages in the order of akudiko_lcars::page_order.
@@ -19,8 +19,9 @@ constexpr const char *page_names[] = {"UHR", "RAUMKLIMA", "WECKER", "ORTUNG", "W
 static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages);
 
 struct Values {
-  float voice_volume{0}, alarm_volume{0}, brightness{0}, cutoff{0};  // percent
-  std::string language;
+  float voice_volume{0}, alarm_volume{0}, brightness{0}, cutoff{0}, okay_cutoff{0};  // percent
+  std::string wake_word, language;
+  bool okay_model{false};  // "Okay Akudiko" can be recognised
   uint32_t hidden{0};  // bit per hidden page
 };
 
@@ -76,7 +77,8 @@ inline Range range_of(Item item) {
     case Item::voice_volume: return {10, 100, 10};
     case Item::alarm_volume: return {30, 100, 10};
     case Item::brightness: return {10, 100, 10};
-    case Item::cutoff: return {20, 95, 5};
+    case Item::cutoff:
+    case Item::okay_cutoff: return {20, 95, 5};
     default: return {};
   }
 }

@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.3.0"  # as in manifest.json
+VERSION = "0.3.1"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -29,6 +29,7 @@ WARNING_BUTTON_NAME = "AKUDIKO Warnung melden"
 LEARNING_NAME = "AKUDIKO Lernplan"
 TASKS_NAME = "AKUDIKO Lernaufgaben {}"      # one for each child, from 1
 CALENDAR_NAME = "AKUDIKO Kalender {}"        # one for each day, 1 is today
+REMINDER_NAME = "AKUDIKO Erinnerung"
 NIGHT_NAME = "Night Mode"
 GREETING_NAME = "AKUDIKO Begruessung"
 GREETING_OPEN_NAME = "AKUDIKO Begruessung offen"
@@ -38,6 +39,7 @@ LOCATION_SCREEN = "Ortung"
 SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Warnungen", "Mathemarch", "Kalender",
            "Anker", "Mikrofontest", "Über")
 DENIED = "AKUDIKO_DENIED"
+UNCLEAR = "AKUDIKO_UNCLEAR"                 # only from the language model, never sent to a device
 CONFIRMED = "AKUDIKO_OK"
 AGENT_OPTION = "conversation_agent"
 VOICE_LOG_OPTION = "voice_log"
@@ -47,11 +49,16 @@ SOURCES_OPTION = "dodena_sources"
 PERSONS_OPTION = "persons"                  # person -> code, private quarters and calendars
 CALENDARS_OPTION = "calendars"
 NEW_EVENTS_OPTION = "calendar_for_new_events"
+REMINDERS_OPTION = "reminders"              # calendar -> lead time and evening before
 DAYLIGHT_OPTION = "daylight_lux"
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
 IP_NAME = "AKUDIKO IP Adresse"
 CALL_ACTION = "akudiko_call"
+RINGING_ACTION = "akudiko_ringing"
+TRANSFER_ACTION = "akudiko_transfer"
+TRAINING_NAME = "AKUDIKO Anlernen"
+MODEL_NAME = "AKUDIKO Aktivierungswort Modell"
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts,
 # scenes, groups, device/area targets, configuration or administrative APIs.

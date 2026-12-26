@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.3.0 — shared firmware package
+# DODENA AKUDIKO Desktop 0.3.1 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -48,6 +48,8 @@ packages:
   learning: !include learning.yaml
   climate: !include climate.yaml
   calendar: !include calendar.yaml
+  reminder: !include reminder.yaml
+  okay_akudiko: !include okay_akudiko.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -56,7 +58,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.3.0
+    version: 0.3.1
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -100,6 +102,12 @@ esphome:
     - akudiko/assets/climate_presets_screen.h
     - akudiko/assets/calendar.h
     - akudiko/assets/calendar_screen.h
+    - akudiko/assets/reminder.h
+    - akudiko/assets/reminder_screen.h
+    - akudiko/assets/transfer.h
+    - akudiko/assets/training.h
+    - akudiko/assets/training_screen.h
+    - akudiko/assets/okay_akudiko.h
     - akudiko/assets/battery.h
     - akudiko/assets/wake_source.h
   on_boot:
@@ -778,7 +786,7 @@ display:
                         id(alert_level).current_option() == "Gelb" ? 1 : 0;
       const bool denied = id(denied_until) && int32_t(id(denied_until)-ms)>0;
       const View active = view(id(screen_page), id(boot_animation_active), alert,
-          alarm.ringing, online && !id(authorization_status).state.empty() && ms-id(authorization_at)<5000U,
+          alarm.ringing && !id(alert_talk_until), online && !id(authorization_status).state.empty() && ms-id(authorization_at)<5000U,
           denied, id(voice_phase), id(screen_page)==0 && id(connection_changed_ms) && ms-id(connection_changed_ms)<4000U);
       if (active == View::startup) {
         if (akudiko_boot::render_frame(
@@ -888,8 +896,14 @@ display:
       } else if (active == View::climate && akudiko_room::preset_menu.open()) {
         akudiko_screens::PresetScreen(view_target, fonts, state).draw(room.values().presets, room.values().preset);
       } else if (active == View::about) {
-        if (akudiko_settings::menu.open()) {
+        if (akudiko_training::session.active()) {
+          akudiko_screens::TrainingScreen(view_target, fonts, state, akudiko_training::session,
+                                          akudiko_wake::okay != nullptr, id(okay_cutoff).state).draw();
+        } else if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
+          values.wake_word = id(wake_words).current_option();
+          values.okay_model = akudiko_wake::okay != nullptr;
+          values.okay_cutoff = id(okay_cutoff).state;
           values.voice_volume = id(player).volume * 100.0f;
           values.alarm_volume = id(wake_volume).state;
           values.brightness = id(backlight).remote_values.get_brightness() * 100.0f;
@@ -902,6 +916,8 @@ display:
         }
       } else if (active == View::warnings) {
         akudiko_screens::WarningsScreen(view_target, fonts, state, akudiko_warnings::page).draw();
+      } else if (active == View::home && akudiko_reminder::note.shown(ms)) {
+        akudiko_screens::ReminderScreen(view_target, fonts, state, akudiko_reminder::note).draw();
       } else if (active == View::calendar) {
         akudiko_calendar::pages.tick(ms);
         akudiko_screens::CalendarScreen(view_target, fonts, state, akudiko_calendar::pages).draw();
@@ -964,7 +980,7 @@ touchscreen:
             akudiko_alarm::editor.cancel();
           }
           const auto &menu = akudiko_settings::menu;
-          if (id(screen_page) == 7 && menu.open() && !menu.in_screens() && !id(voice_phase) &&
+          if (id(screen_page) == 7 && menu.open() && !menu.in_screens() && !akudiko_training::session.active() && !id(voice_phase) &&
               id(alert_level).current_option() == "Normal" && !akudiko_alarm::runtime.ringing &&
               akudiko_settings::slider.begin(touch.x, touch.y, akudiko_settings::range_of(menu.item()))) {
             akudiko_settings::menu.touched(millis());
@@ -1007,11 +1023,11 @@ touchscreen:
           const int x=id(touch_origin_x), y=id(touch_origin_y);
           const bool tap=dx<=18 && dy<=18 && millis()-id(touch_started_ms)<=900;
           if(id(alert_level).current_option()!="Normal") {
-            if(tap && !id(va).is_running()) id(talk_in_alert).execute();
+            if(tap && !id(va).is_running()) id(talk_in_alert).execute("");
             else if(tap) id(toggle_assist).execute();
             return;
           }
-          if(alarm.ringing) {
+          if(alarm.ringing && !id(alert_talk_until)) {
             if(tap && snooze_button.contains(x,y,touch_margin)) {alarm.snooze(millis()); id(stop_alarm_audio).execute();}
             else if(tap && stop_button.contains(x,y,touch_margin)) {alarm.stop(); id(stop_alarm_audio).execute();}
             return;
@@ -1087,6 +1103,11 @@ touchscreen:
             else akudiko_calendar::pages.tap(x, y, millis());
             return;
           }
+          if (id(screen_page)==0 && akudiko_reminder::note.shown(millis())) {
+            akudiko_reminder::note.dismiss();
+            id(screen).update();
+            return;
+          }
           if (id(screen_page)==0) {
             if (!alarm_switch.contains(x, y) || !akudiko_alarm::rotation.next(millis())) id(toggle_assist).execute();
             return;
@@ -1103,6 +1124,13 @@ touchscreen:
           if (id(screen_page)==7) {
             auto &menu = akudiko_settings::menu;
             menu.touched(millis());
+            if (akudiko_training::session.active()) {
+              if (action_button.contains(x,y)) id(press_training).execute(2);
+              else if (menu_next.contains(x,y)) id(press_training).execute(0);
+              else if (footer_button.contains(x,y)) id(press_training).execute(1);
+              else akudiko_training::session.next_person();
+              return;
+            }
             if (!menu.open()) {
               if (footer_button.contains(x,y)) menu.show(millis());
             } else if (menu_next.contains(x,y)) menu.next();
@@ -1220,6 +1248,7 @@ microphone:
     on_data:
       - lambda: |-
           akudiko_mic_test::controller.recorder.append(x.data(), x.size());
+          akudiko_training::session.recorder.append(x.data(), x.size());
           akudiko_mic_level::controller.meter.append(x.data(), x.size());
           akudiko_call::speech.captured(x.data(), x.size());
 
@@ -1469,13 +1498,29 @@ micro_wake_word:
         ESP_LOGI("akudiko", "Wake word detected: %s, %s", wake_word.c_str(), akudiko_wake::detection.text().c_str());
     - if:
         condition:
-          and:
-            - switch.is_on: computer_enabled
-            - lambda: return !id(private_mode);
+          lambda: return akudiko_training::session.testing();
         then:
-          - script.execute:
-              id: start_assist_with_cue
-              detected_word: !lambda return wake_word;
+          # Test of the page "Anlernen": count the word, but do not listen.
+          - lambda: if (akudiko_wake::detection.is_okay()) akudiko_training::session.heard(millis());
+          - component.update: screen
+        else:
+          - if:
+              condition:
+                and:
+                  - switch.is_on: computer_enabled
+                  - lambda: return !id(private_mode);
+              then:
+                - if:
+                    condition:
+                      lambda: return akudiko_alarm::runtime.ringing;
+                    then:
+                      - script.execute:
+                          id: talk_in_alert
+                          detected_word: !lambda return wake_word;
+                    else:
+                      - script.execute:
+                          id: start_assist_with_cue
+                          detected_word: !lambda return wake_word;
 
 # Start/re-arm only when Assist is connected and every audio owner is idle.
 # Polling also recovers after offline periods, errors and diagnostic playback.
@@ -1526,7 +1571,7 @@ interval:
           // Release the two named sources (idempotent), never forcibly stop
           // the underlying driver or a running microphone test.
           const auto &test = akudiko_mic_test::controller;
-          if (!id(va).is_running() && !id(computer_detector).is_running() &&
+          if (!id(va).is_running() && !id(computer_detector).is_running() && !akudiko_training::session.recording() &&
               (!test.active() || test.phase() == akudiko_mic_test::Phase::preparing) &&
               !id(mic).is_stopped()) {
             ESP_LOGD("akudiko", "Recovering idle microphone source handover");
@@ -1542,7 +1587,7 @@ interval:
           condition:
             and:
               - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
-              - lambda: return !akudiko_call::session.active();
+              - lambda: return !akudiko_call::session.active() && !akudiko_training::session.recording();
               - not:
                   script.is_running: play_feedback_tone
               - switch.is_on: computer_enabled
@@ -1563,43 +1608,30 @@ interval:
               - not:
                   media_player.is_announcing: assist_reply_player
           then:
-            - if:
-                condition:
-                  and:
-                    - not:
-                        micro_wake_word.is_running: {id: computer_detector}
-                    - lambda: return id(mic).is_stopped();
-                then:
-                  # Only change the model threshold while inference is stopped.
-                  - lambda: |-
-                      float cutoff = id(computer_cutoff).state;
-                      if (!(cutoff >= 20.0f && cutoff <= 95.0f)) {
-                        cutoff = 50.0f;
-                      }
-                      const uint8_t cutoff_value =
-                          static_cast<uint8_t>(cutoff * 255.0f / 100.0f);
-                      const auto language = id(computer_language).current_option();
-                      const bool english = language != "Deutsch";
-                      const bool german = language != "Englisch (US)";
-
-                      // Avoid redundant flash writes. The model flags are
-                      // reconciled on every rearm, including after boot.
-                      const auto select_model = [cutoff_value](auto *model, bool enabled) {
-                        model->set_probability_cutoff(cutoff_value);
-                        if (enabled && !model->is_enabled()) model->enable();
-                        if (!enabled && model->is_enabled()) model->disable();
-                      };
-                      select_model(id(computer_wake_model), german);
-                      select_model(id(computer_wake_model_en), english);
-                      ESP_LOGD("akudiko", "Computer model: %s, threshold: %.0f%%",
-                               language.c_str(), cutoff);
-                  - micro_wake_word.start: {id: computer_detector}
+            - script.execute: arm_detector
           else:
             - if:
                 condition:
-                  micro_wake_word.is_running: {id: computer_detector}
+                  and:
+                    # In the pauses of the alarm clock, see listen_cue.h.
+                    - lambda: |-
+                        return akudiko_alarm::runtime.ringing && !id(alert_talk_until) && !id(private_mode) &&
+                               id(alert_level).current_option() == "Normal" && !akudiko_call::session.active() &&
+                               akudiko_cue::pause.listening(millis());
+                    - switch.is_on: computer_enabled
+                    - voice_assistant.connected:
+                    - not:
+                        voice_assistant.is_running:
+                    - not:
+                        script.is_running: start_assist_with_cue
                 then:
-                  - micro_wake_word.stop: {id: computer_detector}
+                  - script.execute: arm_detector
+                else:
+                  - if:
+                      condition:
+                        micro_wake_word.is_running: {id: computer_detector}
+                      then:
+                        - micro_wake_word.stop: {id: computer_detector}
 
   # Automatic gain is independent of audio ownership. Adjust ADC fields only,
   # on the main loop, never while any speaker or announcement is active.
@@ -1663,8 +1695,10 @@ interval:
             }
           }
           if(alarm.ringing && id(alert_level).current_option()=="Normal" &&
-             int32_t(ms-alarm.next_tone)>=0 && !id(play_pod_alarm).is_running()) {
-            alarm.next_tone=ms+5000U;
+             int32_t(ms-alarm.next_tone)>=0 && !id(play_pod_alarm).is_running() && !id(alert_talk_until)) {
+            const uint32_t duration=akudiko_cue::duration_ms(id(alarm_tone)->data,id(alarm_tone)->length);
+            alarm.next_tone=ms+akudiko_cue::Pause::period(duration,5000U);
+            akudiko_cue::pause.begin(ms,duration);
             id(play_pod_alarm).execute();
           }
           // All players share one output. Alarms sound even if the public
@@ -1679,6 +1713,38 @@ interval:
           if(!id(tone_active)) id(end_signal_tone).execute();
 
 script:
+  # Start the wake word detector with the chosen models unless it is running.
+  - id: arm_detector
+    mode: single
+    then:
+      - if:
+          condition:
+            and:
+              - not:
+                  micro_wake_word.is_running: {id: computer_detector}
+              - lambda: return id(mic).is_stopped();
+          then:
+            # Only change the model threshold while inference is stopped.
+            - lambda: |-
+                // Avoid redundant flash writes. The model flags are
+                // reconciled on every rearm, including after boot.
+                const auto select_model = [](auto *model, bool enabled, float cutoff) {
+                  if (!(cutoff >= 20.0f && cutoff <= 95.0f)) cutoff = 50.0f;
+                  model->set_probability_cutoff(static_cast<uint8_t>(cutoff * 255.0f / 100.0f));
+                  if (enabled && !model->is_enabled()) model->enable();
+                  if (!enabled && model->is_enabled()) model->disable();
+                };
+                const auto words = id(wake_words).current_option();
+                const auto language = id(computer_language).current_option();
+                auto *okay = akudiko_wake::okay;
+                const bool testing = akudiko_training::session.testing();
+                // Without its model, "Okay Akudiko" cannot replace "Computer".
+                const bool computer = !testing && (!okay || words != "Okay Akudiko");
+                select_model(id(computer_wake_model), computer && language != "Englisch (US)", id(computer_cutoff).state);
+                select_model(id(computer_wake_model_en), computer && language != "Deutsch", id(computer_cutoff).state);
+                if (okay) select_model(okay, testing || words != "Computer", id(okay_cutoff).state);
+                ESP_LOGD("akudiko", "Wake word: %s, Computer: %s", words.c_str(), language.c_str());
+            - micro_wake_word.start: {id: computer_detector}
   # Every page change, by swiping or by the select entity.
   - id: open_page
     mode: restart
@@ -2062,8 +2128,9 @@ script:
             and:
               - lambda: return !akudiko_call::session.active();
               - lambda: |-
-                  return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing &&
-                         (id(alert_level).current_option()=="Normal" || id(alert_talk_until));
+                  return !akudiko_mic_test::controller.active() && !akudiko_training::session.recording() &&
+                         (id(alert_talk_until) ||
+                          (!akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal"));
               - not:
                   script.is_running: play_feedback_tone
               - voice_assistant.connected:

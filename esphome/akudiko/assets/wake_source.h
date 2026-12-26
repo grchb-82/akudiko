@@ -2,10 +2,13 @@
 #include <string>
 #include "esphome/components/micro_wake_word/micro_wake_word.h"
 
-// Tells which of the two wake word models has responded. Both report the same
-// word; only newer ESPHome versions pass on the model as well.
+// Tells which wake word model has responded. The two models for "Computer" report the
+// same word; only newer ESPHome versions pass on the model as well.
 namespace akudiko_wake {
 using esphome::micro_wake_word::WakeWordModel;
+
+// Model of "Okay Akudiko", null until the integration has transferred it.
+inline WakeWordModel *okay = nullptr;
 
 class Detection {
  public:
@@ -19,10 +22,12 @@ class Detection {
     if constexpr (requires { detector->add_on_wake_word_detected_callback(received); })
       detector->add_on_wake_word_detected_callback(received);
   }
+  bool is_okay() const { return okay && word_ == &okay->get_wake_word(); }
   std::string text() const {
     const bool german = word_ ? word_ == &german_->get_wake_word() : german_->is_enabled();
     const bool english = word_ ? word_ == &english_->get_wake_word() : english_->is_enabled();
-    const char *model = german && english ? "Deutsch oder Englisch" : german ? "Deutsch" : "Englisch";
+    const char *model = is_okay() ? "Okay Akudiko" : german && english ? "Deutsch oder Englisch"
+                                                     : german ? "Deutsch" : "Englisch";
     if (!word_) return model;
     return std::string(model) + ", " + std::to_string(average_ * 100 / 255) + " %";
   }

@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.3.0**
-- Home Assistant custom integration: **0.3.0**
+- ESPHome desktop firmware: **0.3.1**
+- Home Assistant custom integration: **0.3.1**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -50,7 +50,7 @@ Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, kein
 
 Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKOs zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
 
-Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, freigegebene Entitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand und Verlauf lesen, Termine lesen und nach Bestätigung eintragen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert und Voreinstellung eines Thermostats einstellen, Thermostat ein- und ausschalten, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn ein Befehl nicht ausgeführt werden kann. Fehlen zu einer Frage die Daten, sagt AKUDIKO „Dazu habe ich keine Daten.“ Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, freigegebene Entitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand und Verlauf lesen, Termine lesen und nach Bestätigung eintragen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert und Voreinstellung eines Thermostats einstellen, Thermostat ein- und ausschalten, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn ein Befehl nicht ausgeführt werden kann. Fehlen zu einer Frage die Daten, sagt AKUDIKO „Dazu habe ich keine Daten.“ Ergibt ein Satz keinen Sinn, antwortet das Modell mit `AKUDIKO_UNCLEAR`, und das Display zeigt NICHT VERSTANDEN. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
 
 ### Licht und Wecker ohne Sprachmodell
 
@@ -81,6 +81,15 @@ Das Protokoll ist standardmäßig aus. Es enthält, was an den AKUDIKOs gesagt u
 | „Wecker aus“ | Schaltet den einzigen aktiven Wecker aus; bei mehreren fragt der AKUDIKO nach der Nummer |
 
 Die Befehle gelten für die Wecker des gefragten AKUDIKOs. Die Wochentage bleiben, wie sie eingestellt sind. Klingelt der Wecker deshalb nicht innerhalb von 24 Stunden, nennt der AKUDIKO den Tag. Andere Formulierungen wie „halb acht“ versteht das Sprachmodell.
+
+**Während der Wecker klingelt:** In den Pausen zwischen den Tönen, jeweils etwa vier Sekunden, gilt das Aktivierungswort. Danach schweigt der Wecker, bis die Anfrage beendet ist, höchstens 30 Sekunden.
+
+| Befehl | Wirkung |
+|---|---|
+| „Aus“, „Stopp“, „Wecker aus“, „Ich bin wach“ | Beendet das Klingeln; der Wecker bleibt für die eingestellten Tage aktiv |
+| „Schlummern“, „Noch fünf Minuten“ | Klingelt nach fünf Minuten wieder |
+
+Im Private Mode bleibt nur die Bedienung am Display.
 
 ### Thermostat per Sprache
 
@@ -125,7 +134,7 @@ Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, 
 
 ### Fragen nach anderen Personen
 
-„Wo ist Anna?“ wird gesprochen beantwortet, „Zeige mir, wo Anna ist“ öffnet die Ortung mit ihrem Beacon. Der Vorname genügt, solange er eindeutig ist. Bei mehreren Beacons zählt der mit dem besten Empfang.
+„Wo ist Anna?“ wird gesprochen beantwortet, „Zeige mir, wo Anna ist“ öffnet die Ortung mit ihrem Beacon. Der Vorname genügt, solange er eindeutig ist. „Captain“, „Commander“ und „Nummer 1“ stehen für die Personen aus den Optionen „Captain und Nummer 1“, auch bei Anrufen. Bei mehreren Beacons zählt der mit dem besten Empfang.
 
 | Lage | Antwort |
 |---|---|
@@ -147,16 +156,20 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.3.0
+## 5. Update auf 0.3.1
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und die AKUDIKOs flashen. Eigene Töne und Modelle erneut darüberkopieren, falls sie dabei ersetzt wurden.
 
 Danach in den AKUDIKO-Optionen:
 
-1. **Personen: Autorisierungscode, Privatquartier, Kalender:** Für Captain und Nummer 1 einen Code festlegen. Vorher geben SOMA und Zyxel keine Auskunft (Abschnitt 8).
-2. **Familienkalender:** Kalender auswählen (Abschnitt 16).
-3. **Night Mode bei Tageslicht beenden:** Bei Bedarf die Helligkeit ändern (Abschnitt 6).
-4. **Entitäten freigeben:** Helfer mit Bereich sind jetzt lesbar, wenn ihr Gerätetyp freigegeben ist. Helfer sperren, die niemand hören soll (Abschnitt 3).
+1. **Kalender-Erinnerungen:** Termine aus den ausgewählten Kalendern werden ab jetzt 15 Minuten vorher angesagt, ganztägige am Vorabend. Bei Bedarf je Kalender ändern oder ausschalten (Abschnitt 16).
+2. **Aktivierungswort „Okay Akudiko“:** Modell bereitstellen (Abschnitt 17). Bis dahin gilt weiter „Computer“.
+
+Beim Update von einer Version vor 0.3.0 außerdem:
+
+1. Unter **Personen: Autorisierungscode, Privatquartier, Kalender** für Captain und Nummer 1 einen Code festlegen. Vorher geben SOMA und Zyxel keine Auskunft (Abschnitt 8).
+2. Unter **Familienkalender** die Kalender auswählen (Abschnitt 16).
+3. Helfer sperren, die niemand hören soll. Helfer mit Bereich sind lesbar, wenn ihr Gerätetyp freigegeben ist (Abschnitt 3).
 
 Beim Update von einer Version vor 0.2.3 zuerst nur einen AKUDIKO flashen und Aktivierungswort, Sprachantwort, Anruf und Wecker ausprobieren, dann die übrigen.
 
@@ -191,7 +204,7 @@ Nach „Computer“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitschaf
 | Hinweis | Bedeutung |
 |---|---|
 | ABGELEHNT | Der Befehl wurde nicht ausgeführt. Darunter steht der Grund, sofern er bekannt ist, z. B. NICHT FREIGEGEBEN; die Tabelle unter „Raumklima“ nennt die Abhilfe. Nach einem falschen Autorisierungscode steht dort nichts |
-| NICHT VERSTANDEN | Es wurde keine Sprache erkannt |
+| NICHT VERSTANDEN | Es wurde keine Sprache erkannt, oder der erkannte Satz ergibt keinen Sinn |
 | SPRACHDIENST GESTÖRT | Spracherkennung, Sprachmodell, Sprachausgabe oder die Verbindung zu Home Assistant ist ausgefallen. Der Grund steht in den Protokollen von Home Assistant |
 
 Hören zwei AKUDIKOs dasselbe Aktivierungswort, antwortet nur der erste.
@@ -217,15 +230,17 @@ Nimmt das Thermostat etwas nicht an, steht der Grund in Rot auf dem Display:
 
 ### Einstellungen am Gerät
 
-In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **WEITER** (links) geht zum nächsten Eintrag, **FERTIG** führt zurück. Prozentwerte durch **Tippen oder Ziehen auf dem Balken** einstellen; sie gelten, sobald der Finger loslässt. **ÄNDERN** (unten links) erscheint nur bei Computer und Screens. Ohne Berührung schließt sich das Menü nach 30 Sekunden.
+In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **WEITER** (links) geht zum nächsten Eintrag, **FERTIG** führt zurück. Prozentwerte durch **Tippen oder Ziehen auf dem Balken** einstellen; sie gelten, sobald der Finger loslässt. **ÄNDERN** (unten links) erscheint nur bei den übrigen Einträgen. Ohne Berührung schließt sich das Menü nach 30 Sekunden.
 
 | Eintrag | Bereich |
 |---|---|
 | Sprachausgabe | 10–100 % |
 | Wecker | 30–100 % |
 | Helligkeit | 10–100 %, im Night Mode dessen eigene Helligkeit |
-| Computer | Aktivierungswort Deutsch, Englisch oder beide |
-| Schwelle | 20–95 %, siehe „Aktivierungswort“ |
+| Aktivierungswort | „Computer“, „Okay Akudiko“ oder beide |
+| Computer | Aussprache Deutsch, Englisch oder beide |
+| Schwelle Computer, Schwelle Akudiko | 20–95 %, siehe „Aktivierungswort“ |
+| Okay Akudiko | ÄNDERN öffnet das Anlernen, siehe Abschnitt 17 |
 | Screens | ÄNDERN öffnet die Liste der Ansichten und schaltet dort jede ein oder aus |
 
 Uhr und Über lassen sich nicht ausblenden. Die Auswahl gilt je Gerät und bleibt nach einem Neustart erhalten.
@@ -332,6 +347,8 @@ Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens et
 
 ### Aktivierungswort
 
+Die Auswahl „Aktivierungswort“ legt fest, ob „Computer“, „Okay Akudiko“ oder beide gelten. „Okay Akudiko“ braucht ein eigenes Modell (Abschnitt 17); ohne Modell bleibt „Computer“ aktiv.
+
 „Computer Modellsprache“ muss zur Aussprache passen:
 
 | Auswahl | Erkennt |
@@ -340,7 +357,7 @@ Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens et
 | Englisch (US) | Englische Aussprache |
 | Deutsch + Englisch | Beide Aussprachen, mit etwas höherem Risiko für Fehlauslösungen |
 
-Die „Mikrofon Pegelautomatik“ hält die Verstärkung zwischen 36 und 54 dB. Ein einzelnes lautes Geräusch verändert sie nicht. Bei wiederholter Übersteuerung sinkt sie um 6 dB und kehrt in ruhigen Phasen auf mindestens 48 dB zurück. Laufende Gespräche oder Fernsehton im Hintergrund verschlechtern die Erkennung deutlich; den AKUDIKO möglichst nicht neben Lautsprecher stellen. Die Empfindlichkeit lässt sich mit „Computer Erkennungsschwelle“ anpassen: niedriger bei ausbleibender Erkennung, höher bei Fehlauslösungen. Im ESPHome-Log steht bei jeder Erkennung, ob das deutsche oder das englische Modell angesprochen hat.
+Die „Mikrofon Pegelautomatik“ hält die Verstärkung zwischen 36 und 54 dB. Ein einzelnes lautes Geräusch verändert sie nicht. Bei wiederholter Übersteuerung sinkt sie um 6 dB und kehrt in ruhigen Phasen auf mindestens 48 dB zurück. Laufende Gespräche oder Fernsehton im Hintergrund verschlechtern die Erkennung deutlich; den AKUDIKO möglichst nicht neben Lautsprecher stellen. Die Empfindlichkeit lässt sich mit „Computer Erkennungsschwelle“ anpassen: niedriger bei ausbleibender Erkennung, höher bei Fehlauslösungen. Im ESPHome-Log steht bei jeder Erkennung, welches Modell angesprochen hat.
 
 ## 7. Wecker
 
@@ -484,6 +501,8 @@ In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder
 
 „Computer, roter Alarm“ löst Rot auf allen AKUDIKOs aus, „Alarm beenden“ setzt jeden Hausalarm zurück. Beides dürfen nur der **Captain und Nummer 1**. Ihre Beacons in den Optionen „Captain und Nummer 1“ auswählen. Entscheidend ist, wessen Beacon dem gefragten AKUDIKO am nächsten ist; ist jemand anderes näher, wird abgelehnt.
 
+Versteht die Spracherkennung nur etwas Ähnliches wie „Roter Alarm“, z. B. „Roter Lauch“, fragt AKUDIKO den Captain oder Nummer 1: „Roten Alarm auslösen?“ Erst ein deutliches „Ja“ innerhalb von einer Minute löst ihn aus. Zuverlässiger erkannt werden längere Sätze wie „Löse roten Alarm aus“ oder „Alarmstufe Rot“.
+
 Während eines Alarms hört der AKUDIKO nicht auf das Aktivierungswort. Zum Sprechen **auf das Display tippen**: Der Ton dieses Geräts pausiert, bis die Anfrage beendet ist, höchstens 30 Sekunden. Solange ein Rauchmelder Rauch meldet, lässt sich der Alarm nicht beenden.
 
 Ein Beacon zeigt nur, dass jemand in der Nähe ist, nicht wer spricht. iBeacons lassen sich nachahmen. Die Regel ist eine Bediensperre im Haushalt, kein Zugangsschutz.
@@ -561,3 +580,45 @@ In den Optionen **Familienkalender** die Kalender auswählen, die jeder hören u
 | WOCHE | Zahl der Termine je Tag, ganztägige hell. Ein Tippen auf einen Tag öffnet seine Liste, ZURÜCK führt zur Woche |
 
 Nach zwei Minuten ohne Berührung erscheint wieder HEUTE. Das Display zeigt höchstens neun Termine je Tag und kürzt lange Titel; „4 VON 6“ bedeutet, dass zwei vorbei sind oder fehlen. Neue Termine erscheinen nach spätestens fünf Minuten, bei Google zusätzlich erst nach dessen Abgleich mit Home Assistant.
+
+### Erinnerungen
+
+Home Assistant gibt die im Kalender eingestellten Erinnerungen nicht weiter. Der Vorlauf steht deshalb in den Optionen **Kalender-Erinnerungen**, getrennt für jeden Kalender: 5 Minuten bis 2 Stunden oder aus, Vorgabe 15 Minuten. Ganztägige Termine werden am Vorabend ab 19 Uhr angesagt, mehrtägige nur vor dem ersten Tag.
+
+| Lage | Verhalten |
+|---|---|
+| Vorname einer Person im Titel, z. B. „Zahnarzt Lukas“ | Ansage am AKUDIKO, der ihren Beacon am stärksten empfängt |
+| Kein Name im Titel | Ansage an jedem AKUDIKO, bei dem gerade ein Beacon ist; die übrigen zeigen einen Hinweis |
+| Betroffene Person nicht erreichbar, oder niemand da | Hinweis auf allen Displays |
+| Night Mode | Hinweis statt Ansage |
+| Persönlicher Kalender | Nur bei der eigenen Person und ohne Titel: „Du hast in 15 Minuten einen Termin.“ Kein Hinweis auf dem Display |
+
+Der Hinweis erscheint auf der Uhr, bis der Termin beginnt oder jemand das Display antippt. Klingelt gerade ein Wecker oder läuft eine Anfrage, folgt die Ansage danach.
+
+## 17. Aktivierungswort „Okay Akudiko“
+
+Das Modell liegt in Home Assistant und nicht in der Firmware. AKUDIKO überträgt es verschlüsselt an alle Geräte, auch nach deren Neustart. Ein neues Modell braucht kein Flashen.
+
+### Modell bereitstellen
+
+1. Auf [microwakeword.com](https://microwakeword.com) ein Modell für „okay akudiko“ erstellen lassen.
+2. Beide Dateien nach `/config/dodena_akudiko/` kopieren. Die JSON-Datei muss `okay_akudiko.json` heißen; die Modelldatei behält den Namen, der darin unter `model` steht.
+3. Nach etwa einer Minute meldet der Sensor „AKUDIKO Aktivierungswort Modell“ statt „fehlt“ eine Versionsnummer. Bei Problemen steht der Grund im Protokoll von Home Assistant.
+
+Verwendbar sind Modelle der Version 2 mit 10 ms Schrittweite bis 256 KB. Die Schwelle übernimmt AKUDIKO beim ersten Laden aus dem Modell. „Computer“ und „Okay Akudiko“ laufen parallel; reagiert ein Gerät dadurch träge, die Aussprache von „Computer“ auf eine Sprache beschränken.
+
+### Anlernen mit eigenen Aufnahmen
+
+Das Gerät kann nicht selbst trainieren, aber passende Aufnahmen sammeln: Ansicht „Über“ → **MENÜ** → **OKAY AKUDIKO** → **ÄNDERN**.
+
+1. Die Person mit dem nächsten Beacon ist vorgewählt, Antippen wechselt sie. **START** beginnt.
+2. Zwanzigmal „Okay Akudiko“ sagen, sobald das große Feld rot **SPRICH** zeigt: je fünfmal nah, aus drei Metern, leise und mit Hintergrundgeräusch. Zu leise, übersteuerte oder abgeschnittene Aufnahmen verwirft das Gerät und wiederholt sie.
+3. Die Aufnahmen liegen danach als WAV-Dateien in `/config/dodena_akudiko/aufnahmen/`. Sie lassen sich als „Personal samples“ in einem Trainer wie [microWakeWord Trainer](https://github.com/TaterTotterson/microWakeWord-Trainer-Nvidia-Docker) verwenden, der einen eigenen Rechner braucht. Das neue Modell wie oben bereitstellen.
+
+Ist ein Modell geladen, prüft **TEST** zehn Versuche und schlägt bei zu wenigen Treffern eine niedrigere Schwelle vor; **ÄNDERN** übernimmt sie.
+
+### Datenschutz
+
+Aufgenommen wird nur auf dieser Seite und nach einem Druck auf START, nie im Private Mode. Die Aufnahmen gehen verschlüsselt vom Gerät an Home Assistant und an keinen anderen Dienst; sie sind aber in den Sicherungen von Home Assistant enthalten. Stimmen anderer Personen nur mit deren Einverständnis aufnehmen, bei Kindern mit dem der Eltern. In den Optionen „Aktivierungswort Okay Akudiko“ lassen sie sich je Person löschen.
+
+Home Assistant öffnet für die Übertragung kurzzeitig einen zufälligen TCP-Port und nimmt dort nur das erwartete Gerät mit dem passenden Einmalschlüssel an. Das Gerät muss Home Assistant im Heimnetz direkt erreichen. In einem Docker-Container ist dafür `network_mode: host` nötig.

@@ -20,11 +20,20 @@ class SettingsScreen : public Screen {
       case Item::voice_volume: return level("SPRACHAUSGABE", v_.voice_volume, "TIPPEN ODER ZIEHEN");
       case Item::alarm_volume: return level("WECKER", v_.alarm_volume, "TIPPEN ODER ZIEHEN");
       case Item::brightness: return level("HELLIGKEIT", v_.brightness, "TIPPEN ODER ZIEHEN");
-      case Item::cutoff: return level("SCHWELLE", v_.cutoff, "TIPPEN ODER ZIEHEN");
+      case Item::cutoff: return level("SCHWELLE COMPUTER", v_.cutoff, "TIPPEN ODER ZIEHEN");
+      case Item::okay_cutoff: return level("SCHWELLE AKUDIKO", v_.okay_cutoff, "TIPPEN ODER ZIEHEN");
+      case Item::wake_word:
+        title("AKTIVIERUNGSWORT");
+        words(v_.wake_word == "Computer" ? "COMPUTER" : v_.wake_word == "Okay Akudiko" ? "OKAY AKUDIKO" : "BEIDE");
+        return hint(v_.okay_model ? "" : "AKUDIKO: KEIN MODELL");
+      case Item::training:
+        title("OKAY AKUDIKO");
+        words("ANLERNEN");
+        return hint("ÄNDERN: ÖFFNEN");
       case Item::language:
         title("COMPUTER");
         words(v_.language == "Deutsch" ? "DEUTSCH" : v_.language == "Englisch (US)" ? "ENGLISCH" : "BEIDE");
-        return hint("AKTIVIERUNGSWORT");
+        return hint("AUSSPRACHE");
       case Item::screens:
         title("ANZEIGE");
         words("SCREENS");

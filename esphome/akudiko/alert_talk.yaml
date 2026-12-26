@@ -1,6 +1,7 @@
-# Speaking during a house alert, loaded by firmware.yaml.
-# A tap on the display pauses the alert tone of this device and starts Assist,
-# for example to end the alert. The tone returns as soon as the request is over.
+# Speaking during a house alert or while the alarm clock rings, loaded by firmware.yaml.
+# During an alert a tap on the display starts Assist, for example to end the alert. The
+# alarm clock listens for the wake word in the pauses between its tones. The tone of this
+# device waits until the request is over.
 
 globals:
   - id: alert_talk_until
@@ -8,17 +9,35 @@ globals:
     restore_value: false
     initial_value: '0'
 
+api:
+  actions:
+    # Answer to the ringing alarm clock, like the two buttons on the display.
+    - action: akudiko_ringing
+      variables:
+        snooze: bool
+      then:
+        - lambda: |-
+            auto &alarm = akudiko_alarm::runtime;
+            if (!alarm.ringing) return;
+            if (snooze) alarm.snooze(millis());
+            else alarm.stop();
+            id(stop_alarm_audio).execute();
+
 script:
   - id: talk_in_alert
     mode: single
+    parameters:
+      detected_word: string  # empty after a tap
     then:
-      - lambda: id(alert_talk_until) = millis() + 30000U;
+      - lambda: id(alert_talk_until) = (millis() + 30000U) | 1U;
       - script.execute: stop_alarm_audio
       - wait_until:
           condition:
             speaker.is_stopped: local_speaker
           timeout: 3s
-      - script.execute: {id: start_assist_with_cue, detected_word: ""}
+      - script.execute:
+          id: start_assist_with_cue
+          detected_word: !lambda return detected_word;
       - delay: 1s
       # End of the pause; at the latest after 30 s.
       - wait_until:

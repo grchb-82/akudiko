@@ -1,11 +1,8 @@
-# feat: authorization codes, history and family calendar
+# feat: second wake word, spoken reminders and voice control of the ringing alarm
 
-- Fix switching between the weather views by swipe and touch
-- Show "ABGELEHNT" with its reason and answer questions without data with "Dazu habe ich keine Daten."
-- Allow helpers with an area to be read by device type and require an individual release only for changes
-- Protect personal data by a spoken authorization code in addition to the beacon
-- Answer questions about past values from the Home Assistant recorder and its statistics
-- Read appointments aloud, add new ones after a spoken confirmation and show them on a new calendar page
-- Set volumes, brightness and threshold by tapping or dragging on the bar
-- End night mode by daylight, with the light sensor of the room or at sunrise
-- Greet the captain and the first officer by title
+- Find the captain and the first officer by their titles
+- Ask before the red alert if the command was probably misheard, and show "NICHT VERSTANDEN" for sentences without a meaning
+- Accept the wake word in the pauses of the alarm clock and stop or snooze it by voice
+- Announce appointments at the device next to the person concerned, or show them on the display
+- Add the wake word "Okay Akudiko" next to "Computer", with a model that the integration transfers to all devices
+- Record samples for the training of the wake word and test it on a new settings page

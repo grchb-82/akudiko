@@ -1,10 +1,11 @@
-"""Options for persons, calendars and the night mode."""
+"""Options for persons, calendars, reminders and the night mode."""
 import probatio as vol
 from homeassistant.helpers import area_registry as ar, selector
 
-from .const import CALENDARS_OPTION, DAYLIGHT_OPTION, NEW_EVENTS_OPTION, PERSONS_OPTION
+from .const import CALENDARS_OPTION, DAYLIGHT_OPTION, NEW_EVENTS_OPTION, PERSONS_OPTION, REMINDERS_OPTION
 from .daylight import DEFAULT_LUX
 from .family_calendar import CREATE
+from .reminders import LEADS, setting
 from .voice_code import protect, typed_code
 
 
@@ -94,6 +95,37 @@ class PersonSteps:
             vol.Schema({vol.Optional(CALENDARS_OPTION): calendars(),
                         vol.Optional(NEW_EVENTS_OPTION): selector.EntitySelector(
                             selector.EntitySelectorConfig(domain="calendar"))}), suggested))
+
+    async def async_step_reminder(self, user_input=None):
+        """Choose one of the calendars that are used."""
+        found = {calendar: state.name for calendar in self.config_entry.runtime_data.management.reminders.sources()
+                 if (state := self.hass.states.get(calendar))}
+        if not found:
+            return self.async_abort(reason="no_calendars")
+        if user_input is not None:
+            self._calendar = user_input["calendar"]
+            return await self.async_step_reminder_details()
+        return self.async_show_form(step_id="reminder", data_schema=vol.Schema({
+            vol.Required("calendar"): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[{"value": value, "label": label} for value, label in sorted(found.items(), key=lambda pair: pair[1])],
+                mode=selector.SelectSelectorMode.DROPDOWN))}))
+
+    async def async_step_reminder_details(self, user_input=None):
+        options = self.current
+        if user_input is not None:
+            options.setdefault(REMINDERS_OPTION, {})[self._calendar] = {
+                "lead": int(user_input["lead"]), "evening": user_input["evening"]}
+            return self.async_create_entry(title="", data=options)
+        lead, evening = setting(options, self._calendar)
+        state = self.hass.states.get(self._calendar)
+        return self.async_show_form(
+            step_id="reminder_details", description_placeholders={"calendar": state.name if state else self._calendar},
+            data_schema=vol.Schema({
+                vol.Required("lead", default=str(lead)): selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=[str(minutes) for minutes in LEADS], translation_key="lead",
+                    mode=selector.SelectSelectorMode.DROPDOWN)),
+                vol.Required("evening", default=evening): bool,
+            }))
 
     async def async_step_night(self, user_input=None):
         """Brightness that ends the night mode."""

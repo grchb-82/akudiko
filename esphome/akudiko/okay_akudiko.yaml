@@ -1,0 +1,182 @@
+# Second wake word "Okay Akudiko", loaded by firmware.yaml.
+# The integration keeps its model and transfers it after every start. Without a
+# model "Computer" stays active. On the page "Anlernen" of the settings the device
+# records examples for the training and tests the finished model.
+
+globals:
+  # Version of the model whose threshold was taken over.
+  - id: okay_threshold_of
+    type: uint32_t
+    restore_value: true
+    initial_value: '0'
+
+api:
+  actions:
+    - action: akudiko_transfer
+      variables:
+        kind: string
+        host: string
+        port: int
+        key: string
+        info: string
+      then:
+        - lambda: |-
+            using namespace akudiko_okay;
+            const akudiko_transfer::Target target{host, key, static_cast<uint16_t>(port)};
+            if (kind == "S") {
+              sample_target = target;
+              akudiko_training::session.receive(info, millis());
+              id(screen).update();
+            } else if (kind == "M" && !akudiko_call::session.active() && !akudiko_training::session.active()) {
+              if (!fetch(target, info, millis())) ESP_LOGW("akudiko", "Wake word: transfer could not start");
+            }
+
+event:
+  # Tells the integration that recordings are wanted, or that the page was left.
+  - platform: template
+    id: training_request
+    name: AKUDIKO Anlernen
+    event_types: [begin, end]
+    entity_category: diagnostic
+
+text_sensor:
+  # Version of the loaded model; the integration sends another one if this differs from its own.
+  - platform: template
+    id: okay_model_version
+    name: AKUDIKO Aktivierungswort Modell
+    entity_category: diagnostic
+    update_interval: never
+
+select:
+  - platform: template
+    id: wake_words
+    name: Aktivierungswort
+    entity_category: config
+    options:
+      # The device stores the position: append new options at the end only.
+      - "Computer"
+      - "Okay Akudiko"
+      - "Computer + Okay Akudiko"
+    initial_option: "Computer + Okay Akudiko"
+    restore_value: true
+    optimistic: true
+    set_action:
+      # The interval starts the detector again with the new selection.
+      - micro_wake_word.stop: {id: computer_detector}
+
+number:
+  - platform: template
+    id: okay_cutoff
+    name: Okay Akudiko Erkennungsschwelle
+    entity_category: config
+    min_value: 20
+    max_value: 95
+    step: 5
+    initial_value: 50
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+    on_value:
+      - micro_wake_word.stop: {id: computer_detector}
+
+script:
+  # Buttons of the page "Anlernen": 0 left, 1 bottom left, 2 bottom right.
+  - id: press_training
+    mode: restart
+    parameters:
+      button: int
+    then:
+      - lambda: |-
+          using akudiko_training::Phase;
+          auto &session = akudiko_training::session;
+          const bool model = akudiko_wake::okay != nullptr;
+          const auto phase = session.phase();
+          if (button == 2) {
+            session.close();
+            return;
+          }
+          if (phase == Phase::ready && button == 0 && model) session.start_test(millis());
+          else if (phase == Phase::ready && button == 1) session.start(millis());
+          else if (phase == Phase::finished && button == 1) session.start(millis());
+          else if (phase == Phase::test_done && button == 0) session.start_test(millis());
+          else if (phase == Phase::test_done && button == 1)
+            id(okay_cutoff).make_call().set_value(session.suggestion(id(okay_cutoff).state)).perform();
+      - component.update: screen
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using namespace akudiko_okay;
+          using akudiko_transfer::State;
+          auto &session = akudiko_training::session;
+          const uint32_t ms = millis();
+          static bool open = false, own_mic = false;
+          static uint32_t detector_since = 0;
+          // Alarms, calls, private mode and a changed page end the recordings.
+          if (session.active()) {
+            akudiko_settings::menu.touched(ms);
+            if (id(screen_page) != 7 || akudiko_call::session.active() || akudiko_alarm::runtime.ringing ||
+                id(alert_level).current_option() != "Normal" || !id(ha_api).is_connected_with_state_subscription())
+              session.close();
+            else if (id(private_mode)) session.fail("PRIVATE MODE", ms);
+          }
+          if (session.active() != open) {
+            open = session.active();
+            id(training_request).trigger(open ? "begin" : "end");
+            if (!open) sample_target = {};
+            id(screen).update();
+          }
+          if (session.recording() && id(computer_detector).is_running()) id(computer_detector).stop();
+          if (!session.recording() && own_mic) {
+            own_mic = false;
+            id(mic).stop();
+          }
+          if (!id(computer_detector).is_running()) detector_since = 0;
+          else if (!detector_since) detector_since = ms | 1;
+          struct Hardware {
+            uint32_t now, detector_since;
+            bool &own;
+            bool mic_running() { return own && id(mic).is_running(); }
+            void start_mic() {
+              if (own || id(computer_detector).is_running() || !id(mic).is_stopped() || !id(local_speaker).is_stopped()) return;
+              own = true;
+              id(mic).start();
+            }
+            bool send(int person, int situation, const uint8_t *sound, size_t size) {
+              return send_sample(person, situation, sound, size, now);
+            }
+            int sent() {
+              if (exchange.busy()) return 0;
+              const bool saved = exchange.state() == State::done && exchange.answer()[0] == 1;
+              exchange.close();
+              return saved ? 1 : -1;
+            }
+            // The detector ignores the first second after its start.
+            bool detector_ready() { return detector_since && now - detector_since >= 1500; }
+          } hardware{ms, detector_since, own_mic};
+          if (exchange.busy()) exchange.tick(ms);
+          if (session.tick(ms, hardware)) id(screen).update();
+          if (fetching() && !exchange.busy()) {
+            // The detector rests while its list of models changes.
+            if (exchange.state() == State::done && id(computer_detector).is_running()) {
+              id(computer_detector).stop();
+              return;
+            }
+            const auto model = finish_fetch(id(computer_detector));
+            if (model.valid) {
+              if (id(okay_threshold_of) != model.number()) {
+                id(okay_threshold_of) = model.number();
+                id(okay_cutoff).make_call().set_value(model.threshold()).perform();
+              }
+              id(okay_model_version).publish_state(model.version);
+              ESP_LOGI("akudiko", "Wake word \"Okay Akudiko\" loaded, version %s", model.version.c_str());
+            } else {
+              ESP_LOGW("akudiko", "Wake word \"Okay Akudiko\" could not be loaded");
+            }
+          }
+  # The integration waits for this state before it sends a model.
+  - interval: 10s
+    then:
+      - lambda: |-
+          if (!id(okay_model_version).has_state()) id(okay_model_version).publish_state("fehlt");

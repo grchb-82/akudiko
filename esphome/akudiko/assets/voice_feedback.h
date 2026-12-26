@@ -55,7 +55,9 @@ class Session {
   bool fail(Failure failure = Failure::refused) {
     if (!active_ || cancelled_ || denied_ || confirmed_) return false;
     denied_ = true;
-    failure_ = failure;
+    // The integration also reports sentences that make no sense in this way.
+    const bool misheard = failure == Failure::refused && reason_ == text_of(Failure::not_understood);
+    failure_ = misheard ? Failure::not_understood : failure;
     return true;
   }
   bool confirm() {
