@@ -1,0 +1,71 @@
+# Presets of the room thermostat and the reason of a refusal, loaded by firmware.yaml.
+# Home Assistant carries out every change; the new state is its confirmation.
+
+globals:
+  - id: climate_notice_until
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+text:
+  # Written by the integration when it refuses a request of the display.
+  - platform: template
+    id: climate_notice
+    name: AKUDIKO Raumklima Hinweis
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 40
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - if:
+          condition:
+            lambda: return !x.empty();
+          then:
+            - lambda: id(climate_notice_until) = millis() + 8000U;
+            - script.stop: adjust_room_temperature
+            - script.stop: switch_thermostat
+            - script.stop: select_preset
+            - lambda: id(requested_room_setpoint) = NAN;
+            - script.execute: play_denial_tone
+            - component.update: screen
+
+script:
+  - id: report_no_confirmation
+    mode: single
+    then:
+      - lambda: |-
+          auto call = id(climate_notice).make_call();
+          call.set_value("KEINE BESTÄTIGUNG");
+          call.perform();
+
+  - id: select_preset
+    mode: single
+    parameters:
+      index: int
+    then:
+      - lambda: |-
+          const auto &presets = akudiko_room::controller.values().presets;
+          akudiko_room::preset_menu.wanted = index >= 0 && index < int(presets.size()) ? presets[index] : "";
+      - if:
+          condition:
+            lambda: |-
+              return id(ha_api).is_connected_with_state_subscription() && !akudiko_room::preset_menu.wanted.empty() &&
+                     akudiko_room::controller.matches(id(room_sensor_config).state, id(room_thermostat_config).state);
+          then:
+            - event.trigger:
+                id: room_temperature_request
+                event_type: !lambda return "preset_" + std::to_string(index + 1);
+            - component.update: screen
+            - wait_until:
+                condition:
+                  lambda: return akudiko_room::controller.values().preset == akudiko_room::preset_menu.wanted;
+                timeout: 10s
+            - if:
+                condition:
+                  lambda: return akudiko_room::controller.values().preset != akudiko_room::preset_menu.wanted;
+                then:
+                  - script.execute: report_no_confirmation
+      - component.update: screen

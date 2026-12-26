@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <string>
 #include <limits>
+#include <vector>
 
 namespace akudiko_room {
 constexpr size_t max_entity_id_length = 100;
@@ -35,12 +36,29 @@ inline float parse_value(const std::string &value) {
          std::isfinite(parsed) ? parsed : unknown();
 }
 
+constexpr size_t most_presets = 8;       // as MAX_PRESETS in const.py of the integration
+
+// Home Assistant sends a list as text, e.g. "['none', 'eco']".
+inline std::vector<std::string> parse_presets(const std::string &text) {
+  std::vector<std::string> result;
+  for (size_t begin = text.find_first_of("'\""); begin != std::string::npos && result.size() < most_presets;
+       begin = text.find_first_of("'\"", begin)) {
+    const size_t end = text.find(text[begin], begin + 1);
+    if (end == std::string::npos) break;
+    result.push_back(text.substr(begin + 1, end - begin - 1));
+    begin = end + 1;
+  }
+  return result;
+}
+
 enum class Power { unknown, off, on };
-enum class Field { sensor_temperature, climate_temperature, target, minimum, maximum, step, mode };
+enum class Field { sensor_temperature, climate_temperature, target, minimum, maximum, step, mode, preset, presets };
 struct Values {
   float sensor_temperature{unknown()}, climate_temperature{unknown()}, target{unknown()},
         minimum{unknown()}, maximum{unknown()}, step{unknown()};
   std::string mode;
+  std::string preset;                    // active preset, empty if unknown
+  std::vector<std::string> presets;      // all presets in the order of Home Assistant
   Power power{Power::unknown};
   float actual() const { return std::isfinite(sensor_temperature) ? sensor_temperature : climate_temperature; }
 };
@@ -77,12 +95,22 @@ class RoomClimate {
     subscribe(thermostat_.c_str(), "max_temp", Field::maximum);
     subscribe(thermostat_.c_str(), "target_temp_step", Field::step);
     subscribe(thermostat_.c_str(), nullptr, Field::mode);
+    subscribe(thermostat_.c_str(), "preset_mode", Field::preset);
+    subscribe(thermostat_.c_str(), "preset_modes", Field::presets);
   }
   void receive(Field field, const std::string &value) {
     if (field == Field::mode) {
-      values_.mode = (value == "heat" || value == "cool" || value == "auto") ? value : "";
+      values_.mode = (value == "heat" || value == "cool" || value == "auto" || value == "heat_cool") ? value : "";
       values_.power = value.empty() || value == "unknown" || value == "unavailable" ? Power::unknown
                       : value == "off" ? Power::off : Power::on;
+      return;
+    }
+    if (field == Field::preset) {
+      values_.preset = value == "None" || value == "unknown" || value == "unavailable" ? "" : value;
+      return;
+    }
+    if (field == Field::presets) {
+      values_.presets = parse_presets(value);
       return;
     }
     const float v = parse_value(value);
@@ -97,22 +125,18 @@ class RoomClimate {
     }
   }
   bool adjustable() const {
-    const auto &v = values_;
-    return !thermostat_.empty() && (v.mode == "heat" || v.mode == "cool" || v.mode == "auto") &&
-           std::isfinite(v.target) && std::isfinite(v.minimum) && std::isfinite(v.maximum) &&
-           v.minimum < v.maximum && v.target >= v.minimum && v.target <= v.maximum &&
-           v.target >= 5.0f && v.target <= 30.0f;
+    return !thermostat_.empty() && !values_.mode.empty() && std::isfinite(values_.target) && lower() < upper();
   }
+  // Same rule as in policy.py of the integration.
   float proposed_target(int direction) const {
     if ((direction != -1 && direction != 1) || !adjustable()) return unknown();
-    const auto &v = values_;
-    const float lower = std::max(5.0f, v.minimum), upper = std::min(30.0f, v.maximum);
-    if (!(lower < upper && v.target >= lower && v.target <= upper)) return unknown();
-    const float step = std::isfinite(v.step) && v.step > 0.0f ? v.step : 0.5f;
-    if (step > upper - lower) return unknown();
-    const float proposed = std::round((v.target + direction * step) * 100.0f) / 100.0f;
-    if (proposed < lower - 0.001f || proposed > upper + 0.001f ||
-        std::abs(proposed - v.target) < 0.001f) return unknown();
+    const float current = values_.target;
+    const float step = std::isfinite(values_.step) && values_.step > 0.0f ? values_.step : 0.5f;
+    float proposed = std::round((current + direction * step) * 100.0f) / 100.0f;
+    // From outside, e.g. frost protection at 4.5 °C, the nearest limit is reached first.
+    if (current < lower() && direction > 0) proposed = std::max(lower(), proposed);
+    if (current > upper() && direction < 0) proposed = std::min(upper(), proposed);
+    if (proposed < lower() - 0.001f || proposed > upper() + 0.001f) return unknown();
     return proposed;
   }
   const char *status(const std::string &sensor, const std::string &thermostat, bool online) const {
@@ -124,6 +148,9 @@ class RoomClimate {
     return "Aktiv";
   }
  private:
+  float lower() const { return std::isfinite(values_.minimum) ? std::max(5.0f, values_.minimum) : 5.0f; }
+  float upper() const { return std::isfinite(values_.maximum) ? std::min(30.0f, values_.maximum) : 30.0f; }
+
   std::string sensor_, thermostat_;
   Values values_;
   bool initialized_{false}, bound_{false};

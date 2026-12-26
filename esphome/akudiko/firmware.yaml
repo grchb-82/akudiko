@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.2.1 — shared firmware package
+# DODENA AKUDIKO Desktop 0.2.2 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -46,6 +46,7 @@ packages:
   settings: !include settings.yaml
   warnings: !include warnings.yaml
   learning: !include learning.yaml
+  climate: !include climate.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -54,7 +55,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.2.1
+    version: 0.2.2
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -73,6 +74,8 @@ esphome:
     - akudiko/assets/location_screens.h
     - akudiko/assets/weather.h
     - akudiko/assets/weather_screen.h
+    - akudiko/assets/weather_forecast.h
+    - akudiko/assets/weather_forecast_screen.h
     - akudiko/assets/about_screen.h
     - akudiko/assets/greeting.h
     - akudiko/assets/back_button.h
@@ -89,6 +92,10 @@ esphome:
     - akudiko/assets/warnings_screen.h
     - akudiko/assets/learning.h
     - akudiko/assets/learning_screen.h
+    - akudiko/assets/learning_tasks.h
+    - akudiko/assets/learning_tasks_screen.h
+    - akudiko/assets/climate_presets.h
+    - akudiko/assets/climate_presets_screen.h
     - akudiko/assets/battery.h
     - akudiko/assets/wake_source.h
   on_boot:
@@ -732,7 +739,8 @@ font:
     glyphs: "0123456789:,.-+ROTGELB"
 
 image:
-  - file: akudiko/assets/logo_dark.png
+  - platform: file
+    file: akudiko/assets/logo_dark.png
     id: lettering
     type: RGB565
     transparency: alpha_channel
@@ -819,9 +827,14 @@ display:
       auto &room = akudiko_room::controller;
       state.climate_ready = online && room.matches(id(room_sensor_config).state, id(room_thermostat_config).state);
       state.climate_adjustable = id(room_thermostat_adjustable).state;
-      state.climate_busy = id(adjust_room_temperature).is_running() || id(switch_thermostat).is_running();
+      state.climate_busy = id(adjust_room_temperature).is_running() || id(switch_thermostat).is_running() ||
+                           id(select_preset).is_running();
       state.climate_switchable = state.climate_ready && room.values().power != akudiko_room::Power::unknown;
       state.climate_on = room.values().power == akudiko_room::Power::on;
+      if (state.climate_ready && !room.values().presets.empty())
+        state.climate_preset = room.values().preset.empty() ? "--" : akudiko_room::preset_name(room.values().preset);
+      if (int32_t(id(climate_notice_until) - ms) > 0) state.climate_notice = id(climate_notice).state;
+      akudiko_room::preset_menu.tick(ms);
       state.actual = room.values().actual();
       state.target = room.values().target;
       // Microphone diagnostics
@@ -855,7 +868,10 @@ display:
         akudiko_location::page.drawn(ms);
         akudiko_screens::LocationScreen(view_target, fonts, state, akudiko_location::page, id(location_cube)).draw();
       } else if (active == View::weather) {
-        akudiko_screens::WeatherScreen(view_target, fonts, state, akudiko_weather::current).draw();
+        akudiko_weather::forecast.tick(ms);
+        akudiko_screens::ForecastScreen(view_target, fonts, state, akudiko_weather::current, akudiko_weather::forecast).draw();
+      } else if (active == View::climate && akudiko_room::preset_menu.open()) {
+        akudiko_screens::PresetScreen(view_target, fonts, state).draw(room.values().presets, room.values().preset);
       } else if (active == View::about) {
         if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
@@ -872,7 +888,11 @@ display:
       } else if (active == View::warnings) {
         akudiko_screens::WarningsScreen(view_target, fonts, state, akudiko_warnings::page).draw();
       } else if (active == View::learning) {
-        akudiko_screens::LearningScreen(view_target, fonts, state, akudiko_learning::page).draw();
+        const auto &page = akudiko_learning::page;
+        if (!page.plan.children.empty() && akudiko_learning::tasks.shown(page.index()))
+          akudiko_screens::TasksScreen(view_target, fonts, state).draw(page, akudiko_learning::tasks);
+        else
+          akudiko_screens::LearningScreen(view_target, fonts, state, page).draw();
       } else {
         akudiko_screens::render(view_target, fonts, state, active);
       }
@@ -1007,6 +1027,14 @@ touchscreen:
             akudiko_location::page.swipe_deck(id(location_cube), id(touch_signed_dy) < 0 ? 1 : -1);
             return;
           }
+          if (id(screen_page) == 4 && dy >= 50 && dy * 4 >= dx * 5) {
+            akudiko_weather::forecast.turn(id(touch_signed_dy) < 0 ? 1 : -1, millis());
+            return;
+          }
+          if (id(screen_page) == 9 && dy >= 50 && dy * 4 >= dx * 5) {
+            akudiko_learning::tasks.turn(akudiko_learning::page.index(), id(touch_signed_dy) < 0 ? 1 : -1);
+            return;
+          }
           if(!tap) return;
           if (id(screen_page)==0) {
             if (!alarm_switch.contains(x, y) || !akudiko_alarm::rotation.next(millis())) id(toggle_assist).execute();
@@ -1016,7 +1044,11 @@ touchscreen:
             if(!id(private_mode) && action_button.contains(x,y,touch_margin)) akudiko_mic_test::controller.tap(millis());
             return;
           }
-          if (id(screen_page)==4) return;
+          if (id(screen_page)==4) {
+            if (footer_button.contains(x,y)) akudiko_weather::forecast.turn(1, millis());
+            else akudiko_weather::forecast.tap(x, y, millis());
+            return;
+          }
           if (id(screen_page)==7) {
             auto &menu = akudiko_settings::menu;
             menu.touched(millis());
@@ -1034,7 +1066,10 @@ touchscreen:
             return;
           }
           if (id(screen_page)==9) {
-            if (footer_button.contains(x,y)) akudiko_learning::page.next();
+            if (footer_button.contains(x,y)) {
+              akudiko_learning::page.next();
+              akudiko_learning::tasks.child_changed();
+            }
             return;
           }
           if (id(screen_page)==5) {
@@ -1067,7 +1102,20 @@ touchscreen:
             }
             return;
           }
-          if(id(screen_page)!=1 || id(adjust_room_temperature).is_running() || id(switch_thermostat).is_running()) return;
+          if(id(screen_page)!=1 || id(adjust_room_temperature).is_running() || id(switch_thermostat).is_running() ||
+             id(select_preset).is_running()) return;
+          auto &menu = akudiko_room::preset_menu;
+          const auto &climate = akudiko_room::controller.values();
+          if (menu.open()) {
+            const int chosen = akudiko_room::PresetMenu::hit(x, y, climate.presets.size());
+            if (chosen >= 0 && climate.presets[chosen] != climate.preset) id(select_preset).execute(chosen);
+            if (chosen >= 0 || action_button.contains(x,y)) menu.close();
+            return;
+          }
+          if (climate_preset.contains(x,y)) {
+            if (!climate.presets.empty()) menu.show(millis());
+            return;
+          }
           if(climate_power.contains(x,y)) {
             const auto power=akudiko_room::controller.values().power;
             if(power!=akudiko_room::Power::unknown) id(switch_thermostat).execute(power==akudiko_room::Power::off);
@@ -1584,7 +1632,12 @@ script:
           if (id(screen_page) == 2 && page != 2) akudiko_mic_test::controller.cancel();
           if (page == 5) akudiko_location::page.touched_ms = millis();
           if (page != 8) akudiko_warnings::page.popup = false;
-          if (page != 9) akudiko_learning::page.left();
+          if (page != 9) {
+            akudiko_learning::page.left();
+            akudiko_learning::tasks.leave();
+          }
+          akudiko_weather::forecast.leave();
+          akudiko_room::preset_menu.close();
           akudiko_settings::menu.close();
           id(screen_page) = page;
       - component.update: screen
@@ -2199,7 +2252,8 @@ script:
                         !room.matches(id(room_sensor_config).state, id(room_thermostat_config).state)) return true;
                     const float current = room.values().target;
                     return std::isfinite(current) && fabsf(current - id(requested_room_setpoint)) < 0.05f;
-                timeout: 4s
+                # Battery-powered thermostats and cloud services answer slowly.
+                timeout: 10s
             - if:
                 condition:
                   lambda: |-
@@ -2209,7 +2263,7 @@ script:
                            !room.matches(id(room_sensor_config).state, id(room_thermostat_config).state) ||
                            !std::isfinite(current) || fabsf(current - id(requested_room_setpoint)) >= 0.05f;
                 then:
-                  - script.execute: play_denial_tone
+                  - script.execute: report_no_confirmation
       - lambda: id(requested_room_setpoint) = NAN;
       - component.update: screen
 
@@ -2235,14 +2289,14 @@ script:
                   lambda: |-
                     return akudiko_room::controller.values().power ==
                            (turn_on ? akudiko_room::Power::on : akudiko_room::Power::off);
-                timeout: 6s
+                timeout: 10s
             - if:
                 condition:
                   lambda: |-
                     return akudiko_room::controller.values().power !=
                            (turn_on ? akudiko_room::Power::on : akudiko_room::Power::off);
                 then:
-                  - script.execute: play_denial_tone
+                  - script.execute: report_no_confirmation
       - component.update: screen
 
 # ---------------------------------------------------------------------
@@ -2261,6 +2315,15 @@ event:
       - decrease
       - turn_on
       - turn_off
+      # Place of the preset in the list of the thermostat
+      - preset_1
+      - preset_2
+      - preset_3
+      - preset_4
+      - preset_5
+      - preset_6
+      - preset_7
+      - preset_8
 
 text_sensor:
   - platform: template

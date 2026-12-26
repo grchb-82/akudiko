@@ -48,6 +48,17 @@ class Katharch(Source):
                 found.append(device)
         return found[0] if len(found) == 1 else None
 
+    def meant(self, pod: str, name: str) -> bool:
+        """Whether the user named the room, or it is the room of the asked device."""
+        scope = self.m.scope
+        if name == ALL_ROOMS:
+            return scope.mentions(pod, "all", "überall", "ganze", "jede")
+        if (device := self.room(name)) is None:
+            return True      # the answer says that the room is unknown
+        area = ar.async_get(self.hass).async_get_area(device.area_id) if device.area_id else None
+        return (scope.mentions(pod, name, device.name_by_user or device.name, area.name if area else None)
+                or area is not None and area.id == self.c.verify_origin(pod))
+
     async def cleaned(self, pod: str, name: str, task: str | None) -> str | None:
         """When a room was vacuumed, mopped or cleaned at last."""
         if (device := self.room(name)) is None:

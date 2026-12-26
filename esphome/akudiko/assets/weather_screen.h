@@ -14,6 +14,7 @@ class WeatherScreen : public Screen {
 
   void draw() {
     frame(standard_palette, "WETTER", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "", clock());
+    segment_labels("", "JETZT");
     if (!s_.online || !w_.valid) {
       heading("WETTER");
       return words(!s_.online ? "HA OFFLINE" : w_.message.empty() ? "WARTE AUF HA" : upper(w_.message));
@@ -27,7 +28,7 @@ class WeatherScreen : public Screen {
     text(right + 10, 184, font_.value, color_->value, TextAlign::BASELINE_RIGHT, degrees(w_.high) + " / " + degrees(w_.low));
   }
 
- private:
+ protected:
   static inline const Color sun{255, 204, 102}, cloud{190, 190, 205}, water{120, 160, 255}, bolt{255, 230, 60};
 
   static std::string degrees(const Temperature &temperature) {

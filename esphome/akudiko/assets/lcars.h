@@ -77,6 +77,7 @@ constexpr Box minutes_field{114, 72, 80, 82};
 constexpr Box climate_minus{62, 169, 64, 32};
 constexpr Box climate_plus{134, 169, 64, 32};
 constexpr Box climate_power{0, 175, 54, 65};      // bottom left segment
+constexpr Box climate_preset{0, 115, 54, 60};     // segment above it
 constexpr Box snooze_button{60, 137, 72, 50};
 constexpr Box stop_button{140, 137, 76, 50};
 constexpr Box action_button{angle::action};       // bottom right segment
@@ -87,7 +88,7 @@ constexpr Box alarm_switch{days_button};          // clock: next active alarm
 constexpr Box mode_switch{days_button};           // location: cube or list
 constexpr Box floor_plan{62, 76, 151, 87};        // location: map, opens the zoom
 constexpr Box beacon_button{0, 172, 118, 68};     // location: next beacon, bottom left segment
-constexpr Box footer_button{beacon_button};       // settings, warnings and learning plan
+constexpr Box footer_button{beacon_button};       // settings, warnings, learning plan and weather
 constexpr Box menu_next{days_button};             // settings: next entry
 
 inline void draw_angle(Display &it, const Palette &color, Color accent) {

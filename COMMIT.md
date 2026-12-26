@@ -1,9 +1,11 @@
-# feat: ask and control the other DODENA integrations by voice
+# feat: thermostat presets, weather and learning plan views
 
-- Restore the limit of the automatic microphone gain that keeps the wake word intelligible nearby
-- Restrict individually released entities of SOMA and Zyxel to the captain and Number One
-- Answer questions about KATHARCH, Home Inventory, SCALOS, MATHEMARCH, phase6, hot water heat pump, Zyxel and SOMA
-- Let KATHARCH clean rooms by voice, respecting private quarters
-- Book the household stock after a spoken confirmation
-- Keep health and network values out of the talks of other persons and out of the voice log
-- Add an option to select the DODENA integrations that may be asked
+- Say and show why a thermostat does not accept a change
+- Accept thermostats with uneven setpoints, frost protection values and the heat/cool mode
+- Take the area of a child device from its main device
+- Wait up to ten seconds for slow thermostats
+- Limit requests without a room to the room of the device and to appliances that exist once
+- Select presets and switch the thermostat by voice and on the display
+- Add a 24-hour scan and a six-day view to the weather
+- Show the open tasks of each child from the MATHEMARCH to-do list
+- Use the image format required by ESPHome 2027.1.0

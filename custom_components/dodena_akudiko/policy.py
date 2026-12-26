@@ -130,26 +130,51 @@ def hvac_mode(attributes: Mapping, on: bool, previous: str | None) -> str:
     raise Denied("thermostat cannot be switched")
 
 
+def setpoint_limits(attributes: Mapping) -> tuple[float, float]:
+    """Common range of the thermostat and of the house, 5 to 30 °C."""
+    limits = []
+    for key, bound, choose in (("min_temp", 5.0, max), ("max_temp", 30.0, min)):
+        value = attributes.get(key)
+        limits.append(bound if value is None else choose(bound, finite_number(value)))
+    if not limits[0] < limits[1]:
+        raise Denied("invalid thermostat range")
+    return limits[0], limits[1]
+
+
+def setpoint_step(attributes: Mapping) -> float:
+    """Increment of the thermostat; half a degree if it states none."""
+    step = attributes.get("target_temp_step")
+    if isinstance(step, bool) or not isinstance(step, (int, float)) or not math.isfinite(step) or step <= 0:
+        return 0.5
+    return float(step)
+
+
 def temperature(attributes: Mapping, mode: str, *, value: object = None,
                 direction: int | None = None) -> float:
     """Celsius single-setpoint control, identical safety envelope to firmware."""
-    if mode not in {"heat", "cool", "auto"}:
-        raise Denied("thermostat has no active single setpoint")
-    lower = max(5.0, finite_number(attributes.get("min_temp")))
-    upper = min(30.0, finite_number(attributes.get("max_temp")))
-    current = finite_number(attributes.get("temperature"))
-    raw_step = attributes.get("target_temp_step", 0.5)
-    step = finite_number(0.5 if raw_step is None else raw_step)
-    if not lower < upper or not lower <= current <= upper or not 0 < step <= upper - lower:
-        raise Denied("invalid thermostat range")
+    if mode == "off":
+        raise Denied("thermostat is off")
+    if mode not in {"heat", "cool", "auto", "heat_cool"}:
+        raise Denied("no single setpoint")
+    lower, upper = setpoint_limits(attributes)
+    step, current = setpoint_step(attributes), attributes.get("temperature")
+    if current is None and (direction is not None or attributes.get("target_temp_low") is not None):
+        raise Denied("no single setpoint")
     if direction is not None:
         if direction not in {-1, 1} or isinstance(direction, bool):
             raise Denied("invalid direction")
+        current = finite_number(current)
         proposed = round(current + direction * step, 2)
+        # From outside, e.g. frost protection at 4.5 °C, the nearest limit is reached first.
+        if current < lower and direction > 0:
+            proposed = max(lower, proposed)
+        elif current > upper and direction < 0:
+            proposed = min(upper, proposed)
     else:
         proposed = finite_number(value)
-        # Align to the current setpoint's supported increments.
-        if abs((proposed - current) / step - round((proposed - current) / step)) > 0.001:
+        # Thermostats count their increments from zero, from their minimum or from the present value.
+        starts = [0.0, *(finite_number(start) for start in (attributes.get("min_temp"), current) if start is not None)]
+        if all(abs((proposed - start) / step - round((proposed - start) / step)) > 0.001 for start in starts):
             raise Denied("unsupported setpoint increment")
     if not lower <= proposed <= upper:
         raise Denied("setpoint outside limits")

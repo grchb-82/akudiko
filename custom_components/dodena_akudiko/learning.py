@@ -8,6 +8,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import LEARNING_NAME
+from .learning_tasks import LearningTasks
 from .location import clean
 
 PLATFORM = "dodena_learning_manager"
@@ -27,11 +28,13 @@ class LearningPlan:
     def __init__(self, management):
         self.m = management
         self.c = management.c
+        self.tasks = LearningTasks(management, PLATFORM)
 
     async def update(self):
         children = self.children()
         for pod in self.c.options.get("pods", {}):
             await self.m.sync_text(pod, LEARNING_NAME, self.text(pod, children))
+        await self.tasks.update(list(children)[:MAX_CHILDREN])
 
     def children(self) -> dict[str, dict]:
         """Name of every child with its sensors, by their stable translation keys."""

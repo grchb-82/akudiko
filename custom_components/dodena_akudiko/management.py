@@ -21,6 +21,8 @@ from .nina import Nina
 from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
+from .scope import Scope
+from .thermostat import Thermostats
 
 _LOGGER = logging.getLogger(__name__)
 SUMMARY = "AKUDIKO Anker Status"
@@ -50,6 +52,8 @@ class Management:
         self.nina = Nina(self)
         self.learning = LearningPlan(self)
         self.private_talk = PrivateTalk(self)
+        self.scope = Scope(self)
+        self.thermostats = Thermostats(self)
         self.dodena = Dodena(self)
         self.cancel_bluetooth = []
         self.routing = set()
@@ -232,6 +236,11 @@ class Management:
             await self.sync_text(pod,SUMMARY,self.anchor_summary(pod))
         for anchor in self.c.options.get("anchors",{}):
             await self.sync_text(anchor,BEACON_LIST_NAME,beacon_list)
+
+    def offers(self,pod,domain,name):
+        """Whether the firmware of a device has an entity; older versions lack the newest ones."""
+        from .coordinator import pod_entity
+        return pod_entity(self.c.hass,pod,domain,name) is not None
 
     async def sync_text(self,pod,name,value):
         """Write a pod text only if the pod does not already report this value."""

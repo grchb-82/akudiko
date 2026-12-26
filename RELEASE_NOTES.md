@@ -1,28 +1,23 @@
-# DODENA AKUDIKO — Firmware 0.2.1, Integration 0.2.1
+# DODENA AKUDIKO — Firmware 0.2.2, Integration 0.2.2
 
 ## Fixes
-- Wake word: the automatic microphone gain stops at 54 dB. Above that, nearby speech was distorted and "Computer" was recognised less reliably. The repository contained an outdated `mic_level.h`.
-- Entities of SOMA and Zyxel that were released one by one could be asked by everybody. SOMA now answers only the captain, Zyxel only the captain and Number One.
+- Thermostats are no longer refused because of an uneven setpoint such as 20.3 °C, a frost protection value below 5 °C or the heat/cool mode with a single setpoint.
+- If a thermostat cannot be changed, AKUDIKO says why and the display shows the reason, for example "NICHT FREIGEGEBEN" or "BEREICH FEHLT".
+- Thermostats that belong to another device take the area of that main device.
+- The display waits up to ten seconds for slow battery-powered thermostats.
+- Without a room, a request applies to the room of the AKUDIKO that was asked. The integration enforces this for the language model as well, so "Thermostat auf Eco" no longer reaches the dishwasher or the heating of another room.
+- Appliances that exist only once in the house, such as the dishwasher, still work without naming a room. If a device exists several times but not in this room, AKUDIKO asks for the room.
 
 ## New
-- AKUDIKO finds the installed DODENA integrations and answers questions about them:
-  - KATHARCH: "Wann wurde das Bad gewischt?"
-  - Home Inventory: "Wie viel Waschpulver ist noch da?"
-  - SCALOS: "Wie viel Weichspüler ist noch da?"
-  - MATHEMARCH: "Was muss Lukas heute lernen?", without grades
-  - phase6: "Wie viele Vokabeln sind fällig?"
-  - Hot Water Heat Pump: "Ist noch genug warmes Wasser da?"
-  - Zyxel: "Gibt es neue Geräte im WLAN?"
-  - SOMA: "Wie habe ich geschlafen?"
-- These sentences are answered locally. Other wordings are answered by the language model, which receives the values it needs.
-- KATHARCH: "Reinige die Küche", "Sauge das Bad" or "Reinige alle Räume" starts a cleaning. Private quarters can only be cleaned from inside or with an authorization.
-- Home Inventory: take articles from the stock or add them, for example "Ich habe eine Packung Waschpulver verbraucht". AKUDIKO asks first and books only after a clear "Ja" within one minute.
-- Health and network values stay out of the talks of other persons and out of the voice log.
-- New option "DODENA-Integrationen" to deselect single integrations.
+- Room climate: MODUS opens the presets of the thermostat.
+- Voice: "Thermostat auf Eco", "Heizung auf 21 Grad", "Thermostat aus" and "Heizung im Büro auf 20 Grad" are carried out locally.
+- Weather: swipe up or down for a scan of the next 24 hours and for six days. Tap an hour in the scan to see its symbol, temperature and rain.
+- MATHEMARCH: swipe up or down for the learning plan of a child with minutes, subject and activity of the open tasks. Overdue tasks are red, homework is marked "HA".
+- The firmware uses the image format required by ESPHome 2027.1.0.
 
 ## Upgrade notes
-- Select the beacon of the captain in the AKUDIKO options. Until then SOMA and Zyxel do not answer.
-- Questions about the household stock need Home Inventory 0.1.16 or newer.
-- Update the integration, restart Home Assistant and flash all devices for the wake word fix.
-- Delete the folder `akudiko/` in the root of the repository if it exists. The firmware is in `esphome/akudiko/`.
+- Update the integration first and restart Home Assistant, then flash all devices.
 - Copy your private sounds and wake word models again if the package replaced them.
+- The room rule needs "AKUDIKO" as the conversation agent of the voice assistant.
+- The learning plan shows the titles of all open tasks in the to-do list selected for the child in MATHEMARCH. Everybody in the room can read them.
+- Delete the folder `akudiko/` in the root of the repository if it exists. The firmware is in `esphome/akudiko/`.

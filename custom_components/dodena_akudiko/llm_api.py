@@ -91,7 +91,10 @@ class ListTool(PodTool):
     async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
                   llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
-            return llm.ToolResult(data={"entities": self.coordinator.list_entities(llm_context.device_id)})
+            data = {"entities": self.coordinator.list_entities(llm_context.device_id)}
+            if hint := self.coordinator.management.scope.hint(llm_context.device_id):
+                data["note"] = hint
+            return llm.ToolResult(data=data)
         except Denied as err:
             return await self.rejected(llm_context, err)
 

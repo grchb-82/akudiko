@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.2.1**
-- Home Assistant custom integration: **0.2.1**
+- ESPHome desktop firmware: **0.2.2**
+- Home Assistant custom integration: **0.2.2**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -37,13 +37,13 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 
 Template-Schalter und in andere Typen als Licht umgewandelte Schalter können beliebige Aktionen auslösen, auch in anderen Räumen. Nur freigeben, wenn ihre Wirkung bekannt ist.
 
-Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet, das Thermostat nicht freigegeben oder einem anderen Bereich zugeordnet, bleibt die Aktion gesperrt. Beim Einschalten gilt wieder die vorherige Betriebsart, nach einem HA-Neustart „heat“ oder die erste verfügbare. Thermostate ohne die Betriebsart „off“ lassen sich nicht ausschalten; ob im ausgeschalteten Zustand Frostschutz besteht, hängt vom Gerät ab. Bei fehlender Bestätigung spielt die Firmware den vorhandenen Fehlerton. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
+Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet, das Thermostat nicht freigegeben oder einem anderen Bereich zugeordnet, bleibt die Aktion gesperrt. Beim Einschalten gilt wieder die vorherige Betriebsart, nach einem HA-Neustart „heat“ oder die erste verfügbare. Thermostate ohne die Betriebsart „off“ lassen sich nicht ausschalten; ob im ausgeschalteten Zustand Frostschutz besteht, hängt vom Gerät ab. Nimmt das Thermostat eine Änderung nicht an, ertönt der Fehlerton und das Display nennt den Grund, siehe „Raumklima“ in Abschnitt 6. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
 
 ## 4. Mistral / Sprachsteuerung: WICHTIG
 
 Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKOs zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
 
-Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert einstellen, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert und Voreinstellung eines Thermostats einstellen, Thermostat ein- und ausschalten, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
 
 ### Licht und Wecker ohne Sprachmodell
 
@@ -75,9 +75,30 @@ Das Protokoll ist standardmäßig aus. Es enthält, was an den AKUDIKOs gesagt u
 
 Die Befehle gelten für die Wecker des gefragten AKUDIKOs. Die Wochentage bleiben, wie sie eingestellt sind. Klingelt der Wecker deshalb nicht innerhalb von 24 Stunden, nennt der AKUDIKO den Tag. Andere Formulierungen wie „halb acht“ versteht das Sprachmodell.
 
+### Thermostat per Sprache
+
+| Befehl | Wirkung |
+|---|---|
+| „Stelle das Thermostat auf 21 Grad“, „Heizung auf 21,5 Grad“ | Stellt den Sollwert |
+| „Thermostat auf Eco“, „Heizung auf Komfort“ | Wählt eine Voreinstellung, die das Thermostat anbietet |
+| „Thermostat aus“, „Schalte die Heizung ein“ | Schaltet das Thermostat |
+| „Heizung im Büro auf 20 Grad“ | Dasselbe für einen genannten Raum |
+
+Diese Sätze führt der Gesprächsagent „AKUDIKO“ selbst aus, andere Formulierungen versteht das Sprachmodell. Gemeint ist das am AKUDIKO eingetragene Thermostat, sonst das einzige freigegebene des Raums. Geht etwas nicht, sagt AKUDIKO den Grund, z. B. „Heizung Schlafzimmer ist in AKUDIKO nicht freigegeben“.
+
 ### Befehle ohne Raumangabe
 
-Mistral erfährt den Raum des gefragten AKUDIKOs. „Licht an“ schaltet dort alle freigegebenen Lichter, „Licht in der Küche aus“ die eines erlaubten anderen Raums. Lampen, die in Home Assistant als Schalter angelegt sind, über ihren Namen ansprechen. Wird ein Befehl nur teilweise ausgeführt, ertönt der Fehlerton.
+Ohne Raumangabe gilt immer der Raum des gefragten AKUDIKOs. Das stellt die Integration sicher, auch wenn das Sprachmodell ein anderes Gerät wählt.
+
+| Gesagt | Erreichbar |
+|---|---|
+| Kein Raum | Geräte des eigenen Raums |
+| Name eines Geräts, das es nur einmal im Haus gibt, z. B. „Spülmaschine“ | Zusätzlich dieses Gerät |
+| Ein Raum, z. B. „in der Küche“ oder „Küchenlicht“ | Geräte dieses Raums |
+
+Licht, Thermostate, Temperaturen, Steckdosen und Schalter zählen nie als einmalig. Gibt es ein Gerät mehrfach, aber nicht im eigenen Raum, fragt AKUDIKO nach dem Raum. Räume werden an ihrem Namen oder Alias in Home Assistant erkannt. Privatquartiere und nicht freigegebene Geräte bleiben gesperrt. Voraussetzung ist der Gesprächsagent „AKUDIKO“.
+
+„Licht an“ schaltet alle freigegebenen Lichter, „Licht in der Küche aus“ die eines erlaubten anderen Raums. Lampen, die in Home Assistant als Schalter angelegt sind, über ihren Namen ansprechen. Wird ein Befehl nur teilweise ausgeführt, ertönt der Fehlerton.
 
 ### Bestätigung mit einem Signalton
 
@@ -109,13 +130,11 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.2.1
+## 5. Update auf 0.2.2
 
-Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren, eigene Töne erneut darüberkopieren und alle AKUDIKOs flashen. Die Verbesserungen beim Anruf wirken nur, wenn beide Geräte aktualisiert sind. Nach dem Flashen Farben und Ausrichtung des Displays prüfen, weil ein anderer Treiber verwendet wird.
+Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren, eigene Töne und Modelle erneut darüberkopieren und alle AKUDIKOs flashen. Die neuen Ansichten brauchen beides.
 
-Anschließend in den AKUDIKO-Optionen **Captain und Nummer 1** festlegen (Abschnitt 11). Vorher nimmt kein AKUDIKO den roten Alarm per Sprache an, und SOMA und Zyxel geben keine Auskunft (Abschnitt 15).
-
-Für Fragen nach dem Vorrat Home Inventory auf 0.1.16 oder neuer aktualisieren.
+Beim Update von einer Version vor 0.2.0 außerdem in den AKUDIKO-Optionen **Captain und Nummer 1** festlegen (Abschnitt 11). Vorher nimmt kein AKUDIKO den roten Alarm per Sprache an, und SOMA und Zyxel geben keine Auskunft (Abschnitt 15). Für Fragen nach dem Vorrat Home Inventory auf 0.1.16 oder neuer aktualisieren.
 
 ## 6. Display und Bedienung
 
@@ -124,12 +143,12 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 | Ansicht | Anzeige und Bedienung |
 |---|---|
 | Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; sind mehrere Wecker aktiv, zeigt das Feld unter WLAN z. B. 1/3 und wechselt beim Antippen zum nächsten, nach 30 Sekunden erscheint wieder der nächste fällige; sonst tippen für Assist, nach oben oder unten wischen wechselt zwischen Uhrzeit und Sternzeit |
-| Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat; das Feld unten links zeigt AN oder AUS und schaltet das Thermostat |
+| Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat; MODUS wählt die Voreinstellung; das Feld unten links zeigt AN oder AUS und schaltet das Thermostat |
 | Wecker | Titel oben wechselt den Wecker; HIER/BLE wählt den Modus; TAGE wechselt das Tagesmuster; auf den Stunden oder Minuten nach oben oder unten wischen stellt sie, −5/+5 ändert die Zeit um fünf Minuten; Feld unten rechts schaltet AN/AUS |
 | Ortung | Drehender 3D-Würfel oder Deckliste, Karte und Zoom; siehe unten |
-| Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag |
+| Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag; hoch oder runter wischen wechselt zu 24 Stunden und sechs Tagen, siehe Abschnitt 10 |
 | Warnungen | Amtliche Warnungen der NINA-Integration; WEITER zeigt die nächste, siehe Abschnitt 12 |
-| Mathemarch | Lernzeit heute, offene Aufgaben und nächste Klassenarbeit je Kind; WEITER zeigt das nächste, siehe Abschnitt 13 |
+| Mathemarch | Lernzeit heute, offene Aufgaben und nächste Klassenarbeit je Kind; WEITER zeigt das nächste, hoch oder runter wischen den Lernplan, siehe Abschnitt 13 |
 | Anker | Empfang der Beacons an diesem Gerät; anfangs ausgeblendet |
 | Mikrofontest | Aufnahme und Wiedergabe zum Prüfen; anfangs ausgeblendet |
 | Über | Firmwareversion und ESPHome-Version; MENÜ öffnet die Einstellungen |
@@ -137,6 +156,25 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 Das linke blaue Feld zeigt die Verbindung. Es wird rot und nennt WLAN oder HA, wenn diese Verbindung fehlt.
 
 Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte Anfrage (Hinweis und vorhandener Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+
+### Raumklima
+
+**MODUS** öffnet die Voreinstellungen des Thermostats, z. B. Eco oder Komfort, höchstens acht. Die aktive ist hervorgehoben. Ein Tippen wählt eine andere, ZURÜCK oder 20 Sekunden ohne Berührung schließen die Auswahl. Bietet das Thermostat keine Voreinstellungen an, fehlt das Feld.
+
+Nimmt das Thermostat etwas nicht an, steht der Grund in Rot auf dem Display:
+
+| Hinweis | Abhilfe |
+|---|---|
+| NICHT FREIGEGEBEN | Unter „Entitäten freigeben“ freigeben |
+| EINZELN FREIGEBEN | Entität ohne eigenes Gerät einzeln freigeben (Abschnitt 3) |
+| BEREICH FEHLT | Gerät in Home Assistant einem Bereich zuordnen |
+| ANDERER BEREICH | Gerät dem Bereich des AKUDIKOs zuordnen |
+| BEREICH PRÜFEN | Bereich der Entität und des Geräts sind verschieden |
+| RAUM GESPERRT | Bereich unter „Raumfreigaben und Privatquartiere“ freigeben |
+| AUSGESCHALTET | Zuerst einschalten |
+| KEIN SOLLWERT | Betriebsart mit einem einzelnen Sollwert wählen |
+| GRENZE ERREICHT | Möglich sind 5–30 °C innerhalb der Grenzen des Thermostats |
+| KEINE BESTÄTIGUNG | Das Thermostat hat nicht innerhalb von 10 Sekunden geantwortet |
 
 ### Einstellungen am Gerät
 
@@ -359,6 +397,14 @@ Die Person übernimmt den Raum als Zustand und zählt weiterhin zur Zone „Zuha
 
 In den AKUDIKO-Optionen „Wetterquelle für die AKUDIKOs“ eine Wetter-Entität wählen, z. B. die der Integration Open-Meteo. Sie muss eine stündliche und eine tägliche Vorhersage liefern. Die Integration überträgt die Daten an alle AKUDIKOs; die AKUDIKOs selbst rufen nichts aus dem Internet ab.
 
+Hoch oder runter wischen oder das Feld unten links antippen wechselt die Ansicht; nach zwei Minuten ohne Berührung erscheint wieder JETZT.
+
+| Ansicht | Anzeige |
+|---|---|
+| JETZT | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag |
+| SCAN | Temperatur und Regen der nächsten 24 Stunden mit höchstem und niedrigstem Wert. Antippen einer Stunde zeigt Wettersymbole und ihre Werte, ein Tippen neben die rote Linie geht eine Stunde weiter oder zurück. Ein Tippen auf die Werte rechts oder 15 Sekunden ohne Berührung führen zurück |
+| TAGE | Sechs Tage mit Wettersymbol, Höchst- und Tiefstwert und Regenstufe |
+
 ## 11. Hausalarm und Flurlicht
 
 In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren AKUDIKOs Rot aus. Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. AKUDIKOs, die sich wieder verbinden, übernehmen den aktiven Alarm.
@@ -381,7 +427,9 @@ In den Optionen „Amtliche Warnungen (NINA)“ lässt sich festlegen, ab welche
 
 ## 13. Lernplan (MATHEMARCH)
 
-Ist die Integration DODENA MATHEMARCH eingerichtet, zeigt die Ansicht „Mathemarch“ je Kind Lernzeit und Fortschritt von heute, offene Aufgaben oder die nächste Einheit sowie die nächste Klassenarbeit. Zuerst erscheint das Kind, dessen Beacon dem AKUDIKO am nächsten ist; dafür muss der Vorname der Person oder die Beacon-ID mit dem Vornamen des Kindes übereinstimmen. Noten und persönliche Rückmeldungen werden nicht gelesen. Was angezeigt wird, kann jeder im Raum sehen.
+Ist die Integration DODENA MATHEMARCH eingerichtet, zeigt die Ansicht „Mathemarch“ je Kind Lernzeit und Fortschritt von heute, offene Aufgaben oder die nächste Einheit sowie die nächste Klassenarbeit. Zuerst erscheint das Kind, dessen Beacon dem AKUDIKO am nächsten ist; dafür muss der Vorname der Person oder die Beacon-ID mit dem Vornamen des Kindes übereinstimmen. Hoch oder runter wischen öffnet den **Lernplan** des Kindes: offene Aufgaben mit Minuten, Fach und Tätigkeit, drei je Seite. Er stammt aus der Aufgabenliste, die in MATHEMARCH beim Kind ausgewählt ist. Überfällige Aufgaben sind rot und stehen zuerst, alles ohne Lernzeit ist mit HA (Hausaufgabe) gekennzeichnet. Lerneinheiten späterer Tage erscheinen erst an ihrem Tag. WEITER wechselt das Kind. Der Lernplan ist nur eine Anzeige; erledigt wird in Home Assistant.
+
+Noten und persönliche Rückmeldungen werden nicht gelesen, auch nicht die Beschreibungen der Aufgaben. Gezeigt werden aber die Titel **aller** offenen Aufgaben der Liste, auch selbst eingetragene. Was angezeigt wird, kann jeder im Raum sehen.
 
 ## 14. Dashboard-Karten
 

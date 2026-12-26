@@ -39,6 +39,8 @@ struct State {
 
   bool climate_ready{false}, climate_adjustable{false}, climate_busy{false};
   bool climate_switchable{false}, climate_on{false};
+  std::string climate_preset;      // empty if the thermostat offers none
+  std::string climate_notice;      // why the last change was refused
   float actual{NAN}, target{NAN};
 
   const char *mic_status{""};
@@ -232,7 +234,15 @@ class Screen {
     const bool target = s_.climate_ready && std::isfinite(s_.target);
     text(68, 158, font_.label, color.label, TextAlign::BASELINE_LEFT, "SOLL");
     text(199, 158, font_.value, color.label, TextAlign::BASELINE_RIGHT, target ? decimal(s_.target) + " °C" : "--,- °C");
-    if (target && s_.climate_adjustable && !s_.climate_busy) {
+    if (!s_.climate_preset.empty()) {
+      const std::string preset = cut(font_.label, upper(s_.climate_preset), 60);
+      text(188, 37, font_.label, color.highlight, TextAlign::BASELINE_RIGHT, preset);
+      text(44, 152, font_.label, black, TextAlign::BASELINE_RIGHT, "MODUS", color.secondary);
+    }
+    if (!s_.climate_notice.empty()) {
+      Font *font = width(font_.value, s_.climate_notice) <= 138 ? font_.value : font_.label;
+      text(68, 190, font, offline, TextAlign::BASELINE_LEFT, s_.climate_notice);
+    } else if (target && s_.climate_adjustable && !s_.climate_busy) {
       sign_button(climate_minus, color.accent, false);
       sign_button(climate_plus, color.primary, true);
     } else {
@@ -243,7 +253,7 @@ class Screen {
     if (s_.climate_switchable) {
       const Color power = s_.climate_on ? color.highlight : inactive;
       double_angle::bottom.draw(it_, power);
-      text(42, 194, font_.label, black, TextAlign::BASELINE_RIGHT, s_.climate_on ? "AN" : "AUS", power);
+      text(46, 191, font_.label, black, TextAlign::BASELINE_RIGHT, s_.climate_on ? "AN" : "AUS", power);
     }
     text(130, 222, font_.label, color.accent, TextAlign::BASELINE_CENTER, clock());
   }

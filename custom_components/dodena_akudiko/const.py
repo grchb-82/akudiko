@@ -1,13 +1,18 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.2.1"  # as in manifest.json
+VERSION = "0.2.2"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
 REQUEST_NAME = "AKUDIKO Temperaturanforderung"
 DENIAL_NAME = "AKUDIKO Sprachsteuerung abgelehnt"
 THERMOSTAT_CONFIG_NAME = "Raum Thermostat Entity-ID"
+CLIMATE_NOTICE_NAME = "AKUDIKO Raumklima Hinweis"
+# Events of the display; a preset is named by its place in the list of the thermostat.
+MAX_PRESETS = 8
+PRESET_REQUESTS = {f"preset_{number}": number - 1 for number in range(1, MAX_PRESETS + 1)}
+CLIMATE_REQUESTS = frozenset({"increase", "decrease", "turn_on", "turn_off", *PRESET_REQUESTS})
 MEASUREMENT_NAME = "AKUDIKO Anker Messwerte"
 BEACON_LIST_NAME = "AKUDIKO Beacon Liste"
 LOCATION_VIEW_NAME = "AKUDIKO Ortung Ansicht"
@@ -16,9 +21,12 @@ LOCATION_POSITION_NAME = "AKUDIKO Ortung Position"
 LOCATION_TARGET_NAME = "AKUDIKO Ortung Ziel"
 FAST_SCAN_NAME = "AKUDIKO Schnellmessung"
 WEATHER_NAME = "AKUDIKO Wetter"
+WEATHER_HOURS_NAME = "AKUDIKO Wetter Stunden"
+WEATHER_DAYS_NAME = "AKUDIKO Wetter Tage"
 WARNINGS_NAME = "AKUDIKO Warnungen"
 WARNING_BUTTON_NAME = "AKUDIKO Warnung melden"
 LEARNING_NAME = "AKUDIKO Lernplan"
+TASKS_NAME = "AKUDIKO Lernaufgaben {}"      # one for each child, from 1
 GREETING_NAME = "AKUDIKO Begruessung"
 GREETING_OPEN_NAME = "AKUDIKO Begruessung offen"
 SCREEN_NAME = "AKUDIKO Bildschirm"

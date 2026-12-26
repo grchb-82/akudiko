@@ -14,3 +14,64 @@ text:
     entity_category: diagnostic
     on_value:
       - lambda: akudiko_learning::page.plan = akudiko_learning::parse(x);
+  # Open tasks, one text for each child in the order of the plan
+  - platform: template
+    id: learning_tasks_1
+    name: AKUDIKO Lernaufgaben 1
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_learning::tasks.children[0] = akudiko_learning::parse_tasks(x);
+  - platform: template
+    id: learning_tasks_2
+    name: AKUDIKO Lernaufgaben 2
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_learning::tasks.children[1] = akudiko_learning::parse_tasks(x);
+  - platform: template
+    id: learning_tasks_3
+    name: AKUDIKO Lernaufgaben 3
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_learning::tasks.children[2] = akudiko_learning::parse_tasks(x);
+  - platform: template
+    id: learning_tasks_4
+    name: AKUDIKO Lernaufgaben 4
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_learning::tasks.children[3] = akudiko_learning::parse_tasks(x);
+  - platform: template
+    id: learning_tasks_5
+    name: AKUDIKO Lernaufgaben 5
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_learning::tasks.children[4] = akudiko_learning::parse_tasks(x);

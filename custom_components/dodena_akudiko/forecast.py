@@ -1,4 +1,4 @@
-"""Weather for the pod display: now, the next five hours and tomorrow."""
+"""Weather for the display: now, the next hours and the next days."""
 from datetime import timedelta
 import logging
 import math
@@ -7,13 +7,15 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.sun import is_up
 from homeassistant.util import dt as dt_util
 
-from .const import WEATHER_NAME
+from .const import WEATHER_DAYS_NAME, WEATHER_HOURS_NAME, WEATHER_NAME
 
 _LOGGER = logging.getLogger(__name__)
 # Transferred as a letter, "a" first. Same order as Condition in weather.h.
 CONDITIONS = ("clear-night", "cloudy", "exceptional", "fog", "hail", "lightning", "lightning-rainy",
               "partlycloudy", "pouring", "rainy", "snowy", "snowy-rainy", "sunny", "windy", "windy-variant")
 HOURS = 5
+SCAN_HOURS, SCAN_DAYS = 24, 6     # views "Stunden" and "Tage"
+INCH = 25.4
 REFRESH = 600.0      # seconds between two requests to the weather entity
 DAILY, HOURLY = 1, 2  # WeatherEntityFeature
 NO_SOURCE, NO_DATA = "!Keine Quelle", "!Keine Daten"
@@ -36,6 +38,13 @@ def degrees(value) -> str:
     return str(round(value)) if abs(value) < 199 else ""
 
 
+def tenths(value, limit: int) -> str:
+    """Tenths of a degree or millimetre as a whole number; empty if unknown."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return ""
+    return str(max(-limit, min(limit, round(value * 10))))
+
+
 class WeatherReport:
     def __init__(self, management):
         self.m = management
@@ -49,8 +58,13 @@ class WeatherReport:
 
     async def update(self):
         text = await self.text()
+        ready = not text.startswith("!")
+        views = {WEATHER_HOURS_NAME: self.hours() if ready else "", WEATHER_DAYS_NAME: self.days() if ready else ""}
         for pod in self.c.options.get("pods", {}):
             await self.m.sync_text(pod, WEATHER_NAME, text)
+            for name, value in views.items():
+                if self.m.offers(pod, "text", name):
+                    await self.m.sync_text(pod, name, value)
 
     async def text(self) -> str:
         """Format described in weather.h."""
@@ -69,6 +83,37 @@ class WeatherReport:
         return "|".join((
             self._letter({"condition": state.state}, now), degrees(state.attributes.get("temperature")), ";".join(hours),
             f"{letter(day.get('condition'))},{degrees(day.get('temperature'))},{degrees(day.get('templow'))}"))
+
+    def rain(self, entry) -> str:
+        """Amount in tenths of a millimetre."""
+        state = self.c.hass.states.get(self.c.options.get("weather"))
+        amount = entry.get("precipitation")
+        if state and state.attributes.get("precipitation_unit") == "in" and isinstance(amount, (int, float)):
+            amount *= INCH
+        return tenths(amount, 999)
+
+    def hours(self) -> str:
+        """The next 24 hours; format described in weather_forecast.h."""
+        now = dt_util.utcnow()
+        found = [(time, entry) for time, entry in self._entries("hourly") if time > now][:SCAN_HOURS]
+        # The scale has equal steps; a gap in the data would shift all later hours.
+        if len(found) < SCAN_HOURS or found[-1][0] - found[0][0] != timedelta(hours=SCAN_HOURS - 1):
+            return ""
+        warmth = [tenths(entry.get("temperature"), 999) for _, entry in found]
+        if "" in warmth:
+            return ""
+        return "|".join((str(dt_util.as_local(found[0][0]).hour), "".join(self._letter(entry, time) for time, entry in found),
+                         ",".join(warmth), ",".join(self.rain(entry) for _, entry in found)))
+
+    def days(self) -> str:
+        """The six days after today; format described in weather_forecast.h."""
+        today, result = dt_util.now().date(), []
+        for time, entry in self._entries("daily"):
+            day = dt_util.as_local(time).date()
+            high, low = tenths(entry.get("temperature"), 999), tenths(entry.get("templow"), 999)
+            if day > today and high and low and len(result) < SCAN_DAYS:
+                result.append(f"{day.weekday()},{letter(entry.get('condition'))},{high},{low},{self.rain(entry)}")
+        return ";".join(result)
 
     async def _request(self, entity_id, state):
         """Ask again after a change of the source or after some time."""

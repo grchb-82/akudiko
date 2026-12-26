@@ -18,6 +18,8 @@ from .dodena.inventory import QUESTION
 from .dodena.sentences import confirmed, declined
 from .policy import Denied
 from .sentences import LIGHT_TOPIC, alarm_command, alert_command, call_command, light_command
+from .thermostat import known_preset
+from .thermostat_sentences import thermostat_command
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
@@ -73,12 +75,16 @@ class AkudikoAgent(conversation.ConversationEntity):
                 about_light = LIGHT_TOPIC.search(user_input.text.casefold())
                 if about_light:
                     self.coordinator.light_requests.add(pod)
+                scope, speech = self.coordinator.management.scope, None
+                if pod in self.coordinator.options.get("pods", {}):
+                    scope.begin(pod, user_input.text, confirmed(user_input.text))
                 try:
                     result = await self.ask_model(user_input)
+                    speech = result.response.speech.get("plain", {}).get("speech")
                 finally:
+                    scope.end(pod, speech)
                     if about_light:
                         self.coordinator.light_requests.discard(pod)
-                speech = result.response.speech.get("plain", {}).get("speech")
                 self.check_question(pod, speech)
                 private = private_talk.remember(
                     user_input.conversation_id, result.conversation_id, private_talk.end(pod))
@@ -109,6 +115,9 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
             if command := light_command(user_input.text):
                 return await self.switch_lights(pod, *command, user_input.context)
+            if (command := thermostat_command(user_input.text)) and (
+                    reply := await self.set_thermostat(pod, *command, user_input.context)) is not None:
+                return reply
             if command := alarm_command(user_input.text):
                 return await self.set_alarm(pod, *command)
             if name := call_command(user_input.text):
@@ -149,6 +158,13 @@ class AkudikoAgent(conversation.ConversationEntity):
         if await self.coordinator.room_lights(pod, operation, room, context):
             return self.done(pod)
         return self.coordinator.light_problem(pod, room)
+
+    async def set_thermostat(self, pod: str, operation: str, value: object, room: str | None, context) -> str | None:
+        """None if the language model has to find out which room or setting is meant."""
+        if room is not None and not self.is_room(room) or operation == "set_preset_mode" and not known_preset(str(value)):
+            return None
+        reply = await self.coordinator.management.thermostats.control(pod, operation, value, room, context)
+        return self.done(pod) if reply == CONFIRMED else reply
 
     async def set_alarm(self, pod: str, slot: int | None, operation: str, minute: int | None) -> str:
         alarms = self.coordinator.management.alarms

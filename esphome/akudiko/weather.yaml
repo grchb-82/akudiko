@@ -15,3 +15,27 @@ text:
     entity_category: diagnostic
     on_value:
       - lambda: akudiko_weather::current = akudiko_weather::parse(x);
+  - platform: template
+    id: weather_hours_data
+    name: AKUDIKO Wetter Stunden
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_weather::forecast.hours = akudiko_weather::parse_hours(x);
+  - platform: template
+    id: weather_days_data
+    name: AKUDIKO Wetter Tage
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_weather::forecast.days = akudiko_weather::parse_days(x);

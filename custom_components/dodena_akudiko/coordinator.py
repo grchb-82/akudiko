@@ -13,8 +13,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    BEACON_LIST_NAME, BUSY_TIMEOUT, CONFIRM_VOLUME_NAME, DENIAL_NAME, MAX_EVENT_AGE, PROFILE_NAME, REQUEST_NAME,
-    THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
+    BEACON_LIST_NAME, BUSY_TIMEOUT, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME,
+    MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME,
 )
 from .policy import Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id
@@ -110,7 +110,7 @@ class Coordinator:
         device = dr.async_get(self.hass).async_get(entity.device_id) if entity.device_id else None
         # Only groups of lights are expanded, all other nested targets are rejected.
         grouped = any(key in state.attributes for key in ("entity_id", "entity_ids", "members", "group_members"))
-        device_area = device.area_id if device else None
+        device_area = dr.async_get_effective_area_id(self.hass, device) if device else None
         return Target(entity_id, entity.domain, entity.platform, entity.area_id, device_area,
                       device.id if device else None, state.state not in {"unknown", "unavailable"}, grouped,
                       bool(getattr(entity, "entity_category", None)),
@@ -139,7 +139,7 @@ class Coordinator:
         if not entity:
             return None
         device = dr.async_get(self.hass).async_get(entity.device_id) if entity.device_id else None
-        device_area = device.area_id if device else None
+        device_area = dr.async_get_effective_area_id(self.hass, device) if device else None
         if entity.area_id and device_area and entity.area_id != device_area:
             return None
         return entity.area_id or device_area
@@ -156,6 +156,8 @@ class Coordinator:
             raise Denied("target area missing")
         authorize(self.options, pod_id, target, write=write, local_only=local_only,
                   temporary_areas=self.management.authorized_areas(pod_id))
+        if not local_only and not self.management.scope.allows(pod_id, entity_id, area):
+            raise Denied("not the room of the request")
         return self.hass.states.get(entity_id)
 
     def list_entities(self, pod_id: str | None) -> list[dict]:
@@ -216,7 +218,7 @@ class Coordinator:
                 raise Denied("a request about light never switches on a switch")
             if operation in {"turn_on", "turn_off"} and domain in {"light", "switch", "input_boolean"} and value is None:
                 service = operation
-            elif operation in {"turn_on", "turn_off"} and domain == "climate" and local_only and value is None:
+            elif operation in {"turn_on", "turn_off"} and domain == "climate" and value is None:
                 service, on = "set_hvac_mode", operation == "turn_on"
                 data["hvac_mode"] = hvac_mode(state.attributes, on, self.modes.get(entity_id))
                 if not on and state.state != "off":
@@ -227,6 +229,11 @@ class Coordinator:
             elif operation == "set_value" and domain in {"number", "input_number"}:
                 service = operation
                 data["value"] = number(state.attributes, value)
+            elif operation == "set_preset_mode" and domain == "climate":
+                if value not in (state.attributes.get("preset_modes") or ()):
+                    raise Denied("unknown preset")
+                service = operation
+                data["preset_mode"] = value
             elif operation == "set_temperature" and domain == "climate":
                 # Refuse non-Celsius installations; firmware displays Celsius.
                 if self.hass.config.units.temperature_unit != "°C":
@@ -247,6 +254,8 @@ class Coordinator:
             raise Denied("unsupported operation")
         if room is not None:
             area = self.area_by_name(room)
+        if not self.management.scope.room_allowed(pod_id, area):
+            raise Denied("not the room of the request")
         async with self.turn(pod_id, wait=True):
             lights = [entity_id for entity_id in self.lights(area) if self.permitted(pod_id, entity_id)]
             if lights:
@@ -263,9 +272,13 @@ class Coordinator:
         return found[0]
 
     def lights(self, area: str) -> list[str]:
+        return self.entities_of("light", area)
+
+    def entities_of(self, domain: str, area: str) -> list[str]:
+        """Entities of one type in a room, whether they are released or not."""
         result = []
         for entity in er.async_get(self.hass).entities.values():
-            if entity.domain == "light":
+            if entity.domain == domain:
                 try:
                     target = self.target(entity.entity_id)
                 except Denied:
@@ -384,12 +397,27 @@ class Coordinator:
             thermostat = self.management.state(pod_id, "text", THERMOSTAT_CONFIG_NAME)
             if request in {"turn_on", "turn_off"}:
                 await self.command(pod_id, thermostat, request, local_only=True, context=context)
+            elif request in PRESET_REQUESTS:
+                state = self.hass.states.get(thermostat)
+                presets = (state.attributes.get("preset_modes") if state else None) or []
+                if PRESET_REQUESTS[request] >= len(presets):
+                    raise Denied("unknown preset")
+                await self.command(pod_id, thermostat, "set_preset_mode", value=presets[PRESET_REQUESTS[request]],
+                                   local_only=True, context=context)
             else:
                 await self.command(pod_id, thermostat, "set_temperature", direction=1 if request == "increase" else -1,
                                    local_only=True, context=context)
-        except (Denied, HomeAssistantError):
-            # Firmware's confirmation timeout produces the existing denial tone.
-            _LOGGER.debug("AKUDIKO local temperature request rejected")
+        except (Denied, HomeAssistantError, TimeoutError) as err:
+            _LOGGER.warning("Thermostat request of an AKUDIKO rejected: %s", err or type(err).__name__)
+            await self.climate_notice(pod_id, self.management.thermostats.notice(err))
+
+    async def climate_notice(self, pod_id: str, notice: str) -> None:
+        """Tell the device at once why nothing changed; it shows the text and plays the denial tone."""
+        try:
+            await self.management.set_pod_entity(pod_id, "text", CLIMATE_NOTICE_NAME, "set_value", value=notice)
+        except (Denied, HomeAssistantError, TimeoutError):
+            # Older firmware plays the tone after its own timeout.
+            _LOGGER.debug("AKUDIKO does not offer the climate notice")
 
     @callback
     def measured(self, device_id: str, state) -> None:
@@ -439,7 +467,7 @@ class Coordinator:
         if old.state == "unavailable":
             return
         event_type = new.attributes.get("event_type")
-        if event_type not in ({"ring"} if beacon_request else {"increase", "decrease", "turn_on", "turn_off"}):
+        if event_type not in ({"ring"} if beacon_request else CLIMATE_REQUESTS):
             return
         try:
             stamp = datetime.fromisoformat(new.state.replace("Z", "+00:00"))
