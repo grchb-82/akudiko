@@ -39,7 +39,7 @@ class AesGcm {
                                        out, size - tag_size, &written) == PSA_SUCCESS;
   }
 
- private:
+ protected:
   psa_key_id_t key_{};
   bool loaded_{false};
 };

@@ -15,6 +15,7 @@ namespace akudiko_comparison {
 constexpr const char *levels[] = {"AUS", "LEICHT", "MITTEL"};
 constexpr int level_count = 3;
 constexpr uint32_t recording_ms = 2600;
+constexpr size_t recording_size = recording_ms * akudiko_mic_test::sample_rate / 1000 * 2;
 // Fewer additional hits than this can be chance.
 constexpr int clear_advantage = 2;
 
@@ -141,11 +142,13 @@ class Session {
     // The usual noise of the room belongs to this test, and some sentences are short.
     constexpr int with_noise = 3;
     constexpr size_t shortest = 3200;
-    verdict_ = akudiko_training::examine(reinterpret_cast<const int16_t *>(recorder.data()), recorder.size() / 2,
+    // A busy main loop ends the recording later.
+    const size_t size = std::min(recorder.size(), recording_size);
+    verdict_ = akudiko_training::examine(reinterpret_cast<const int16_t *>(recorder.data()), size / 2,
                                          with_noise, shortest).verdict;
     const bool good = verdict_ == akudiko_training::Verdict::good;
     // The whole recording: the noise filter needs the time before the sentence, as in a real request.
-    const bool accepted = good && hw.send(number_, recorder.data(), recorder.size());
+    const bool accepted = good && hw.send(number_, recorder.data(), size);
     recorder.clear();
     if (!good) set(Phase::rejected, now);
     else if (accepted) set(Phase::saving, now);

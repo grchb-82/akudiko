@@ -64,7 +64,7 @@ struct Target {
 
 enum class State { idle, busy, done, failed };
 
-// "Cipher" is akudiko_call::AesGcm; "random" fills a buffer with random bytes.
+// "Cipher" is BulkAesGcm of bulk_cipher.h; "random" fills a buffer with random bytes.
 template<class Cipher> class Exchange {
  public:
   State state() const { return state_; }
@@ -72,12 +72,15 @@ template<class Cipher> class Exchange {
   // Content of the answer; valid until the next exchange.
   const uint8_t *answer() { return plain_.data(); }
   size_t answer_size() const { return expected_; }
+  // Why the last exchange has failed, for the log.
+  const char *problem() const { return problem_; }
 
   template<class Random>
   bool begin(const Target &target, uint8_t kind, uint8_t person, const uint8_t *content, size_t size,
              size_t expected, uint32_t now, Random random) {
     close();
     state_ = State::failed;
+    problem_ = "encryption or memory";
     uint8_t key[16];
     if (!akudiko_call::parse_key(target.key, key)) return false;
     const bool loaded = cipher_.load(key);
@@ -92,6 +95,7 @@ template<class Cipher> class Exchange {
     std::memcpy(binding_, out + header_size, sizeof(binding_));
     if (!cipher_.seal(out + header_size, header, content, size, out + header_size + nonce_size)) return give_up();
 
+    problem_ = "no connection to Home Assistant";
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(target.port);
@@ -112,10 +116,12 @@ template<class Cipher> class Exchange {
   void tick(uint32_t now) {
     if (!busy()) return;
     if (now - started_ >= patience_ms) {
+      if (connected_) problem_ = "no answer in time";
       give_up();
       return;
     }
     if (!connected_ && !(connected_ = writable())) return;
+    problem_ = "refused by Home Assistant";
     if (sent_ < out_.size()) {
       const int count = ::send(socket_, out_.data() + sent_, std::min<size_t>(out_.size() - sent_, 4096), 0);
       if (count > 0) sent_ += count;
@@ -131,6 +137,7 @@ template<class Cipher> class Exchange {
     if (received_ < in_.size()) return;
     const bool genuine = cipher_.open(in_.data(), binding_, in_.data() + nonce_size, in_.size() - nonce_size, plain_.data());
     disconnect();
+    if (!genuine) problem_ = "answer not genuine";
     state_ = genuine ? State::done : State::failed;
   }
 
@@ -177,6 +184,7 @@ template<class Cipher> class Exchange {
   size_t expected_{0}, sent_{0}, received_{0};
   uint32_t started_{0};
   bool connected_{false};
+  const char *problem_{""};
   State state_{State::idle};
 };
 }  // namespace akudiko_transfer

@@ -164,7 +164,7 @@ interval:
             // The detector ignores the first second after its start.
             bool detector_ready() { return detector_since && now - detector_since >= 1500; }
           } hardware{ms, detector_since, own_mic};
-          if (exchange.busy()) exchange.tick(ms);
+          tick(ms);
           if (session.tick(ms, hardware)) id(screen).update();
           if (fetching() && !exchange.busy()) {
             // The detector rests while its list of models changes.

@@ -247,7 +247,7 @@ class WakeWord:
                 async with asyncio.timeout(PATIENCE):
                     await self.serve(ticket, reader, writer)
         except (InvalidTag, OSError, EOFError, TimeoutError, ValueError) as err:
-            _LOGGER.debug("Wake word: a transfer failed: %s", type(err).__name__)
+            _LOGGER.warning("Transfer from or to a device failed: %s %s", type(err).__name__, err)
         finally:
             writer.close()
 

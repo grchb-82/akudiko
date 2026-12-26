@@ -1,11 +1,12 @@
 #pragma once
 #include <memory>
 #include <string>
-#include "call_link.h"
+#include "bulk_cipher.h"
 #include "high_pass.h"
 #include "esphome/components/micro_wake_word/micro_wake_word.h"
 #include "esphome/components/micro_wake_word/model_data.h"
 #include "esphome/core/helpers.h"
+#include "esphome/core/log.h"
 #include "training.h"
 #include "transfer.h"
 #include "wake_source.h"
@@ -16,7 +17,7 @@ namespace akudiko_okay {
 using esphome::micro_wake_word::ModelData;
 constexpr const char *model_id = "okay_akudiko";
 
-inline akudiko_transfer::Exchange<akudiko_call::AesGcm> exchange;
+inline akudiko_transfer::Exchange<akudiko_transfer::BulkAesGcm> exchange;
 inline akudiko_transfer::Target sample_target, comparison_target;
 
 // "version,size,cutoff,window,arena" from the integration.
@@ -42,14 +43,26 @@ struct Model {
 };
 inline Model expected;
 
-inline void random_bytes(uint8_t *data, size_t size) { esphome::random_bytes(data, size); }
+inline void log_problem() { ESP_LOGW("akudiko", "Transfer failed: %s", exchange.problem()); }
+inline bool begin(const akudiko_transfer::Target &target, uint8_t kind, int number, const uint8_t *content, size_t size,
+                  size_t expected_size, uint32_t now) {
+  const auto random = [](uint8_t *data, size_t count) { esphome::random_bytes(data, count); };
+  const bool begun = exchange.begin(target, kind, uint8_t(number), content, size, expected_size, now, random);
+  if (!begun) log_problem();
+  return begun;
+}
+// Called regularly by the main loop.
+inline void tick(uint32_t now) {
+  if (!exchange.busy()) return;
+  exchange.tick(now);
+  if (exchange.state() == akudiko_transfer::State::failed) log_problem();
+}
 
 inline bool fetching() { return expected.valid; }
 inline bool fetch(const akudiko_transfer::Target &target, const std::string &info, uint32_t now) {
   if (exchange.busy() || fetching()) return false;
   expected = Model::parse(info);
-  if (expected.valid && exchange.begin(target, akudiko_transfer::model, 0, nullptr, 0, expected.size, now, random_bytes))
-    return true;
+  if (expected.valid && begin(target, akudiko_transfer::model, 0, nullptr, 0, expected.size, now)) return true;
   expected.valid = false;
   return false;
 }
@@ -85,7 +98,7 @@ inline bool send_sample(int person, int situation, const uint8_t *sound, size_t 
   if (sample_target.host.empty() || exchange.busy() || !content.reserve(size + 1)) return false;
   content.data()[0] = uint8_t(situation);
   std::memcpy(content.data() + 1, sound, size);
-  return exchange.begin(sample_target, akudiko_transfer::sample, uint8_t(person), content.data(), size + 1, 1, now, random_bytes);
+  return begin(sample_target, akudiko_transfer::sample, person, content.data(), size + 1, 1, now);
 }
 
 // The speech recognition shall get the same sound as from the voice assistant, see voice_filter.h.
@@ -94,7 +107,6 @@ inline bool send_sentence(int number, const uint8_t *sound, size_t size, uint32_
   if (comparison_target.host.empty() || exchange.busy() || !content.reserve(size)) return false;
   std::memcpy(content.data(), sound, size);
   akudiko_voice::HighPass().apply(reinterpret_cast<int16_t *>(content.data()), size / 2);
-  return exchange.begin(comparison_target, akudiko_transfer::comparison, uint8_t(number), content.data(), size, 1, now,
-                        random_bytes);
+  return begin(comparison_target, akudiko_transfer::comparison, number, content.data(), size, 1, now);
 }
 }  // namespace akudiko_okay

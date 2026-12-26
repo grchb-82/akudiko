@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.3.2**
-- Home Assistant custom integration: **0.3.2**
+- ESPHome desktop firmware: **0.3.3**
+- Home Assistant custom integration: **0.3.3**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -156,9 +156,11 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.3.2
+## 5. Update auf 0.3.3
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und die AKUDIKOs flashen. Eigene Töne und Modelle erneut darüberkopieren, falls sie dabei ersetzt wurden.
+
+Beim Update von einer Version vor 0.3.2 außerdem beachten:
 
 - Das zweite Aktivierungswort heißt jetzt „Hey Akudiko“. Ein Modell mit dem Namen `okay_akudiko.json` aus 0.3.1 gilt weiter, solange es keine `hey_akudiko.json` gibt.
 - Die Schwelle dafür heißt „Hey Akudiko Erkennungsschwelle“ und wird einmalig neu aus dem Modell übernommen. Die alte Entität „Okay Akudiko Erkennungsschwelle“ kann in Home Assistant gelöscht werden.
@@ -641,5 +643,7 @@ Ist ein Modell geladen, prüft **TEST** zehn Versuche und schlägt bei zu wenige
 ### Datenschutz
 
 Aufgenommen wird nur auf dieser Seite und nach einem Druck auf START, nie im Private Mode. Die Aufnahmen gehen verschlüsselt vom Gerät an Home Assistant und an keinen anderen Dienst; sie sind aber in den Sicherungen von Home Assistant enthalten. Stimmen anderer Personen nur mit deren Einverständnis aufnehmen, bei Kindern mit dem der Eltern. In den Optionen „Aktivierungswort Hey Akudiko“ lassen sie sich je Person löschen.
+
+Bricht das Anlernen oder der Filtertest mit NICHT GESPEICHERT oder NICHT GESENDET ab, steht der Grund im ESPHome-Log („Transfer failed“) und im Protokoll von Home Assistant.
 
 Home Assistant öffnet für die Übertragung kurzzeitig einen zufälligen TCP-Port und nimmt dort nur das erwartete Gerät mit dem passenden Einmalschlüssel an. Das Gerät muss Home Assistant im Heimnetz direkt erreichen. In einem Docker-Container ist dafür `network_mode: host` nötig.
