@@ -7,7 +7,7 @@
 namespace akudiko_wake {
 using esphome::micro_wake_word::WakeWordModel;
 
-// Model of "Okay Akudiko", null until the integration has transferred it.
+// Model of "Hey Akudiko", null until the integration has transferred it.
 inline WakeWordModel *okay = nullptr;
 
 class Detection {
@@ -26,7 +26,7 @@ class Detection {
   std::string text() const {
     const bool german = word_ ? word_ == &german_->get_wake_word() : german_->is_enabled();
     const bool english = word_ ? word_ == &english_->get_wake_word() : english_->is_enabled();
-    const char *model = is_okay() ? "Okay Akudiko" : german && english ? "Deutsch oder Englisch"
+    const char *model = is_okay() ? "Hey Akudiko" : german && english ? "Deutsch oder Englisch"
                                                      : german ? "Deutsch" : "Englisch";
     if (!word_) return model;
     return std::string(model) + ", " + std::to_string(average_ * 100 / 255) + " %";

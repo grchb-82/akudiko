@@ -1,0 +1,33 @@
+# Sound for wake words and speech recognition, loaded by firmware.yaml.
+# A high-pass filter on the device removes hum and footsteps before both. The optional
+# noise filter runs in Home Assistant, so it can only follow after the wake word; the
+# device tells it the level with every request.
+
+esphome:
+  on_boot:
+    # Before detector and voice assistant are set up (priority 100).
+    - priority: 650
+      then:
+        - lambda: akudiko_voice::install(id(computer_detector), id(va), id(mic));
+
+select:
+  - platform: template
+    id: noise_filter
+    name: Rauschfilter
+    icon: mdi:waveform
+    entity_category: config
+    options:
+      # The position is the level in Home Assistant, see also filter_comparison.py.
+      - "Aus"
+      - "Leicht"
+      - "Mittel"
+    initial_option: "Aus"
+    restore_value: true
+    optimistic: true
+    on_value:
+      - lambda: id(va).set_noise_suppression_level(i);
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: akudiko_voice::microphone.follow();

@@ -1,20 +1,18 @@
-# DODENA AKUDIKO — Firmware 0.3.1, Integration 0.3.1
+# DODENA AKUDIKO — Firmware 0.3.2, Integration 0.3.2
 
 ## Fixes
-- "Wo ist der Captain?" works, as well as "Commander" and "Nummer 1". Calls accept the titles, too.
-- If speech recognition understands something similar to "Roter Alarm", for example "Roter Lauch", AKUDIKO asks "Roten Alarm auslösen?". Only the captain and the first officer are asked, and only a clear "Ja" starts the alert.
-- Sentences without a meaning lead to "NICHT VERSTANDEN" instead of "Dazu habe ich keine Daten."
+- If the model of the second wake word is incomplete, for example because the `.tflite` file has another name than in the manifest, the Home Assistant log now states the reason. Before, the sensor only showed "fehlt".
 
 ## New
-- **Alarm clock by voice:** the wake word works in the pauses between the tones. "Stopp" or "Wecker aus" ends the ringing, "Noch fünf Minuten" snoozes. The pauses are now four seconds long.
-- **Reminders:** appointments are announced 15 minutes in advance at the device next to the person concerned, whole-day appointments on the evening before. If nobody is near or night mode is on, the display shows them instead. The lead time can be set for each calendar. The title of personal appointments is never mentioned.
-- **Wake word "Okay Akudiko"** in parallel with "Computer". The model lies in Home Assistant and is transferred to all devices without flashing.
-- **Training page** in the settings of the device: twenty recordings for the training of the wake word, and a test that suggests a threshold.
+- **Wake word "Hey Akudiko"** replaces "Okay Akudiko" on the display, in the settings and as file name `hey_akudiko.json`.
+- **High-pass filter:** the device removes hum and footsteps below about 90 Hz before it looks for the wake word and before speech recognition.
+- **Noise filter:** the setting "Rauschfilter" of each device offers "Aus", "Leicht" and "Mittel" against steady noise such as fans. It runs in Home Assistant and affects speech recognition, not the wake word. The default is "Aus", because many speech recognition services understand unfiltered sound better.
+- **Filter test** in the settings of the device: speak five sentences, and the display shows how many of them were understood with each level. A clearly better level can be applied directly. The commands are not carried out and the recordings are not stored.
 
 ## Upgrade notes
 - Update the integration first and restart Home Assistant, then flash the devices.
-- Reminders are active for all selected calendars after the update. Change or disable them in the AKUDIKO options under "Calendar reminders".
-- "Okay Akudiko" requires a model: create it on microwakeword.com and copy it as `okay_akudiko.json` with its model file to `/config/dodena_akudiko/`. Until then, "Computer" stays active.
-- Record voices only with the consent of the persons. The recordings are part of the Home Assistant backups.
+- A model named `okay_akudiko.json` stays valid until there is a `hey_akudiko.json`. It responds to the word it was trained with.
+- The threshold is now called "Hey Akudiko Erkennungsschwelle" and is taken from the model once more. The old entity "Okay Akudiko Erkennungsschwelle" can be deleted in Home Assistant. Automations that select the wake word have to use the new option names.
+- Recordings of "Okay Akudiko" do not fit the new word. Delete them in the AKUDIKO options.
+- The filter test sends each sentence to speech recognition three times, which makes 15 requests per run with a cloud service.
 - Copy your private sounds and wake word models again if they were replaced.
-- Delete the folder `akudiko/` in the root of the repository if it exists. The firmware is in `esphome/akudiko/`.

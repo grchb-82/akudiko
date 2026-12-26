@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.3.1 — shared firmware package
+# DODENA AKUDIKO Desktop 0.3.2 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -50,6 +50,8 @@ packages:
   calendar: !include calendar.yaml
   reminder: !include reminder.yaml
   okay_akudiko: !include okay_akudiko.yaml
+  voice_filter: !include voice_filter.yaml
+  filter_comparison: !include filter_comparison.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -58,7 +60,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.3.1
+    version: 0.3.2
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -104,9 +106,13 @@ esphome:
     - akudiko/assets/calendar_screen.h
     - akudiko/assets/reminder.h
     - akudiko/assets/reminder_screen.h
+    - akudiko/assets/high_pass.h
+    - akudiko/assets/voice_filter.h
     - akudiko/assets/transfer.h
     - akudiko/assets/training.h
     - akudiko/assets/training_screen.h
+    - akudiko/assets/filter_comparison.h
+    - akudiko/assets/filter_comparison_screen.h
     - akudiko/assets/okay_akudiko.h
     - akudiko/assets/battery.h
     - akudiko/assets/wake_source.h
@@ -899,6 +905,9 @@ display:
         if (akudiko_training::session.active()) {
           akudiko_screens::TrainingScreen(view_target, fonts, state, akudiko_training::session,
                                           akudiko_wake::okay != nullptr, id(okay_cutoff).state).draw();
+        } else if (akudiko_comparison::session.active()) {
+          akudiko_screens::FilterComparisonScreen(view_target, fonts, state, akudiko_comparison::session,
+                                                  id(noise_filter).active_index().value_or(0)).draw();
         } else if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
           values.wake_word = id(wake_words).current_option();
@@ -909,6 +918,7 @@ display:
           values.brightness = id(backlight).remote_values.get_brightness() * 100.0f;
           values.cutoff = id(computer_cutoff).state;
           values.language = id(computer_language).current_option();
+          values.noise_filter = id(noise_filter).current_option();
           values.hidden = id(hidden_pages);
           akudiko_screens::SettingsScreen(view_target, fonts, state, akudiko_settings::menu, values).draw();
         } else {
@@ -980,7 +990,7 @@ touchscreen:
             akudiko_alarm::editor.cancel();
           }
           const auto &menu = akudiko_settings::menu;
-          if (id(screen_page) == 7 && menu.open() && !menu.in_screens() && !akudiko_training::session.active() && !id(voice_phase) &&
+          if (id(screen_page) == 7 && menu.open() && !menu.in_screens() && !akudiko_recording_pages::active() && !id(voice_phase) &&
               id(alert_level).current_option() == "Normal" && !akudiko_alarm::runtime.ringing &&
               akudiko_settings::slider.begin(touch.x, touch.y, akudiko_settings::range_of(menu.item()))) {
             akudiko_settings::menu.touched(millis());
@@ -1131,6 +1141,12 @@ touchscreen:
               else akudiko_training::session.next_person();
               return;
             }
+            if (akudiko_comparison::session.active()) {
+              if (action_button.contains(x,y)) id(press_comparison).execute(2);
+              else if (menu_next.contains(x,y)) id(press_comparison).execute(0);
+              else if (footer_button.contains(x,y)) id(press_comparison).execute(1);
+              return;
+            }
             if (!menu.open()) {
               if (footer_button.contains(x,y)) menu.show(millis());
             } else if (menu_next.contains(x,y)) menu.next();
@@ -1237,6 +1253,7 @@ audio_dac:
     mic_gain: 12DB
 
 microphone:
+  # voice_filter.yaml puts a high-pass filter between it and wake words and voice assistant.
   - platform: i2s_audio
     id: mic
     i2s_audio_id: audio_bus
@@ -1249,6 +1266,7 @@ microphone:
       - lambda: |-
           akudiko_mic_test::controller.recorder.append(x.data(), x.size());
           akudiko_training::session.recorder.append(x.data(), x.size());
+          akudiko_comparison::session.recorder.append(x.data(), x.size());
           akudiko_mic_level::controller.meter.append(x.data(), x.size());
           akudiko_call::speech.captured(x.data(), x.size());
 
@@ -1571,12 +1589,12 @@ interval:
           // Release the two named sources (idempotent), never forcibly stop
           // the underlying driver or a running microphone test.
           const auto &test = akudiko_mic_test::controller;
-          if (!id(va).is_running() && !id(computer_detector).is_running() && !akudiko_training::session.recording() &&
+          if (!id(va).is_running() && !id(computer_detector).is_running() && !akudiko_recording_pages::recording() &&
               (!test.active() || test.phase() == akudiko_mic_test::Phase::preparing) &&
               !id(mic).is_stopped()) {
             ESP_LOGD("akudiko", "Recovering idle microphone source handover");
-            id(va_mic_source).stop();
-            id(wake_mic_source).stop();
+            akudiko_voice::assistant_source.stop();
+            akudiko_voice::detector_source.stop();
           }
           // A run abandoned before HA emits RUN_START/RUN_END also needs one cue.
           if (!id(va).is_running() && !id(start_assist_with_cue).is_running() &&
@@ -1587,7 +1605,7 @@ interval:
           condition:
             and:
               - lambda: return !akudiko_mic_test::controller.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal";
-              - lambda: return !akudiko_call::session.active() && !akudiko_training::session.recording();
+              - lambda: return !akudiko_call::session.active() && !akudiko_recording_pages::recording();
               - not:
                   script.is_running: play_feedback_tone
               - switch.is_on: computer_enabled
@@ -1738,8 +1756,8 @@ script:
                 const auto language = id(computer_language).current_option();
                 auto *okay = akudiko_wake::okay;
                 const bool testing = akudiko_training::session.testing();
-                // Without its model, "Okay Akudiko" cannot replace "Computer".
-                const bool computer = !testing && (!okay || words != "Okay Akudiko");
+                // Without its model, "Hey Akudiko" cannot replace "Computer".
+                const bool computer = !testing && (!okay || words != "Hey Akudiko");
                 select_model(id(computer_wake_model), computer && language != "Englisch (US)", id(computer_cutoff).state);
                 select_model(id(computer_wake_model_en), computer && language != "Deutsch", id(computer_cutoff).state);
                 if (okay) select_model(okay, testing || words != "Computer", id(okay_cutoff).state);
@@ -2128,7 +2146,7 @@ script:
             and:
               - lambda: return !akudiko_call::session.active();
               - lambda: |-
-                  return !akudiko_mic_test::controller.active() && !akudiko_training::session.recording() &&
+                  return !akudiko_mic_test::controller.active() && !akudiko_recording_pages::recording() &&
                          (id(alert_talk_until) ||
                           (!akudiko_alarm::runtime.ringing && id(alert_level).current_option()=="Normal"));
               - not:

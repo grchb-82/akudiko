@@ -24,16 +24,24 @@ class SettingsScreen : public Screen {
       case Item::okay_cutoff: return level("SCHWELLE AKUDIKO", v_.okay_cutoff, "TIPPEN ODER ZIEHEN");
       case Item::wake_word:
         title("AKTIVIERUNGSWORT");
-        words(v_.wake_word == "Computer" ? "COMPUTER" : v_.wake_word == "Okay Akudiko" ? "OKAY AKUDIKO" : "BEIDE");
+        words(v_.wake_word == "Computer" ? "COMPUTER" : v_.wake_word == "Hey Akudiko" ? "HEY AKUDIKO" : "BEIDE");
         return hint(v_.okay_model ? "" : "AKUDIKO: KEIN MODELL");
       case Item::training:
-        title("OKAY AKUDIKO");
+        title("HEY AKUDIKO");
         words("ANLERNEN");
         return hint("ÄNDERN: ÖFFNEN");
       case Item::language:
         title("COMPUTER");
         words(v_.language == "Deutsch" ? "DEUTSCH" : v_.language == "Englisch (US)" ? "ENGLISCH" : "BEIDE");
         return hint("AUSSPRACHE");
+      case Item::noise_filter:
+        title("RAUSCHFILTER");
+        words(upper(v_.noise_filter));
+        return hint("FÜR SPRACHERKENNUNG");
+      case Item::comparison:
+        title("RAUSCHFILTER");
+        words("FILTERTEST");
+        return hint("ÄNDERN: ÖFFNEN");
       case Item::screens:
         title("ANZEIGE");
         words("SCREENS");

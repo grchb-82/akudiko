@@ -34,7 +34,7 @@
           "person": "Persons: authorization code, private quarters, calendars",
           "calendar": "Family calendar",
           "reminder": "Calendar reminders",
-          "wake_word": "Wake word \"Okay Akudiko\"",
+          "wake_word": "Wake word \"Hey Akudiko\"",
           "night": "End night mode by daylight"
         }
       },
@@ -271,8 +271,8 @@
         }
       },
       "wake_word": {
-        "title": "Okay Akudiko",
-        "description": "Folder: {folder}. Model available: {model}. Recordings: {recordings}. The model consists of okay_akudiko.json and the file named in it. AKUDIKO transfers it to all devices. Recordings contain the voice of the person; record only with their consent.",
+        "title": "Hey Akudiko",
+        "description": "Folder: {folder}. Model available: {model} (✗: not usable, see the Home Assistant log). Recordings: {recordings}. The model consists of hey_akudiko.json and the file named in it. AKUDIKO transfers it to all devices. Recordings contain the voice of the person; record only with their consent.",
         "data": {
           "delete": "Delete recordings"
         }

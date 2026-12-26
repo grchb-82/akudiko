@@ -1,14 +1,17 @@
-"""Second wake word "Okay Akudiko": its model for all devices, and recordings to train it.
+"""Second wake word "Hey Akudiko": its model for all devices, and recordings to train it.
 
 Everything lies in the folder "dodena_akudiko" of the Home Assistant configuration.
 A device gets the model over an encrypted connection of its own and keeps it in
 memory, so that a new model needs no flashing. Recordings are made only on the page
-"Anlernen" of a device, arrive the same way and never leave Home Assistant.
+"Anlernen" of a device, arrive the same way and never leave Home Assistant. The page
+"Filtertest" uses the same connection, see filter_comparison.py.
 """
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from functools import partial
 import hashlib
 import json
 import logging
@@ -27,13 +30,14 @@ from .const import MODEL_NAME, TRANSFER_ACTION
 from .policy import Denied
 
 _LOGGER = logging.getLogger(__name__)
-FOLDER, RECORDINGS, MODEL_FILE = "dodena_akudiko", "aufnahmen", "okay_akudiko.json"
+FOLDER, RECORDINGS = "dodena_akudiko", "aufnahmen"
+MODEL_FILES = ("hey_akudiko.json", "okay_akudiko.json")      # the second name is from version 0.3.1
 MAX_MODEL = 256 * 1024
 RETRY, REREAD = 60.0, 60.0              # seconds until a model is offered again, or the folder is read again
 SESSION, TICKET = 900.0, 30.0           # seconds a device may send recordings, or fetch a model
 PATIENCE = 10
 # Layout of a transfer, see transfer.h.
-MODEL, SAMPLE = ord("M"), ord("S")
+MODEL, SAMPLE, COMPARISON = ord("M"), ord("S"), ord("C")
 HEADER, NONCE, TAG = 8, 12, 16
 SITUATIONS = ("nah", "entfernt", "leise", "geraeusch")
 RATE, SHORTEST, LONGEST = 16000, 0.4, 3.0        # samples per second, seconds of a recording
@@ -63,15 +67,21 @@ class Ticket:
     kind: int
     cipher: AESGCM
     until: float
-    persons: tuple[str, ...] = ()
+    receive: Callable[[int, bytes], Awaitable[bool]] | None = None      # gets number and content of a recording
     model: Model | None = None
     used: set[bytes] = field(default_factory=set)      # numbers of the requests, each is accepted once
 
 
-def read_model(folder: Path) -> Model | None:
-    """Model as microwakeword.com and the microWakeWord trainers create it; None if there is none."""
+def read_model(folder: Path) -> tuple[Model | None, str]:
+    """Model as microwakeword.com and the microWakeWord trainers create it, and why there is none.
+
+    Without a manifest nobody has installed a model, which is no problem.
+    """
+    source = next((path for name in MODEL_FILES if (path := folder / name).is_file()), None)
+    if source is None:
+        return None, ""
     try:
-        manifest = json.loads((folder / MODEL_FILE).read_text("utf-8-sig"))
+        manifest = json.loads(source.read_text("utf-8-sig"))
         micro = manifest["micro"]
         # Only a file next to the manifest, never another path or an address.
         source = folder / Path(str(manifest["model"]).replace("\\", "/")).name
@@ -84,11 +94,12 @@ def read_model(folder: Path) -> Model | None:
                 or not 0 < model.cutoff < 256 or not 0 < model.window <= 20 or not 8000 <= model.arena <= 200000):
             raise ValueError("no model of version 2 for 10 ms steps")
     except FileNotFoundError:
-        return None
-    except (OSError, KeyError, TypeError, ValueError) as err:
-        _LOGGER.warning("The model of the wake word cannot be used: %s", err)
-        return None
-    return model
+        return None, f"{source.name} is missing"
+    except KeyError as err:
+        return None, f"the manifest has no entry {err}"
+    except (OSError, TypeError, ValueError) as err:
+        return None, str(err)
+    return model, ""
 
 
 def person_folder(name: str) -> str:
@@ -124,6 +135,7 @@ class WakeWord:
         self.clock = time.monotonic
         self.folder = Path(self.c.hass.config.path(FOLDER))
         self.model: Model | None = None
+        self.problem = ""
         self.read_at: float | None = None
         self.offered: dict[str, tuple[str, float]] = {}       # device -> version and time of the last offer
         self.tickets: dict[str, Ticket] = {}                  # address of a device -> its permission
@@ -149,7 +161,11 @@ class WakeWord:
         if not pods:
             return
         if self.read_at is None or now - self.read_at >= REREAD:
-            self.read_at, self.model = now, await self.run(read_model)
+            self.read_at = now
+            self.model, problem = await self.run(read_model)
+            if problem and problem != self.problem:
+                _LOGGER.warning("The model of the wake word cannot be used: %s", problem)
+            self.problem = problem
         for pod in pods:
             known = self.m.state(pod, "sensor", MODEL_NAME)
             version = self.model.version if self.model else ""
@@ -161,15 +177,14 @@ class WakeWord:
             await self.invite(pod, MODEL, TICKET, self.model.info)
 
     def recording(self, pod: str) -> bool:
-        return any(ticket.pod == pod and ticket.kind == SAMPLE for ticket in self.tickets.values())
+        return any(ticket.pod == pod and ticket.kind != MODEL for ticket in self.tickets.values())
 
     # Recordings
 
     async def training(self, pod: str, begin: bool) -> None:
         """A device has opened or left the page for recordings."""
-        self.tickets = {address: ticket for address, ticket in self.tickets.items() if ticket.pod != pod}
+        self.revoke(pod)
         if not begin:
-            self.expire(self.clock())
             return
         try:
             self.c.verify_origin(pod)
@@ -182,11 +197,12 @@ class WakeWord:
         names = sorted(names, key=lambda name: (name != first, name))[:MAX_PERSONS] or ["Gast"]
         counts = await self.run(count_recordings)
         rows = (f"{re.sub(r'[|,;]', ' ', name)[:20]}|{counts.get(person_folder(name), 0)}" for name in names)
-        await self.invite(pod, SAMPLE, SESSION, ";".join(rows), tuple(names))
+        await self.invite(pod, SAMPLE, SESSION, ";".join(rows), partial(self.save, tuple(names)))
 
     # Connection
 
-    async def invite(self, pod: str, kind: int, duration: float, info: str, persons: tuple[str, ...] = ()) -> None:
+    async def invite(self, pod: str, kind: int, duration: float, info: str,
+                     receive: Callable[[int, bytes], Awaitable[bool]] | None = None) -> None:
         """Tell a device where it may connect to, with a key that only this device gets."""
         address = self.m.calls.address(pod)
         if address is None or self.m.pod_action(pod, TRANSFER_ACTION) is None:
@@ -195,7 +211,7 @@ class WakeWord:
             port = await self.listen()
             host = await self.own_address(address)
             key = secrets.token_bytes(16)
-            self.tickets[address] = Ticket(pod, kind, AESGCM(key), self.clock() + duration, persons,
+            self.tickets[address] = Ticket(pod, kind, AESGCM(key), self.clock() + duration, receive,
                                           self.model if kind == MODEL else None)
             await self.m.run_pod_action(pod, TRANSFER_ACTION, kind=chr(kind), host=host, port=port, key=key.hex(), info=info)
         except (Denied, HomeAssistantError, OSError, TimeoutError) as err:
@@ -212,6 +228,11 @@ class WakeWord:
             if self.server is None:
                 self.server = await asyncio.start_server(self.connected, "0.0.0.0", 0)
             return self.server.sockets[0].getsockname()[1]
+
+    def revoke(self, pod: str) -> None:
+        """Accept nothing more from a device."""
+        self.tickets = {address: ticket for address, ticket in self.tickets.items() if ticket.pod != pod}
+        self.expire(self.clock())
 
     def expire(self, now: float) -> None:
         self.tickets = {address: ticket for address, ticket in self.tickets.items() if ticket.until > now}
@@ -234,7 +255,7 @@ class WakeWord:
         """One transfer. Header and content are authenticated before anything is done with them."""
         header = await reader.readexactly(HEADER)
         kind, person, size = header[2], header[3], int.from_bytes(header[4:8])
-        limit = int(LONGEST * RATE) * 2 + 1 if kind == SAMPLE else 0
+        limit = int(LONGEST * RATE) * 2 + 1 if kind != MODEL else 0
         if header[:2] != b"AK" or kind != ticket.kind or size > limit or ticket.until <= self.clock():
             raise ValueError("unexpected header")
         nonce = await reader.readexactly(NONCE)
@@ -242,19 +263,19 @@ class WakeWord:
         if nonce in ticket.used:
             raise ValueError("repeated request")
         ticket.used.add(nonce)
-        answer = ticket.model.data if ticket.model else bytes((await self.save(ticket, person, content),))
+        answer = ticket.model.data if ticket.model else bytes((await ticket.receive(person, content),))
         reply = secrets.token_bytes(NONCE)
         # The nonce of the request belongs to the answer, so that no older answer can be repeated.
         writer.write(reply + ticket.cipher.encrypt(reply, answer, nonce[:HEADER]))
         await writer.drain()
 
-    async def save(self, ticket: Ticket, person: int, content: bytes) -> bool:
+    async def save(self, persons: tuple[str, ...], person: int, content: bytes) -> bool:
         situation, sound = content[0] if content else 255, content[1:]
-        if (person >= len(ticket.persons) or situation >= len(SITUATIONS) or len(sound) % 2
+        if (person >= len(persons) or situation >= len(SITUATIONS) or len(sound) % 2
                 or not SHORTEST * RATE * 2 <= len(sound) <= LONGEST * RATE * 2):
             return False
         try:
-            return await self.run(store, ticket.persons[person], situation, sound)
+            return await self.run(store, persons[person], situation, sound)
         except OSError as err:
             _LOGGER.warning("A recording could not be saved: %s", type(err).__name__)
             return False

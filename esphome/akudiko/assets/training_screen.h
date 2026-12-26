@@ -17,7 +17,7 @@ class TrainingScreen : public Screen {
           p_.phase() == Phase::ready || p_.phase() == Phase::failed ? "ZURÜCK" : "ENDE");
     switch (p_.phase()) {
       case Phase::loading:
-        heading("OKAY AKUDIKO");
+        heading("HEY AKUDIKO");
         return words("WARTE AUF HA");
       case Phase::failed:
         heading("ABGEBROCHEN");
@@ -33,7 +33,7 @@ class TrainingScreen : public Screen {
       }
       case Phase::finished:
         segment_labels("", "WEITERE");
-        heading("OKAY AKUDIKO", format("%d/%d", p_.take(), akudiko_training::takes));
+        heading("HEY AKUDIKO", format("%d/%d", p_.take(), akudiko_training::takes));
         words("FERTIG");
         draw_bar(it_, *color_, 10);
         return hint("AUFNAHMEN IN HA");
@@ -61,7 +61,7 @@ class TrainingScreen : public Screen {
       draw_bar(it_, *color_, p_.take() / 2);
       return hint(akudiko_training::advice[p_.situation()]);
     }
-    prompt(listening, p_.take() / 2, "OKAY AKUDIKO");
+    prompt(listening, p_.take() / 2, "HEY AKUDIKO");
   }
 
  private:

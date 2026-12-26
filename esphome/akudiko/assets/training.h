@@ -7,7 +7,7 @@
 #include <vector>
 #include "mic_test.h"
 
-// Page "Anlernen" of the settings: recordings of "Okay Akudiko" for the training of its
+// Page "Anlernen" of the settings: recordings of "Hey Akudiko" for the training of its
 // model, and a test of the finished model. Drawing and network are elsewhere.
 namespace akudiko_training {
 constexpr int takes = 20, takes_per_situation = 5, test_rounds = 10;
@@ -31,7 +31,8 @@ inline const char *text_of(Verdict verdict) {
   }
 }
 
-inline Take examine(const int16_t *sound, size_t count, int situation) {
+// "shortest" in samples: less is only a noise.
+inline Take examine(const int16_t *sound, size_t count, int situation, size_t shortest = 6400) {
   constexpr size_t frame = 320, margin = 4000;                    // 20 ms, 250 ms
   Take take;
   const size_t frames = count / frame;
@@ -64,7 +65,7 @@ inline Take examine(const int16_t *sound, size_t count, int situation) {
   const size_t length = (last + 1 - first) * frame;
   take.verdict = clipped > count / 500 ? Verdict::loud
                  : first < 3 || last + 4 > frames ? (situation == 3 ? Verdict::good : Verdict::cut)
-                 : length < 6400 ? Verdict::silent                // under 0.4 s it was only a noise
+                 : length < shortest ? Verdict::silent
                  : loudest < 180 ? Verdict::quiet : Verdict::good;
   return take;
 }
@@ -143,7 +144,7 @@ class Session {
     round_ = hits_ = 0;
     set(Phase::test_prepare, now);
   }
-  // The detector has found "Okay Akudiko".
+  // The detector has found "Hey Akudiko".
   void heard(uint32_t now) {
     if (phase_ != Phase::test_listen) return;
     ++hits_;

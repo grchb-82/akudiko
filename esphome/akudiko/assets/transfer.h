@@ -23,7 +23,7 @@
 // Answer:  nonce | encrypted content | tag, bound to the nonce of the request
 namespace akudiko_transfer {
 using akudiko_call::header_size, akudiko_call::nonce_size, akudiko_call::tag_size;
-constexpr uint8_t model = 'M', sample = 'S';
+constexpr uint8_t model = 'M', sample = 'S', comparison = 'C';
 constexpr uint32_t patience_ms = 10000;
 
 // Large buffers belong into the external memory.

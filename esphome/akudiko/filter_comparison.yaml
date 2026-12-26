@@ -1,0 +1,74 @@
+# Page "Filtertest" of the settings, loaded by firmware.yaml.
+# The integration names the sentences, gets the recordings through the connection of
+# okay_akudiko.yaml and lets the speech recognition compare the levels of the noise filter.
+
+script:
+  # Buttons of the page: 0 left, 1 bottom left, 2 bottom right.
+  - id: press_comparison
+    mode: restart
+    parameters:
+      button: int
+    then:
+      - lambda: |-
+          using akudiko_comparison::Phase;
+          auto &session = akudiko_comparison::session;
+          if (button == 2) {
+            session.close();
+          } else if (session.phase() == Phase::finished && button == 1) {
+            const int current = id(noise_filter).active_index().value_or(0);
+            id(noise_filter).make_call().set_index(session.suggestion(current)).perform();
+          } else if (button == (session.phase() == Phase::finished ? 0 : 1) && session.start(millis())) {
+            id(training_request).trigger("compare");
+          }
+      - component.update: screen
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using akudiko_okay::exchange;
+          using akudiko_transfer::State;
+          auto &session = akudiko_comparison::session;
+          const uint32_t ms = millis();
+          static bool open = false, own_mic = false;
+          // Alarms, calls, private mode and a changed page end the test.
+          if (session.active()) {
+            akudiko_settings::menu.touched(ms);
+            if (id(screen_page) != 7 || akudiko_call::session.active() || akudiko_alarm::runtime.ringing ||
+                id(alert_level).current_option() != "Normal" || !id(ha_api).is_connected_with_state_subscription())
+              session.close();
+            else if (id(private_mode)) session.fail("PRIVATE MODE", ms);
+          }
+          if (session.active() != open) {
+            open = session.active();
+            if (!open) {
+              id(training_request).trigger("end");
+              akudiko_okay::comparison_target = {};
+            }
+            id(screen).update();
+          }
+          if (session.recording() && id(computer_detector).is_running()) id(computer_detector).stop();
+          if (!session.recording() && own_mic) {
+            own_mic = false;
+            id(mic).stop();
+          }
+          struct Hardware {
+            uint32_t now;
+            bool &own;
+            bool mic_running() { return own && id(mic).is_running(); }
+            void start_mic() {
+              if (own || id(computer_detector).is_running() || !id(mic).is_stopped() || !id(local_speaker).is_stopped()) return;
+              own = true;
+              id(mic).start();
+            }
+            bool send(int number, const uint8_t *sound, size_t size) {
+              return akudiko_okay::send_sentence(number, sound, size, now);
+            }
+            int sent() {
+              if (exchange.busy()) return 0;
+              const bool accepted = exchange.state() == State::done && exchange.answer()[0] == 1;
+              exchange.close();
+              return accepted ? 1 : -1;
+            }
+          } hardware{ms, own_mic};
+          if (session.tick(ms, hardware)) id(screen).update();

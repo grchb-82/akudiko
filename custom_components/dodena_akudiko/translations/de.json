@@ -34,7 +34,7 @@
           "person": "Personen: Autorisierungscode, Privatquartier, Kalender",
           "calendar": "Familienkalender",
           "reminder": "Kalender-Erinnerungen",
-          "wake_word": "Aktivierungswort „Okay Akudiko“",
+          "wake_word": "Aktivierungswort „Hey Akudiko“",
           "night": "Night Mode bei Tageslicht beenden"
         }
       },
@@ -271,8 +271,8 @@
         }
       },
       "wake_word": {
-        "title": "Okay Akudiko",
-        "description": "Ordner: {folder}. Modell vorhanden: {model}. Aufnahmen: {recordings}. Das Modell besteht aus okay_akudiko.json und der darin genannten Datei. AKUDIKO überträgt es selbst an alle Geräte. Aufnahmen enthalten die Stimme der Person; nur mit ihrem Einverständnis aufnehmen.",
+        "title": "Hey Akudiko",
+        "description": "Ordner: {folder}. Modell vorhanden: {model} (✗: nicht verwendbar, Grund im Protokoll von Home Assistant). Aufnahmen: {recordings}. Das Modell besteht aus hey_akudiko.json und der darin genannten Datei. AKUDIKO überträgt es selbst an alle Geräte. Aufnahmen enthalten die Stimme der Person; nur mit ihrem Einverständnis aufnehmen.",
         "data": {
           "delete": "Aufnahmen löschen"
         }

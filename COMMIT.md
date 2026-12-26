@@ -1,8 +1,7 @@
-# feat: second wake word, spoken reminders and voice control of the ringing alarm
+# feat: high-pass filter, selectable noise filter and wake word "Hey Akudiko"
 
-- Find the captain and the first officer by their titles
-- Ask before the red alert if the command was probably misheard, and show "NICHT VERSTANDEN" for sentences without a meaning
-- Accept the wake word in the pauses of the alarm clock and stop or snooze it by voice
-- Announce appointments at the device next to the person concerned, or show them on the display
-- Add the wake word "Okay Akudiko" next to "Computer", with a model that the integration transfers to all devices
-- Record samples for the training of the wake word and test it on a new settings page
+- Report a missing or unusable model file of the wake word in the log instead of only showing "fehlt"
+- Rename the second wake word to "Hey Akudiko" and its manifest to `hey_akudiko.json`
+- Remove hum and footsteps with a high-pass filter before wake word detection and speech recognition
+- Add the setting "Rauschfilter" with the levels off, light and medium for each device
+- Add the page "Filtertest", which compares the levels with five spoken sentences and suggests the best one

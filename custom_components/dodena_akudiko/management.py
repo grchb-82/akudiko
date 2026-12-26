@@ -17,6 +17,7 @@ from .daylight import Daylight
 from .dodena import Dodena
 from .forecast import WeatherReport
 from .family_calendar import FamilyCalendar
+from .filter_comparison import FilterComparison
 from .greeting import Greeting
 from .history import History
 from .learning import LearningPlan
@@ -70,6 +71,7 @@ class Management:
         self.reminders = Reminders(self)
         self.daylight = Daylight(self)
         self.wake_word = WakeWord(self)
+        self.filter_comparison = FilterComparison(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -84,6 +86,7 @@ class Management:
         self.auth.clear()
         self.codes.clear()
         self.wake_word.clear()
+        self.filter_comparison.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()
         self.weather.clear()

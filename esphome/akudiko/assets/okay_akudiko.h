@@ -2,6 +2,7 @@
 #include <memory>
 #include <string>
 #include "call_link.h"
+#include "high_pass.h"
 #include "esphome/components/micro_wake_word/micro_wake_word.h"
 #include "esphome/components/micro_wake_word/model_data.h"
 #include "esphome/core/helpers.h"
@@ -9,13 +10,14 @@
 #include "transfer.h"
 #include "wake_source.h"
 
-// Transfers for the wake word "Okay Akudiko": loads its model and sends recordings.
+// Transfers for the wake word "Hey Akudiko", which was "Okay Akudiko" at first: loads its
+// model and sends recordings, also those of the page "Filtertest".
 namespace akudiko_okay {
 using esphome::micro_wake_word::ModelData;
 constexpr const char *model_id = "okay_akudiko";
 
 inline akudiko_transfer::Exchange<akudiko_call::AesGcm> exchange;
-inline akudiko_transfer::Target sample_target;
+inline akudiko_transfer::Target sample_target, comparison_target;
 
 // "version,size,cutoff,window,arena" from the integration.
 struct Model {
@@ -66,7 +68,7 @@ template<class Detector> Model finish_fetch(Detector *detector) {
         akudiko_wake::okay = nullptr;
         detector->remove_runtime_model(model_id);
         auto fresh = std::make_unique<esphome::micro_wake_word::WakeWordModel>(
-            model_id, data, uint8_t(model.cutoff), size_t(model.window), "Okay Akudiko", std::vector<std::string>{"de"},
+            model_id, data, uint8_t(model.cutoff), size_t(model.window), "Hey Akudiko", std::vector<std::string>{"de"},
             size_t(model.arena));
         auto *pointer = fresh.get();
         model.valid = detector->add_runtime_model(std::move(fresh));
@@ -84,5 +86,15 @@ inline bool send_sample(int person, int situation, const uint8_t *sound, size_t 
   content.data()[0] = uint8_t(situation);
   std::memcpy(content.data() + 1, sound, size);
   return exchange.begin(sample_target, akudiko_transfer::sample, uint8_t(person), content.data(), size + 1, 1, now, random_bytes);
+}
+
+// The speech recognition shall get the same sound as from the voice assistant, see voice_filter.h.
+inline bool send_sentence(int number, const uint8_t *sound, size_t size, uint32_t now) {
+  akudiko_transfer::Buffer content;
+  if (comparison_target.host.empty() || exchange.busy() || !content.reserve(size)) return false;
+  std::memcpy(content.data(), sound, size);
+  akudiko_voice::HighPass().apply(reinterpret_cast<int16_t *>(content.data()), size / 2);
+  return exchange.begin(comparison_target, akudiko_transfer::comparison, uint8_t(number), content.data(), size, 1, now,
+                        random_bytes);
 }
 }  // namespace akudiko_okay

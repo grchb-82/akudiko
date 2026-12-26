@@ -1,11 +1,12 @@
-# Second wake word "Okay Akudiko", loaded by firmware.yaml.
+# Second wake word "Hey Akudiko", loaded by firmware.yaml.
 # The integration keeps its model and transfers it after every start. Without a
 # model "Computer" stays active. On the page "Anlernen" of the settings the device
-# records examples for the training and tests the finished model.
+# records examples for the training and tests the finished model. The file is named
+# after "Okay Akudiko", the first version of the wake word.
 
 globals:
   # Version of the model whose threshold was taken over.
-  - id: okay_threshold_of
+  - id: threshold_from_model
     type: uint32_t
     restore_value: true
     initial_value: '0'
@@ -27,16 +28,24 @@ api:
               sample_target = target;
               akudiko_training::session.receive(info, millis());
               id(screen).update();
-            } else if (kind == "M" && !akudiko_call::session.active() && !akudiko_training::session.active()) {
+            } else if (kind == "C") {
+              comparison_target = target;
+              akudiko_comparison::session.receive(info, millis());
+              id(screen).update();
+            } else if (kind == "R") {
+              akudiko_comparison::session.result(info, millis());
+              id(screen).update();
+            } else if (kind == "M" && !akudiko_call::session.active() && !akudiko_recording_pages::active()) {
               if (!fetch(target, info, millis())) ESP_LOGW("akudiko", "Wake word: transfer could not start");
             }
 
 event:
-  # Tells the integration that recordings are wanted, or that the page was left.
+  # Tells the integration that recordings are wanted, for the training or for the comparison
+  # of the noise filters, or that the page was left.
   - platform: template
     id: training_request
     name: AKUDIKO Anlernen
-    event_types: [begin, end]
+    event_types: [begin, end, compare]
     entity_category: diagnostic
 
 text_sensor:
@@ -55,9 +64,9 @@ select:
     options:
       # The device stores the position: append new options at the end only.
       - "Computer"
-      - "Okay Akudiko"
-      - "Computer + Okay Akudiko"
-    initial_option: "Computer + Okay Akudiko"
+      - "Hey Akudiko"
+      - "Computer + Hey Akudiko"
+    initial_option: "Computer + Hey Akudiko"
     restore_value: true
     optimistic: true
     set_action:
@@ -67,7 +76,7 @@ select:
 number:
   - platform: template
     id: okay_cutoff
-    name: Okay Akudiko Erkennungsschwelle
+    name: Hey Akudiko Erkennungsschwelle
     entity_category: config
     min_value: 20
     max_value: 95
@@ -165,14 +174,14 @@ interval:
             }
             const auto model = finish_fetch(id(computer_detector));
             if (model.valid) {
-              if (id(okay_threshold_of) != model.number()) {
-                id(okay_threshold_of) = model.number();
+              if (id(threshold_from_model) != model.number()) {
+                id(threshold_from_model) = model.number();
                 id(okay_cutoff).make_call().set_value(model.threshold()).perform();
               }
               id(okay_model_version).publish_state(model.version);
-              ESP_LOGI("akudiko", "Wake word \"Okay Akudiko\" loaded, version %s", model.version.c_str());
+              ESP_LOGI("akudiko", "Wake word \"Hey Akudiko\" loaded, version %s", model.version.c_str());
             } else {
-              ESP_LOGW("akudiko", "Wake word \"Okay Akudiko\" could not be loaded");
+              ESP_LOGW("akudiko", "Wake word \"Hey Akudiko\" could not be loaded");
             }
           }
   # The integration waits for this state before it sends a model.

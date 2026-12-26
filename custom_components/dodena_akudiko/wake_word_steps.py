@@ -14,10 +14,10 @@ class WakeWordSteps:
         if user_input is not None:
             await wake_word.run(delete_recordings, [name for name in user_input.get("delete", []) if name in counts])
             return self.async_create_entry(title="", data=self.current)
-        model = await wake_word.run(read_model)
+        model, problem = await wake_word.run(read_model)
         return self.async_show_form(
             step_id="wake_word", description_placeholders={
-                "folder": f"/config/{FOLDER}", "model": "✓" if model else "–",
+                "folder": f"/config/{FOLDER}", "model": "✓" if model else "✗" if problem else "–",
                 "recordings": ", ".join(f"{name}: {count}" for name, count in counts.items()) or "–"},
             data_schema=vol.Schema({vol.Optional("delete"): selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[{"value": name, "label": f"{name} ({count})"} for name, count in counts.items()],

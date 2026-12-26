@@ -467,7 +467,7 @@ class Coordinator:
         if old.state == "unavailable":
             return
         event_type = new.attributes.get("event_type")
-        if event_type not in ({"ring"} if beacon_request else {"begin", "end"} if training_request else CLIMATE_REQUESTS):
+        if event_type not in ({"ring"} if beacon_request else {"begin", "end", "compare"} if training_request else CLIMATE_REQUESTS):
             return
         try:
             stamp = datetime.fromisoformat(new.state.replace("Z", "+00:00"))
@@ -481,7 +481,10 @@ class Coordinator:
         self.last_event[key] = stamp
         if beacon_request:
             self.hass.async_create_task(self.management.route_alarm(pod_id, stamp))
+        elif training_request and event_type == "compare":
+            self.hass.async_create_task(self.management.filter_comparison.begin(pod_id))
         elif training_request:
+            self.management.filter_comparison.end(pod_id)
             self.hass.async_create_task(self.management.wake_word.training(pod_id, event_type == "begin"))
         else:
             self.hass.async_create_task(self.touch(pod_id, event_type, event.context))

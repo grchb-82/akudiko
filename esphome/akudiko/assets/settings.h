@@ -9,8 +9,9 @@
 // The values belong to the entities of the firmware; nothing is stored here.
 namespace akudiko_settings {
 
-enum class Item { voice_volume, alarm_volume, brightness, wake_word, language, cutoff, okay_cutoff, training, screens };
-constexpr int item_count = 9;
+enum class Item { voice_volume, alarm_volume, brightness, wake_word, language, cutoff, okay_cutoff, training,
+                  noise_filter, comparison, screens };
+constexpr int item_count = 11;
 constexpr uint32_t idle_time = 30000;  // ms without a touch until the menu closes
 
 // Names of the pages in the order of akudiko_lcars::page_order.
@@ -20,8 +21,8 @@ static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages
 
 struct Values {
   float voice_volume{0}, alarm_volume{0}, brightness{0}, cutoff{0}, okay_cutoff{0};  // percent
-  std::string wake_word, language;
-  bool okay_model{false};  // "Okay Akudiko" can be recognised
+  std::string wake_word, language, noise_filter;
+  bool okay_model{false};  // "Hey Akudiko" can be recognised
   uint32_t hidden{0};  // bit per hidden page
 };
 
