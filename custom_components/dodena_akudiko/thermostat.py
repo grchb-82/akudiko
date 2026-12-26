@@ -1,9 +1,11 @@
 """The thermostat of a room: which one is meant, what it is told, and in words why that fails."""
 from __future__ import annotations
 
+import re
+
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import area_registry as ar, entity_registry as er
 
 from .const import CONFIRMED, THERMOSTAT_CONFIG_NAME
 from .policy import Denied, setpoint_limits, setpoint_step
@@ -28,6 +30,9 @@ REASONS = {
     "unknown preset": ("bietet diese Voreinstellung nicht an", "NICHT MÖGLICH"),
 }
 FALLBACK = ("hat das nicht angenommen", "ABGELEHNT")
+# A word in the name of a plug that makes it a heater, e.g. "Heizung Büro" or "Infrarotheizung"
+HEATER = re.compile(r"\w*(?:heizung|heizlüfter|heizkörper|heizstrahler|heizgerät|radiator|konvektor|heater)", re.IGNORECASE)
+PLUGS = ("switch", "input_boolean")
 # Spoken words -> names used by thermostats
 PRESETS = {
     "eco": ("eco", "eko", "echo", "öko", "sparen", "sparmodus", "energiesparen", "energiesparmodus"),
@@ -82,21 +87,34 @@ class Thermostats:
         """The same for the display of the device."""
         return REASONS.get(str(reason), FALLBACK)[1]
 
-    def of_room(self, pod: str, room: str | None = None) -> tuple[str | None, str]:
-        """Thermostat of a room, by default that of the device, or a sentence about the problem."""
+    def heaters(self, area: str) -> list[str]:
+        """Plugs of a room that switch a heater, without the settings of other devices."""
+        registry = er.async_get(self.c.hass)
+        return [entity_id for domain in PLUGS for entity_id in self.c.entities_of(domain, area)
+                if not registry.async_get(entity_id).entity_category
+                and any(map(HEATER.fullmatch, re.split(r"[\W_]+", self.name(entity_id))))]
+
+    def of_room(self, pod: str, room: str | None = None, switching: bool = False) -> tuple[str | None, str]:
+        """Thermostat of a room, by default that of the device, or a sentence about the problem.
+
+        For switching, a heater on a plug counts if the room has no thermostat.
+        """
         origin = self.c.verify_origin(pod)
         area = origin if room is None else self.c.area_by_name(room)
         assigned = self.m.state(pod, "text", THERMOSTAT_CONFIG_NAME) if area == origin else ""
         found = self.c.entities_of("climate", area)
         if assigned and assigned not in found:
             found.insert(0, assigned)
+        kind = "Thermostate"
+        if switching and not found:
+            found, kind = self.heaters(area), "Heizungen"
         allowed = [entity_id for entity_id in found if self.c.permitted(pod, entity_id)]
         if assigned in allowed:
             return assigned, ""
         if len(allowed) == 1:
             return allowed[0], ""
         if allowed:
-            return None, f"Hier gibt es mehrere Thermostate: {', '.join(map(self.name, allowed))}. Welches meinst du?"
+            return None, f"Hier gibt es mehrere {kind}: {', '.join(map(self.name, allowed))}. Nenne bitte den Namen."
         if not found:
             title = ar.async_get(self.c.hass).async_get_area(area)
             return None, f"Im Raum {title.name if title else 'dieses Geräts'} gibt es kein Thermostat."
@@ -110,7 +128,7 @@ class Thermostats:
     async def control(self, pod: str, operation: str, value: object = None, room: str | None = None,
                       context: Context | None = None) -> str:
         """Carry out a voice command; the confirmation or a sentence is returned."""
-        entity_id, problem = self.of_room(pod, room)
+        entity_id, problem = self.of_room(pod, room, switching=operation in {"turn_on", "turn_off"})
         if entity_id is None:
             return problem
         try:

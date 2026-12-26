@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.2.2**
-- Home Assistant custom integration: **0.2.2**
+- ESPHome desktop firmware: **0.2.3**
+- Home Assistant custom integration: **0.2.3**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -82,9 +82,11 @@ Die Befehle gelten für die Wecker des gefragten AKUDIKOs. Die Wochentage bleibe
 | „Stelle das Thermostat auf 21 Grad“, „Heizung auf 21,5 Grad“ | Stellt den Sollwert |
 | „Thermostat auf Eco“, „Heizung auf Komfort“ | Wählt eine Voreinstellung, die das Thermostat anbietet |
 | „Thermostat aus“, „Schalte die Heizung ein“ | Schaltet das Thermostat |
-| „Heizung im Büro auf 20 Grad“ | Dasselbe für einen genannten Raum |
+| „Heizung im Büro auf 20 Grad“, „Heizung Büro aus“, „Büroheizung an“ | Dasselbe für einen genannten Raum |
 
 Diese Sätze führt der Gesprächsagent „AKUDIKO“ selbst aus, andere Formulierungen versteht das Sprachmodell. Gemeint ist das am AKUDIKO eingetragene Thermostat, sonst das einzige freigegebene des Raums. Geht etwas nicht, sagt AKUDIKO den Grund, z. B. „Heizung Schlafzimmer ist in AKUDIKO nicht freigegeben“.
+
+Hat ein Raum kein Thermostat, schalten „Heizung an“ und „Heizung aus“ die freigegebene Steckdose, die nach einer Heizung benannt ist, z. B. „Steckdose Heizung“ oder „Heizlüfter“. Gibt es mehrere, nennt AKUDIKO ihre Namen. **Achtung:** Ein Heizgerät an der Steckdose läuft auch dann an, wenn niemand im Raum ist. Nur Geräte freigeben, die dafür geeignet sind.
 
 ### Befehle ohne Raumangabe
 
@@ -130,9 +132,11 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.2.2
+## 5. Update auf 0.2.3
 
-Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren, eigene Töne und Modelle erneut darüberkopieren und alle AKUDIKOs flashen. Die neuen Ansichten brauchen beides.
+Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und die AKUDIKOs flashen. Eigene Töne und Modelle erneut darüberkopieren, falls sie dabei ersetzt wurden.
+
+Diese Version nutzt Mikrofon und Lautsprecher gleichzeitig. Zuerst nur einen AKUDIKO flashen und Aktivierungswort, Sprachantwort, Anruf und Wecker ausprobieren, dann die übrigen.
 
 Beim Update von einer Version vor 0.2.0 außerdem in den AKUDIKO-Optionen **Captain und Nummer 1** festlegen (Abschnitt 11). Vorher nimmt kein AKUDIKO den roten Alarm per Sprache an, und SOMA und Zyxel geben keine Auskunft (Abschnitt 15). Für Fragen nach dem Vorrat Home Inventory auf 0.1.16 oder neuer aktualisieren.
 
@@ -155,7 +159,19 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 
 Das linke blaue Feld zeigt die Verbindung. Es wird rot und nennt WLAN oder HA, wenn diese Verbindung fehlt.
 
-Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte Anfrage (Hinweis und vorhandener Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte oder gescheiterte Anfrage (Hinweis und Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+
+### Sprachdialog
+
+Nach „Computer“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitschaftston. Mit dem Ende des Tons erscheint **ICH HÖRE ZU**, ab dann direkt sprechen. Das Mikrofon öffnet schon zur Hälfte des Tons, bei längeren Tönen 0,25 Sekunden vor dem Ende. Vorher steht MOMENT auf dem Display. Ohne Bereitschaftston (Lautstärke 0 %) bleibt das Mikrofon nach „Computer“ an.
+
+| Hinweis | Bedeutung |
+|---|---|
+| ABGELEHNT | Der Befehl wurde nicht ausgeführt |
+| NICHT VERSTANDEN | Es wurde keine Sprache erkannt |
+| SPRACHDIENST GESTÖRT | Spracherkennung, Sprachmodell, Sprachausgabe oder die Verbindung zu Home Assistant ist ausgefallen. Der Grund steht in den Protokollen von Home Assistant |
+
+Hören zwei AKUDIKOs dasselbe Aktivierungswort, antwortet nur der erste.
 
 ### Raumklima
 

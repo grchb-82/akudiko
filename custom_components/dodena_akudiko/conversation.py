@@ -19,7 +19,7 @@ from .dodena.sentences import confirmed, declined
 from .policy import Denied
 from .sentences import LIGHT_TOPIC, alarm_command, alert_command, call_command, light_command
 from .thermostat import known_preset
-from .thermostat_sentences import thermostat_command
+from .thermostat_sentences import room_names, thermostat_command
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
@@ -75,16 +75,22 @@ class AkudikoAgent(conversation.ConversationEntity):
                 about_light = LIGHT_TOPIC.search(user_input.text.casefold())
                 if about_light:
                     self.coordinator.light_requests.add(pod)
-                scope, speech = self.coordinator.management.scope, None
-                if pod in self.coordinator.options.get("pods", {}):
+                scope, outcomes, speech = self.coordinator.management.scope, self.coordinator.management.outcomes, None
+                registered = pod in self.coordinator.options.get("pods", {})
+                if registered:
                     scope.begin(pod, user_input.text, confirmed(user_input.text))
+                    outcomes.begin(pod)
                 try:
                     result = await self.ask_model(user_input)
                     speech = result.response.speech.get("plain", {}).get("speech")
                 finally:
                     scope.end(pod, speech)
+                    answer = outcomes.end(pod, speech)
                     if about_light:
                         self.coordinator.light_requests.discard(pod)
+                if registered and answer != speech:
+                    speech = answer
+                    result.response.async_set_speech(speech)
                 self.check_question(pod, speech)
                 private = private_talk.remember(
                     user_input.conversation_id, result.conversation_id, private_talk.end(pod))
@@ -161,7 +167,11 @@ class AkudikoAgent(conversation.ConversationEntity):
 
     async def set_thermostat(self, pod: str, operation: str, value: object, room: str | None, context) -> str | None:
         """None if the language model has to find out which room or setting is meant."""
-        if room is not None and not self.is_room(room) or operation == "set_preset_mode" and not known_preset(str(value)):
+        if room is not None:
+            room = next((name for name in room_names(room) if self.is_room(name)), None)
+            if room is None:
+                return None
+        if operation == "set_preset_mode" and not known_preset(str(value)):
             return None
         reply = await self.coordinator.management.thermostats.control(pod, operation, value, room, context)
         return self.done(pod) if reply == CONFIRMED else reply

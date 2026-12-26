@@ -73,11 +73,14 @@ class PodTool(llm.Tool):
     async def rejected(self, context: llm.LLMContext, reason: object) -> llm.ToolResult:
         voice_log.write(self.coordinator, context.device_id,
                         f"Abgelehnt: {str(reason) or type(reason).__name__}")
-        await self.coordinator.deny_voice(context.device_id, context.context)
+        # While AKUDIKO waits for the answer of the model, that answer decides.
+        if not self.coordinator.management.outcomes.refused(context.device_id):
+            await self.coordinator.deny_voice(context.device_id, context.context)
         return llm.ToolResult(data={"result": DENIED}, error=True)
 
     def done(self, context: llm.LLMContext) -> llm.ToolResult:
         """The marker makes a pod play a tone; older firmware would read it aloud."""
+        self.coordinator.management.outcomes.done(context.device_id)
         _, tone = self.coordinator.surroundings(context.device_id)
         return llm.ToolResult(data={"result": CONFIRMED if tone else "ok"})
 

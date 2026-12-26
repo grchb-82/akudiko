@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.2.2 — shared firmware package
+# DODENA AKUDIKO Desktop 0.2.3 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -55,13 +55,14 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.2.2
+    version: 0.2.3
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
     - akudiko/assets/mic_level.h
     - akudiko/assets/mic_test.h
     - akudiko/assets/voice_feedback.h
+    - akudiko/assets/listen_cue.h
     - akudiko/assets/room_climate.h
     - akudiko/assets/tone_level.h
     - akudiko/assets/alarm_schedule.h
@@ -314,10 +315,6 @@ globals:
     type: float
     restore_value: false
     initial_value: '0.0'
-  - id: readiness_confirmed
-    type: bool
-    restore_value: false
-    initial_value: 'false'
   # Local display navigation and single-touch gesture tracking.
   - id: screen_page
     type: int
@@ -857,6 +854,7 @@ display:
         state.rssi_age_ms = ms - beacon->received_ms;
       }
       state.voice_phase = id(voice_phase);
+      state.failure = akudiko_feedback::shown;
       state.authorization = id(authorization_status).state;
 
       const akudiko_screens::Fonts fonts{id(label_font), id(value_font), id(title_font), id(big_font)};
@@ -1142,6 +1140,8 @@ binary_sensor:
 
 i2s_audio:
   - id: audio_bus
+    # The microphone already listens while the readiness tone ends.
+    full_duplex: true
     i2s_lrclk_pin: GPIO45
     i2s_bclk_pin: GPIO9
     i2s_mclk_pin: GPIO16
@@ -1300,7 +1300,9 @@ voice_assistant:
               decibel_reduction: 0
               duration: 0s
   on_listening:
-    - lambda: id(voice_phase) = 1;
+    # During the readiness tone the script start_assist_with_cue waits for its end.
+    - lambda: if (!akudiko_cue::cue.sounding(millis())) id(voice_phase) = 1;
+    - component.update: screen
     # Private mode: stop listening that was not started by a tap.
     - if:
         condition:
@@ -1311,6 +1313,7 @@ voice_assistant:
   on_stt_end:
     - script.execute: close_private_listening
     - lambda: id(voice_phase) = 2;
+    - component.update: screen
   on_tts_start:
     - if:
         condition:
@@ -1364,9 +1367,11 @@ voice_assistant:
     - script.execute: close_private_listening
     - lambda: id(voice_phase) = 0;
   on_error:
+    - lambda: |-
+        if (akudiko_feedback::answered_elsewhere(code)) akudiko_feedback::session.cancel();
     - if:
         condition:
-          lambda: return akudiko_feedback::session.fail();
+          lambda: return akudiko_feedback::session.fail(akudiko_feedback::failure_of(code));
         then:
           - script.execute: reject_assist_reply
     - script.execute: close_private_listening
@@ -1374,7 +1379,7 @@ voice_assistant:
   on_client_disconnected:
     - if:
         condition:
-          lambda: return akudiko_feedback::session.fail();
+          lambda: return akudiko_feedback::session.fail(akudiko_feedback::Failure::service);
         then:
           - script.execute: reject_assist_reply
     - micro_wake_word.stop: {id: computer_detector}
@@ -1658,7 +1663,6 @@ script:
           akudiko_feedback::session.cancel();
           akudiko_mic_test::controller.cancel();
           id(voice_phase)=0;
-          id(readiness_confirmed)=false;
       - voice_assistant.stop:
       - media_player.stop: {id: assist_reply_player}
   - id: stop_alarm_audio
@@ -1799,9 +1803,14 @@ script:
           duration: 0s
       - media_player.stop: {id: assist_reply_player}
       - lambda: |-
+          using akudiko_feedback::Failure;
           id(voice_phase) = 0;
-          id(denied_until) = millis() + 1800U;
-      - script.execute: play_denial_tone
+          akudiko_feedback::shown = akudiko_feedback::session.failure();
+          id(denied_until) = millis() + (akudiko_feedback::shown == Failure::refused ? 1800U : 3500U);
+      - component.update: screen
+      - script.execute:
+          id: play_feedback_tone
+          tone: 0
 
   # A successful command is confirmed by a tone instead of the spoken reply.
   - id: confirm_assist_reply
@@ -1820,7 +1829,9 @@ script:
   - id: play_denial_tone
     mode: single
     then:
-      - lambda: id(denied_until)=millis()+1800U;
+      - lambda: |-
+          akudiko_feedback::shown = akudiko_feedback::Failure::refused;
+          id(denied_until)=millis()+1800U;
       - script.execute:
           id: play_feedback_tone
           tone: 0
@@ -2011,140 +2022,111 @@ script:
               - not:
                   media_player.is_announcing: assist_reply_player
           then:
-            - micro_wake_word.stop: {id: computer_detector}
-            - wait_until:
-                condition:
-                  and:
-                    - not:
-                        micro_wake_word.is_running: {id: computer_detector}
-                    - lambda: return id(mic).is_stopped();
-                timeout: 3s
+            - lambda: id(voice_phase) = 5;
             - if:
                 condition:
                   and:
-                    - voice_assistant.connected:
                     - not:
-                        micro_wake_word.is_running: {id: computer_detector}
-                    - lambda: return id(mic).is_stopped();
-                    - not:
-                        media_player.is_announcing: player
-                    - speaker.is_stopped: local_speaker
-                    - speaker.is_stopped: mic_test_speaker
-                    - speaker.is_stopped: ha_audio_speaker
-                    - speaker.is_stopped: assist_reply_speaker
-                    - not:
-                        media_player.is_announcing: assist_reply_player
+                        media_player.is_muted: player
+                    - lambda: return id(readiness_volume).state > 0;
                 then:
+                  - component.update: screen
+                  - micro_wake_word.stop: {id: computer_detector}
                   - lambda: |-
-                      id(voice_phase) = 5;
-                      id(readiness_confirmed) = true;
-                  - if:
+                      id(tone_active) = true;
+                      id(player).set_announcement_volume(akudiko_tone::volume(
+                          id(readiness_volume).state, id(night_mode), id(night_tone_share).state));
+                  - media_player.speaker.play_on_device_media_file:
+                      id: player
+                      media_file: readiness_tone
+                      announcement: true
+                  # The sound begins with the speaker, not when the file is queued.
+                  - wait_until:
                       condition:
-                        and:
-                          - not:
-                              media_player.is_muted: player
-                          - lambda: return id(readiness_volume).state > 0;
-                      then:
-                        - lambda: |-
-                            id(readiness_confirmed) = false;
-                            id(tone_active) = true;
-                            id(player).set_announcement_volume(akudiko_tone::volume(
-                                id(readiness_volume).state, id(night_mode), id(night_tone_share).state));
-                        - media_player.speaker.play_on_device_media_file:
-                            id: player
-                            media_file: readiness_tone
-                            announcement: true
-                        # Wait for playback to begin, not just for idle at queue time.
-                        - wait_until:
-                            condition:
-                              media_player.is_announcing: player
-                            timeout: 3s
-                        - if:
-                            condition:
-                              media_player.is_announcing: player
-                            then:
-                              - wait_until:
-                                  condition:
-                                    and:
-                                      - not:
-                                          media_player.is_announcing: player
-                                      - speaker.is_stopped: local_speaker
-                                      - speaker.is_stopped: mic_test_speaker
-                                      - speaker.is_stopped: ha_audio_speaker
-                                      - speaker.is_stopped: assist_reply_speaker
-                                      - not:
-                                          media_player.is_announcing: assist_reply_player
-                                  timeout: 5s
-                              - if:
-                                  condition:
-                                    and:
-                                      - not:
-                                          media_player.is_announcing: player
-                                      - speaker.is_stopped: local_speaker
-                                      - speaker.is_stopped: mic_test_speaker
-                                      - speaker.is_stopped: ha_audio_speaker
-                                      - speaker.is_stopped: assist_reply_speaker
-                                      - not:
-                                          media_player.is_announcing: assist_reply_player
-                                  then:
-                                    - lambda: id(readiness_confirmed) = true;
-                            else:
-                              - logger.log:
-                                  level: WARN
-                                  format: "Readiness cue did not report playback"
-                        - script.execute: end_signal_tone
-                  # No recording during playback, even after timeout/disconnect.
-                  - if:
+                        speaker.is_playing: local_speaker
+                      timeout: 1s
+                  - lambda: |-
+                      if (!id(local_speaker).is_running()) ESP_LOGW("akudiko", "Readiness tone did not start");
+                      akudiko_cue::cue.begin(millis(), akudiko_cue::duration_ms(id(readiness_tone)->data,
+                                                                                id(readiness_tone)->length));
+                  - wait_until:
                       condition:
-                        and:
-                          - voice_assistant.connected:
-                          - lambda: return id(readiness_confirmed);
-                          - lambda: return detected_word.empty() || (id(computer_enabled).state && !id(private_mode));
-                          - not:
-                              micro_wake_word.is_running: {id: computer_detector}
-                          - not:
-                              voice_assistant.is_running:
-                          - lambda: return id(mic).is_stopped();
-                          - not:
-                              media_player.is_announcing: player
-                          - speaker.is_stopped: local_speaker
-                          - speaker.is_stopped: mic_test_speaker
-                          - speaker.is_stopped: ha_audio_speaker
-                          - speaker.is_stopped: assist_reply_speaker
-                          - not:
-                              media_player.is_announcing: assist_reply_player
-                      then:
-                        - lambda: |-
-                            akudiko_feedback::session.begin();
-                            // A tap on the clock opens the microphone for this one request.
-                            if (id(private_mode)) id(private_listening) = true;
-                        - script.execute: apply_microphone_privacy
-                        - mixer_speaker.apply_ducking:
-                            id: assist_reply_speaker
-                            decibel_reduction: 0
-                            duration: 0s
-                        - voice_assistant.start:
-                            wake_word: !lambda return detected_word;
-                        # Keep the wake detector off during asynchronous start.
-                        - wait_until:
-                            condition:
-                              voice_assistant.is_running:
-                            timeout: 2s
-                      else:
-                        - if:
-                            condition:
-                              lambda: return !id(readiness_confirmed) || id(va).get_api_connection() == nullptr;
-                            then:
-                              - script.execute: play_denial_tone
-                  - if:
+                        lambda: |-
+                          return akudiko_cue::cue.microphone_due(
+                              millis(), id(player).state == esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING);
+                      timeout: 5s
+                  - script.execute:
+                      id: open_assist
+                      detected_word: !lambda return detected_word;
+                  - wait_until:
                       condition:
-                        lambda: return id(voice_phase) == 5;
-                      then:
-                        - lambda: id(voice_phase) = 0;
+                        lambda: |-
+                          return akudiko_cue::cue.finished(
+                              millis(), id(player).state == esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING);
+                      timeout: 5s
                 else:
-                  - logger.log:
-                      level: WARN
-                      format: "Assist: microphone handover failed or connection lost"
+                  # The assistant takes the microphone over before the wake word detector releases it.
+                  - script.execute:
+                      id: open_assist
+                      detected_word: !lambda return detected_word;
+                  - micro_wake_word.stop: {id: computer_detector}
+            - wait_until:
+                condition:
+                  or:
+                    - lambda: return id(mic).is_running();
+                    - not:
+                        voice_assistant.is_running:
+                timeout: 1s
+            # Speech is recorded from here on, even before Home Assistant has answered.
+            - lambda: |-
+                if (id(voice_phase) == 5) id(voice_phase) = id(va).is_running() ? 1 : 0;
+            - component.update: screen
+            - if:
+                condition:
+                  lambda: return id(tone_active);
+                then:
+                  - wait_until:
+                      condition:
+                        and:
+                          - not:
+                              media_player.is_announcing: player
+                          - speaker.is_stopped: ha_audio_speaker
+                      timeout: 5s
+                  - script.execute: end_signal_tone
+
+  # Starts recording for one request; "detected_word" is empty after a tap.
+  - id: open_assist
+    mode: single
+    parameters:
+      detected_word: string
+    then:
+      - if:
+          condition:
+            and:
+              - voice_assistant.connected:
+              - not:
+                  voice_assistant.is_running:
+              - lambda: return detected_word.empty() || (id(computer_enabled).state && !id(private_mode));
+          then:
+            - lambda: |-
+                akudiko_feedback::session.begin();
+                // A tap on the clock opens the microphone for this one request.
+                if (id(private_mode)) id(private_listening) = true;
+            - script.execute: apply_microphone_privacy
+            - mixer_speaker.apply_ducking:
+                id: assist_reply_speaker
+                decibel_reduction: 0
+                duration: 0s
+            - voice_assistant.start:
+                wake_word: !lambda return detected_word;
+          else:
+            - logger.log:
+                level: WARN
+                format: "Assist: connection lost or not allowed any more"
+            - if:
+                condition:
+                  lambda: return id(va).get_api_connection() == nullptr;
+                then:
                   - script.execute: play_denial_tone
 
   - id: diagnostic_audio

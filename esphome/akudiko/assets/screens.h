@@ -53,7 +53,8 @@ struct State {
   float rssi{NAN};
   uint32_t rssi_age_ms{0};
 
-  int voice_phase{0};
+  int voice_phase{0};              // 1 listening, 2 processing, 3 answer, 5 microphone not open yet
+  akudiko_feedback::Failure failure{akudiko_feedback::Failure::refused};
   std::string authorization;
 };
 
@@ -321,7 +322,7 @@ class Screen {
     frame(standard_palette, "ASSIST", clock(), "STOPP");
     heading("SPRACHASSISTENT");
     const int phase = s_.voice_phase;
-    words(phase == 1 ? "ICH HÖRE ZU" : phase == 2 ? "VERARBEITUNG" : phase == 3 ? "ANTWORT" : "BEREITSCHAFT");
+    words(phase == 1 ? "ICH HÖRE ZU" : phase == 2 ? "VERARBEITUNG" : phase == 3 ? "ANTWORT" : "MOMENT");
     draw_bar(it_, *color_, phase == 1 ? 4 : phase == 2 ? 7 : phase == 3 ? 10 : 1);
     row("TIPPEN", "BEENDET");
   }
@@ -336,8 +337,9 @@ class Screen {
   void denied() {
     frame(red_palette, "ZUGANG", clock(), "FEHLER");
     heading("ANFRAGE");
-    words("ABGELEHNT");
+    words(akudiko_feedback::text_of(s_.failure));
     draw_bar(it_, *color_, 10);
+    if (s_.failure == akudiko_feedback::Failure::service) row("GESTÖRT");
   }
 
   void connection() {

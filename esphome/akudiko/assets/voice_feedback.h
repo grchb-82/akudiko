@@ -16,6 +16,20 @@ inline bool is_marker(std::string_view text, std::string_view marker) {
 inline bool is_denied(std::string_view text) { return is_marker(text, "AKUDIKO_DENIED"); }
 inline bool is_confirmed(std::string_view text) { return is_marker(text, "AKUDIKO_OK"); }
 
+// Why a request ended without a result.
+enum class Failure { refused, not_understood, service };
+// Error codes of the voice pipeline. "stt-no-text-recognized" is the only one without a fault.
+inline Failure failure_of(std::string_view code) {
+  return code == "stt-no-text-recognized" ? Failure::not_understood : Failure::service;
+}
+// Another AKUDIKO heard the same wake word first and carries the request out.
+inline bool answered_elsewhere(std::string_view code) { return code == "duplicate_wake_up_detected"; }
+inline const char *text_of(Failure failure) {
+  return failure == Failure::service ? "SPRACHDIENST" : failure == Failure::not_understood ? "NICHT VERSTANDEN"
+                                                                                           : "ABGELEHNT";
+}
+inline Failure shown = Failure::refused;   // on the display while the refusal is shown
+
 // All methods are called by main-loop automations. One tone per request.
 class Session {
  public:
@@ -25,6 +39,7 @@ class Session {
     reply_ = false;
     denied_ = false;
     confirmed_ = false;
+    failure_ = Failure::refused;
   }
   bool ensure_started() {
     if (active_) return false;
@@ -33,9 +48,10 @@ class Session {
   }
   void reply() { if (active_) reply_ = true; }
   void cancel() { cancelled_ = true; }
-  bool fail() {
+  bool fail(Failure failure = Failure::refused) {
     if (!active_ || cancelled_ || denied_ || confirmed_) return false;
     denied_ = true;
+    failure_ = failure;
     return true;
   }
   bool confirm() {
@@ -59,6 +75,7 @@ class Session {
   // The spoken reply is replaced by a tone.
   bool silenced() const { return denied_ || confirmed_; }
   bool active() const { return active_; }
+  Failure failure() const { return failure_; }
 
  private:
   bool active_{false};
@@ -66,6 +83,7 @@ class Session {
   bool reply_{false};
   bool denied_{false};
   bool confirmed_{false};
+  Failure failure_{Failure::refused};
 };
 
 inline Session session;

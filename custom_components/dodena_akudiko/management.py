@@ -18,6 +18,7 @@ from .greeting import Greeting
 from .learning import LearningPlan
 from .location import Location
 from .nina import Nina
+from .outcome import Outcomes
 from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
@@ -53,6 +54,7 @@ class Management:
         self.learning = LearningPlan(self)
         self.private_talk = PrivateTalk(self)
         self.scope = Scope(self)
+        self.outcomes = Outcomes()
         self.thermostats = Thermostats(self)
         self.dodena = Dodena(self)
         self.cancel_bluetooth = []

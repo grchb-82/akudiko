@@ -50,7 +50,8 @@ class ThermostatTool(AnswerTool):
     description = (
         "Thermostat of the room of the user, or of another room if the user named one: set_temperature with value in "
         "Celsius, set_preset_mode with the preset as the user said it (for example Eco, Komfort, Abwesend), turn_on, "
-        "turn_off, or status to read temperature, setpoint and presets. Omit room if the user named none."
+        "turn_off, or status to read temperature, setpoint and presets. turn_on and turn_off also work for a heater on "
+        "a plug in a room without a thermostat. Omit room if the user named none."
     )
     parameters = vol.Schema({
         vol.Required("operation"): vol.In(["set_temperature", "set_preset_mode", "turn_on", "turn_off", "status"]),

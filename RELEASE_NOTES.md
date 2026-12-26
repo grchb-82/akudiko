@@ -1,23 +1,20 @@
-# DODENA AKUDIKO — Firmware 0.2.2, Integration 0.2.2
+# DODENA AKUDIKO — Firmware 0.2.3, Integration 0.2.3
 
 ## Fixes
-- Thermostats are no longer refused because of an uneven setpoint such as 20.3 °C, a frost protection value below 5 °C or the heat/cool mode with a single setpoint.
-- If a thermostat cannot be changed, AKUDIKO says why and the display shows the reason, for example "NICHT FREIGEGEBEN" or "BEREICH FEHLT".
-- Thermostats that belong to another device take the area of that main device.
-- The display waits up to ten seconds for slow battery-powered thermostats.
-- Without a room, a request applies to the room of the AKUDIKO that was asked. The integration enforces this for the language model as well, so "Thermostat auf Eco" no longer reaches the dishwasher or the heating of another room.
-- Appliances that exist only once in the house, such as the dishwasher, still work without naming a room. If a device exists several times but not in this room, AKUDIKO asks for the room.
+- The beginning of a sentence is no longer lost. The microphone opens halfway through the readiness tone and is running when the tone ends. "ICH HÖRE ZU" appears at that moment; before that the display shows "MOMENT".
+- With the readiness tone set to 0 %, the microphone stays open after the wake word.
+- "ABGELEHNT" and the denial tone appear only if the whole request failed. A wrong first attempt of the language model no longer hides a successful second one.
+- A request that was refused is no longer confirmed as done.
+- If speech recognition, the language model or the connection fails, the display shows "SPRACHDIENST GESTÖRT". If no speech was recognised, it shows "NICHT VERSTANDEN".
+- If two devices hear the wake word at the same time, the second one stays silent.
+- "Heizung an" and "Heizung aus" switch a released plug that is named after a heater if the room has no thermostat.
 
 ## New
-- Room climate: MODUS opens the presets of the thermostat.
-- Voice: "Thermostat auf Eco", "Heizung auf 21 Grad", "Thermostat aus" and "Heizung im Büro auf 20 Grad" are carried out locally.
-- Weather: swipe up or down for a scan of the next 24 hours and for six days. Tap an hour in the scan to see its symbol, temperature and rain.
-- MATHEMARCH: swipe up or down for the learning plan of a child with minutes, subject and activity of the open tasks. Overdue tasks are red, homework is marked "HA".
-- The firmware uses the image format required by ESPHome 2027.1.0.
+- More sentences about the heating work without the language model, for example "Heizung Schlafzimmer aus", "Schlafzimmerheizung an", "Kannst du die Heizung ausmachen" and "Heizung auf 21".
 
 ## Upgrade notes
-- Update the integration first and restart Home Assistant, then flash all devices.
-- Copy your private sounds and wake word models again if the package replaced them.
-- The room rule needs "AKUDIKO" as the conversation agent of the voice assistant.
-- The learning plan shows the titles of all open tasks in the to-do list selected for the child in MATHEMARCH. Everybody in the room can read them.
+- Update the integration first and restart Home Assistant, then flash the devices.
+- The firmware now uses microphone and speaker at the same time. Flash one device first and try the wake word, a spoken answer, a call and the alarm clock before you update the others.
+- Copy your private sounds and wake word models again if they were replaced.
+- Release only heaters that may be switched on without supervision.
 - Delete the folder `akudiko/` in the root of the repository if it exists. The firmware is in `esphome/akudiko/`.
