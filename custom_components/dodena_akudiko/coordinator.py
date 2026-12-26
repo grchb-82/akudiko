@@ -20,16 +20,9 @@ from .const import (
 from .policy import Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id
 from .management import Management
 from .private_talk import RESTRICTED
+from .refusal import Refusal, refusal
 
 _LOGGER = logging.getLogger(__name__)
-LIGHT_PROBLEMS = {
-    "target not approved": "ist in AKUDIKO nicht freigegeben",
-    "unavailable": "ist nicht erreichbar",
-    "group release required": "ist eine Lichtgruppe und muss in AKUDIKO einzeln freigegeben werden",
-    "group reaches other rooms": "ist eine Lichtgruppe mit Lampen ohne Bereich oder in nicht erlaubten Räumen",
-    "individual release required": "muss in AKUDIKO einzeln freigegeben werden",
-    "conflicting area assignment": "hat einen anderen Bereich als das zugehörige Gerät",
-}
 
 
 def pod_entity(hass: HomeAssistant, device_id: str, domain: str, original_name: str) -> str | None:
@@ -155,9 +148,12 @@ class Coordinator:
         if not area or not ar.async_get(self.hass).async_get_area(area):
             raise Denied("target area missing")
         authorize(self.options, pod_id, target, write=write, local_only=local_only,
-                  temporary_areas=self.management.authorized_areas(pod_id))
+                  temporary_areas=self.management.authorized_areas(pod_id), own_areas=self.management.own_areas(pod_id))
         if not local_only and not self.management.scope.allows(pod_id, entity_id, area):
             raise Denied("not the room of the request")
+        if area in self.management.own_areas(pod_id) and area != self.verify_origin(pod_id):
+            # The next person must not hear these values in the same talk.
+            self.management.private_talk.used.add(pod_id)
         return self.hass.states.get(entity_id)
 
     def list_entities(self, pod_id: str | None) -> list[dict]:
@@ -300,7 +296,8 @@ class Coordinator:
         try:
             self.verify_origin(pod_id)
         except Denied:
-            return "Der Bereich dieses AKUDIKO passt nicht zu seinen Einstellungen oder ist nicht freigegeben."
+            return Refusal("Der Bereich dieses AKUDIKO passt nicht zu seinen Einstellungen oder ist nicht freigegeben.",
+                           "BEREICH PRÜFEN")
         return None
 
     def light_problem(self, pod_id: str | None, room: str | None = None) -> str:
@@ -308,7 +305,7 @@ class Coordinator:
         origin = self.verify_origin(pod_id)
         area = origin if room is None else self.area_by_name(room)
         if area != origin and area not in self.options.get("shared_areas", []):
-            return "Dieser Raum ist für diesen AKUDIKO nicht freigegeben."
+            return Refusal("Dieser Raum ist für diesen AKUDIKO nicht freigegeben.", "RAUM GESPERRT")
         problems = {}
         for entity_id in self.lights(area):
             try:
@@ -316,13 +313,14 @@ class Coordinator:
             except Denied as err:
                 problems[entity_id] = str(err)
         if not problems:
-            return "In diesem Raum gibt es kein Licht."
+            return Refusal("In diesem Raum gibt es kein Licht.", "KEIN LICHT")
         _LOGGER.warning("No switchable light in this room: %s", problems)
         first = next(iter(problems))
-        sentence = f"{self.hass.states.get(first).name} {LIGHT_PROBLEMS.get(problems[first], 'ist nicht freigegeben')}."
+        sentence = refusal(self.hass.states.get(first).name, problems[first])
         others = len(problems) - 1
-        return sentence + (f" Bei {others} weiteren Lampen gibt es ebenfalls ein Problem." if others > 1 else
-                           " Bei einer weiteren Lampe gibt es ebenfalls ein Problem." if others else "")
+        more = (f" Bei {others} weiteren Lampen gibt es ebenfalls ein Problem." if others > 1 else
+                " Bei einer weiteren Lampe gibt es ebenfalls ein Problem." if others else "")
+        return Refusal(sentence + more, sentence.notice)
 
     def surroundings(self, pod_id: str | None) -> tuple[str | None, bool]:
         """Room of the requesting pod and whether it can confirm with a tone."""

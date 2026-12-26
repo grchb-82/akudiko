@@ -1,7 +1,7 @@
 {
   "domain": "dodena_akudiko",
   "name": "DODENA AKUDIKO",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "config_flow": true,
   "dependencies": [
     "conversation",
@@ -13,8 +13,10 @@
   "requirements": [],
   "after_dependencies": [
     "bluetooth",
+    "calendar",
     "frontend",
     "http",
-    "nina"
+    "nina",
+    "recorder"
   ]
 }

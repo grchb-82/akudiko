@@ -13,13 +13,14 @@ class SettingsScreen : public Screen {
   void draw() {
     using akudiko_settings::Item;
     frame(standard_palette, "SETUP", clock(), "FERTIG");
-    segment_labels("WEITER", "ÄNDERN");
+    const bool level_shown = !menu_.in_screens() && akudiko_settings::range_of(menu_.item()).valid();
+    segment_labels("WEITER", level_shown ? "" : "ÄNDERN");
     if (menu_.in_screens()) return screen();
     switch (menu_.item()) {
-      case Item::voice_volume: return level("SPRACHAUSGABE", v_.voice_volume, "ÄNDERN: +10 %");
-      case Item::alarm_volume: return level("WECKER", v_.alarm_volume, "ÄNDERN: +10 %");
-      case Item::brightness: return level("HELLIGKEIT", v_.brightness, "ÄNDERN: +10 %");
-      case Item::cutoff: return level("SCHWELLE", v_.cutoff, "ÄNDERN: +5 %");
+      case Item::voice_volume: return level("SPRACHAUSGABE", v_.voice_volume, "TIPPEN ODER ZIEHEN");
+      case Item::alarm_volume: return level("WECKER", v_.alarm_volume, "TIPPEN ODER ZIEHEN");
+      case Item::brightness: return level("HELLIGKEIT", v_.brightness, "TIPPEN ODER ZIEHEN");
+      case Item::cutoff: return level("SCHWELLE", v_.cutoff, "TIPPEN ODER ZIEHEN");
       case Item::language:
         title("COMPUTER");
         words(v_.language == "Deutsch" ? "DEUTSCH" : v_.language == "Englisch (US)" ? "ENGLISCH" : "BEIDE");
@@ -39,6 +40,7 @@ class SettingsScreen : public Screen {
     text(left, 184, font_.label, color_->detail, TextAlign::BASELINE_LEFT, value);
   }
   void level(const char *name, float percent, const char *change) {
+    if (akudiko_settings::slider.active()) percent = akudiko_settings::slider.value();
     title(name);
     big(format("%.0f", percent), "%");
     draw_bar(it_, *color_, static_cast<int>(std::lround(percent / 10.0f)));

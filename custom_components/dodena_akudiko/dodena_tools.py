@@ -38,7 +38,9 @@ class AnswerTool(PodTool):
             data = await self.ask(llm_context.device_id, tool_input.tool_args)
         except (Denied, HomeAssistantError, TimeoutError, KeyError) as err:
             return await self.rejected(llm_context, err)
-        return self.done(llm_context) if data is None else llm.ToolResult(data=data)
+        if data is None:
+            return self.done(llm_context)
+        return self.told(llm_context, data["say"]) if "say" in data else llm.ToolResult(data=data)
 
     async def ask(self, pod: str, args: dict) -> dict | None:
         """Result for the model; None stands for a completed command."""
@@ -152,5 +154,9 @@ class DodenaAPI(AkudikoAPI):
         if "inventory" in sources:
             tools.append(BookTool)
             text += PROMPT_BOOK
+        # Imported here, because these tools are built on the ones above.
+        from .knowledge_tools import knowledge
+        further, instructions = knowledge(self.coordinator)
+        tools, text = tools + further, text + instructions
         return replace(instance, api_prompt=instance.api_prompt + text,
                        tools=[*instance.tools, *(tool(self.coordinator) for tool in tools)])

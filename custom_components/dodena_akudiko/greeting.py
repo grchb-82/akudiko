@@ -9,11 +9,13 @@ from homeassistant.util import dt as dt_util
 
 from .anchors import distance
 from .const import GREETING_NAME, GREETING_OPEN_NAME
+from .crew import CAPTAIN, FIRST_OFFICER
 
 _LOGGER = logging.getLogger(__name__)
 NEARBY = 2.0     # metres
 RECENT = 15.0    # seconds; excludes own measurements from before the start
 # First hour of each greeting; nothing is said from 23 to 5 o'clock.
+TITLES = {CAPTAIN: "Captain", FIRST_OFFICER: "Commander"}      # greeted first, in this order
 TIMES = ((23, None), (18, "Guten Abend"), (11, "Guten Tag"), (5, "Guten Morgen"), (0, None))
 
 
@@ -41,7 +43,8 @@ class Greeting:
             self.c.hass.async_create_task(self.speak(pod, text))
 
     def names(self, pod) -> list[str]:
-        """Persons within reach of this pod and not closer to another one."""
+        """Persons within reach of this pod and not closer to another one, those with a rank first."""
+        titles = {label: title for rank, title in reversed(TITLES.items()) for label in self.m.crew.members((rank,))}
         names, options, now = [], self.c.options, self.m.anchors.clock()
         for label, config in sorted(options.get("beacons", {}).items()):
             if not config.get("consent"):
@@ -53,10 +56,11 @@ class Greeting:
             level = own.rssi + own.offset
             if (level >= max(s.rssi + s.offset for s in samples.values())
                     and distance(level, config["reference"], config["exponent"]) <= NEARBY):
-                name = self.m.presence.person_name(label) or label
+                name = titles.get(label) or self.m.presence.person_name(label) or label
                 if name not in names:
                     names.append(name)
-        return names
+        order = list(TITLES.values())
+        return sorted(names, key=lambda name: order.index(name) if name in order else len(order))
 
     async def speak(self, pod, text) -> None:
         try:

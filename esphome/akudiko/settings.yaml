@@ -9,7 +9,7 @@ globals:
     initial_value: '20'
 
 script:
-  # Button at the bottom left: change the shown entry.
+  # Button at the bottom left: change the shown entry, unless it has a level display.
   - id: change_setting
     mode: restart
     then:
@@ -19,32 +19,40 @@ script:
             id(hidden_pages) ^= 1u << akudiko_lcars::page_order[menu.screen()];
             return;
           }
+          if (menu.item() == Item::language) id(computer_language).make_call().select_next(true).perform();
+          if (menu.item() == Item::screens) menu.enter_screens();
+      - component.update: screen
+
+  # Value chosen on the level display.
+  - id: set_level
+    mode: restart
+    parameters:
+      percent: float
+    then:
+      - lambda: |-
+          using namespace akudiko_settings;
           switch (menu.item()) {
             case Item::voice_volume:
-              id(player).make_call().set_volume(next_value(id(player).volume * 100.0f, 10, 100, 10) / 100.0f).perform();
+              id(player).make_call().set_volume(percent / 100.0f).perform();
               break;
             case Item::alarm_volume:
-              id(wake_volume).make_call().set_value(next_value(id(wake_volume).state, 30, 100, 10)).perform();
+              id(wake_volume).make_call().set_value(percent).perform();
               break;
             case Item::brightness: {
               // Night mode has its own brightness.
               if (id(night_mode)) {
-                id(night_brightness).make_call().set_value(next_value(id(night_brightness).state, 10, 100, 10)).perform();
+                id(night_brightness).make_call().set_value(percent).perform();
                 break;
               }
               auto call = id(backlight).make_call();
-              call.set_brightness(next_value(id(backlight).remote_values.get_brightness() * 100.0f, 10, 100, 10) / 100.0f);
+              call.set_brightness(percent / 100.0f);
               call.perform();
               break;
             }
-            case Item::language:
-              id(computer_language).make_call().select_next(true).perform();
-              break;
             case Item::cutoff:
-              id(computer_cutoff).make_call().set_value(next_value(id(computer_cutoff).state, 20, 95, 5)).perform();
+              id(computer_cutoff).make_call().set_value(percent).perform();
               break;
-            case Item::screens:
-              menu.enter_screens();
+            default:
               break;
           }
       - component.update: screen

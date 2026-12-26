@@ -90,6 +90,7 @@ constexpr Box floor_plan{62, 76, 151, 87};        // location: map, opens the zo
 constexpr Box beacon_button{0, 172, 118, 68};     // location: next beacon, bottom left segment
 constexpr Box footer_button{beacon_button};       // settings, warnings, learning plan and weather
 constexpr Box menu_next{days_button};             // settings: next entry
+constexpr Box level_bar{60, 141, 147, 12};        // settings: tap or drag to change the value
 
 inline void draw_angle(Display &it, const Palette &color, Color accent) {
   using namespace angle;
@@ -137,19 +138,19 @@ inline void draw_double_angle(Display &it, const Palette &color) {
 
 // Level display; `lit` segments of `count` are active.
 inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10) {
-  constexpr int left = 60, top = 141, width = 147, height = 12, space = 3;
+  constexpr int left = level_bar.x, top = level_bar.y, width = level_bar.width, height = level_bar.height, space = 3;
   const int segment = (width - (count - 1) * space) / count;
   for (int i = 0; i < count; ++i)
     it.filled_rectangle(left + i * (segment + space), top, segment, height, i < lit ? color.bar : color.bar_off);
 }
 
 // ---- View selection -----------------------------------------------------------
-constexpr int pages = 10;  // the first views are the pages
-enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about, warnings, learning,
+constexpr int pages = 11;  // the first views are the pages
+enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about, warnings, learning, calendar,
                   voice, authorization, red_alert, yellow_alert, wake_alarm,
                   startup, denied, connection };
 // All pages in the swipe order. Clock and about, which leads to the settings, cannot be hidden.
-constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 4, 2, 7};
+constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 10, 4, 2, 7};
 constexpr uint32_t never_hidden = 1u << 0 | 1u << 7;
 inline int order_index(int page) {
   for (int i = 0; i < pages; ++i)

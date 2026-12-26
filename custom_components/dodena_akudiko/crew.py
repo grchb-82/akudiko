@@ -4,13 +4,14 @@ A beacon shows that somebody is close to the device, not who is speaking.
 """
 from .anchors import MAX_AGE, distance
 from .policy import Denied
+from .refusal import Refusal
 
 CAPTAIN, FIRST_OFFICER = "captain_beacons", "first_officer_beacons"
-NOT_CONFIGURED = "Captain und Nummer 1 sind in AKUDIKO noch nicht festgelegt."
-NOT_ALLOWED = "Das darf nur der Captain oder Nummer 1."
-NO_BEACON = "Ich empfange hier gerade keinen Beacon."
+NOT_CONFIGURED = Refusal("Captain und Nummer 1 sind in AKUDIKO noch nicht festgelegt.", "NICHT EINGERICHTET")
+NOT_ALLOWED = Refusal("Das darf nur der Captain oder Nummer 1.", "NICHT BERECHTIGT")
+NO_BEACON = Refusal("Ich empfange hier gerade keinen Beacon.", "KEIN BEACON")
 NO_ALERT = "Es ist kein Alarm aktiv."
-SMOKE = "Ein Rauchmelder meldet noch Rauch. Der Alarm bleibt aktiv."
+SMOKE = Refusal("Ein Rauchmelder meldet noch Rauch. Der Alarm bleibt aktiv.", "RAUCH ERKANNT")
 # Seconds; measuring pauses while somebody speaks, so the last scan may be older than usual.
 RECENT = 90.0
 

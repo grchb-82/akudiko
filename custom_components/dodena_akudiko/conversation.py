@@ -1,6 +1,7 @@
 """Conversation agent of the pods: simple commands at once, the rest by a language model."""
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 from typing import Literal
 
@@ -11,15 +12,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er, intent
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import voice_log
-from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN
-from .dodena.inventory import QUESTION
+from .calendar_sentences import calendar_question
+from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME
 from .dodena.sentences import confirmed, declined
 from .policy import Denied
-from .sentences import LIGHT_TOPIC, alarm_command, alert_command, call_command, light_command
+from .refusal import Refusal, notice_of
+from .sentences import LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command
 from .thermostat import known_preset
 from .thermostat_sentences import room_names, thermostat_command
+from .voice_code import REQUIRED, spoken_code
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
@@ -34,6 +38,14 @@ def selectable(hass: HomeAssistant, entity_id: str) -> bool:
     """A language model; the built-in agent would bypass the rules for rooms."""
     return (entity_id.startswith("conversation.") and hass.states.get(entity_id) is not None
             and entity_id not in {own_agent(hass), conversation.HOME_ASSISTANT_AGENT})
+
+
+def replace_question(chat_log: conversation.ChatLog, text: str) -> None:
+    """Take the last words of the user out of the talk, which the language model may read later."""
+    for number, content in reversed(list(enumerate(chat_log.content))):
+        if content.role == "user":
+            chat_log.content[number] = replace(content, content=text)
+            return
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
@@ -65,49 +77,100 @@ class AkudikoAgent(conversation.ConversationEntity):
 
     async def _async_handle_message(self, user_input: conversation.ConversationInput,
                                     chat_log: conversation.ChatLog) -> conversation.ConversationResult:
-        pod = user_input.device_id
+        pod, management = user_input.device_id, self.coordinator.management
+        if code := spoken_code(user_input.text):
+            # Neither the model nor any log may ever get the code.
+            voice_log.write(self.coordinator, pod, "Erkannt: (Autorisierungscode)")
+            answer, question = await management.codes.redeem(pod, code) if self.registered(pod) else (DENIED, None)
+            replace_question(chat_log, question or "(Autorisierung)")
+            if question is None:
+                return await self.say(user_input, chat_log, answer)
+            user_input = replace(user_input, text=question)
         voice_log.write(self.coordinator, pod, f"Erkannt: {user_input.text!r}")
-        private_talk = self.coordinator.management.private_talk
-        private_talk.begin(pod)
+        management.private_talk.begin(pod)
+        management.codes.begin(pod)
         answer = await self.own_answer(user_input)
         if answer is None:
             if self.model:
-                about_light = LIGHT_TOPIC.search(user_input.text.casefold())
-                if about_light:
-                    self.coordinator.light_requests.add(pod)
-                scope, outcomes, speech = self.coordinator.management.scope, self.coordinator.management.outcomes, None
-                registered = pod in self.coordinator.options.get("pods", {})
-                if registered:
-                    scope.begin(pod, user_input.text, confirmed(user_input.text))
-                    outcomes.begin(pod)
-                try:
-                    result = await self.ask_model(user_input)
-                    speech = result.response.speech.get("plain", {}).get("speech")
-                finally:
-                    scope.end(pod, speech)
-                    answer = outcomes.end(pod, speech)
-                    if about_light:
-                        self.coordinator.light_requests.discard(pod)
-                if registered and answer != speech:
-                    speech = answer
-                    result.response.async_set_speech(speech)
-                self.check_question(pod, speech)
-                private = private_talk.remember(
-                    user_input.conversation_id, result.conversation_id, private_talk.end(pod))
-                voice_log.write(self.coordinator, pod,
-                                f"Antwort des Sprachmodells: {HIDDEN if private else repr(speech)}")
-                return result
+                return await self.model_answer(user_input)
             answer = "In AKUDIKO ist kein Sprachmodell ausgewählt."
+        return await self.say(user_input, chat_log, answer)
+
+    def registered(self, pod: str | None) -> bool:
+        return pod in self.coordinator.options.get("pods", {})
+
+    async def say(self, user_input: conversation.ConversationInput, chat_log: conversation.ChatLog,
+                  answer: str) -> conversation.ConversationResult:
+        """Answer of AKUDIKO itself."""
+        pod, management = user_input.device_id, self.coordinator.management
+        if answer == REQUIRED:
+            management.codes.keep(pod, user_input.text)
+        notice = answer.notice if isinstance(answer, Refusal) else ""
+        if isinstance(answer, Refusal) and await self.show_reason(pod, notice):
+            answer = DENIED
         # The markers for the pod do not belong into the history of the language model.
         note = {CONFIRMED: "Erledigt.", DENIED: "Abgelehnt."}.get(answer, answer)
-        if private_talk.end(pod):
+        if management.private_talk.end(pod):
             note = HIDDEN
-        voice_log.write(self.coordinator, pod, f"Antwort von AKUDIKO ohne Sprachmodell: {note!r}")
+        voice_log.write(self.coordinator, pod,
+                        f"Antwort von AKUDIKO ohne Sprachmodell: {note!r}{f' ({notice})' if notice else ''}")
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=user_input.agent_id, content=note))
         response = intent.IntentResponse(language=user_input.language)
         response.async_set_speech(answer)
-        return conversation.ConversationResult(response=response, conversation_id=chat_log.conversation_id)
+        return conversation.ConversationResult(response=response, conversation_id=chat_log.conversation_id,
+                                               continue_conversation=self.expects_answer(pod, answer))
+
+    async def model_answer(self, user_input: conversation.ConversationInput) -> conversation.ConversationResult:
+        """Answer of the language model, corrected by what really happened."""
+        pod, management = user_input.device_id, self.coordinator.management
+        registered, speech, notice = self.registered(pod), None, ""
+        about_light = LIGHT_TOPIC.search(user_input.text.casefold())
+        if about_light:
+            self.coordinator.light_requests.add(pod)
+        if registered:
+            management.scope.begin(pod, user_input.text, confirmed(user_input.text))
+            management.outcomes.begin(pod)
+        try:
+            result = await self.ask_model(user_input)
+            speech = result.response.speech.get("plain", {}).get("speech")
+        finally:
+            management.scope.end(pod, speech)
+            answer, notice = management.outcomes.end(pod, speech, is_question(user_input.text))
+            if about_light:
+                self.coordinator.light_requests.discard(pod)
+        if registered:
+            if pod in management.codes.requested:
+                answer = REQUIRED
+                management.codes.keep(pod, user_input.text)
+            if notice:
+                await self.show_reason(pod, notice)
+            if answer != speech:
+                speech = answer
+                result.response.async_set_speech(speech)
+            result.continue_conversation = result.continue_conversation or self.expects_answer(pod, speech)
+        self.check_question(pod, speech)
+        private = management.private_talk.remember(
+            pod, user_input.conversation_id, result.conversation_id, management.private_talk.end(pod))
+        voice_log.write(self.coordinator, pod, f"Antwort des Sprachmodells: {HIDDEN if private else repr(speech)}"
+                                               f"{f' ({notice})' if notice else ''}")
+        return result
+
+    def expects_answer(self, pod: str | None, speech: str | None) -> bool:
+        """The device listens again after a question for the code or for a confirmation."""
+        return speech == REQUIRED or any(question.pending(pod) and question.question in (speech or "")
+                                         for question in self.confirmations())
+
+    async def show_reason(self, pod: str | None, notice: str) -> bool:
+        """Send the reason of a refusal to the display. False if the firmware cannot show one."""
+        management = self.coordinator.management
+        if not self.registered(pod) or not management.offers(pod, "text", REASON_NAME):
+            return False
+        try:
+            await management.set_pod_entity(pod, "text", REASON_NAME, "set_value", value=notice)
+        except (Denied, HomeAssistantError, TimeoutError):
+            _LOGGER.debug("The reason of a refusal could not be shown")
+        return True
 
     async def own_answer(self, user_input: conversation.ConversationInput) -> str | None:
         """Answer for the pod, or None if the language model has to decide."""
@@ -115,7 +178,7 @@ class AkudikoAgent(conversation.ConversationEntity):
         if pod not in self.coordinator.options.get("pods", {}):
             return None
         try:
-            if (reply := await self.confirm_booking(pod, user_input.text)) is not None:
+            if (reply := await self.confirm_question(pod, user_input.text)) is not None:
                 return reply
             if (start := alert_command(user_input.text)) is not None:
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
@@ -132,28 +195,38 @@ class AkudikoAgent(conversation.ConversationEntity):
                     return self.call(pod, name)
             if (reply := await self.coordinator.management.dodena.answer(pod, user_input.text)) is not None:
                 return self.done(pod) if reply == CONFIRMED else reply
+            if question := calendar_question(user_input.text, dt_util.now().date()):
+                return await self.coordinator.management.calendar.answer(pod, question)
         except (Denied, HomeAssistantError, TimeoutError) as err:
             _LOGGER.warning("Command of an AKUDIKO could not be carried out: %s", err or type(err).__name__)
+            if await self.show_reason(pod, notice_of(err)):
+                return DENIED
             await self.coordinator.deny_voice(pod, user_input.context)
             return DENIED
         return None
 
-    async def confirm_booking(self, pod: str, text: str) -> str | None:
-        """Yes books what was asked last. Every other sentence cancels it and is answered as usual."""
-        inventory = self.coordinator.management.dodena.inventory
-        if not inventory.pending(pod):
+    def confirmations(self) -> tuple:
+        """Everything that is carried out only after a spoken yes."""
+        management = self.coordinator.management
+        return management.dodena.inventory, management.calendar
+
+    async def confirm_question(self, pod: str, text: str) -> str | None:
+        """Yes carries out what was asked last. Every other sentence cancels it and is answered as usual."""
+        waiting = [question for question in self.confirmations() if question.pending(pod)]
+        if not waiting:
             return None
-        if not confirmed(text):
-            inventory.discard(pod)
-            return "Nicht gebucht." if declined(text) else None
-        reply = await inventory.confirm(pod)
+        if not confirmed(text) or len(waiting) > 1:
+            for question in waiting:
+                question.discard(pod)
+            return waiting[0].declined if declined(text) else None
+        reply = await waiting[0].confirm(pod)
         return self.done(pod) if reply == CONFIRMED else reply
 
     def check_question(self, pod: str, speech: str | None) -> None:
         """A yes counts only for the question that was really asked."""
-        inventory = self.coordinator.management.dodena.inventory
-        if inventory.pending(pod) and QUESTION not in (speech or ""):
-            inventory.discard(pod)
+        for question in self.confirmations():
+            if question.pending(pod) and question.question not in (speech or ""):
+                question.discard(pod)
 
     async def switch_lights(self, pod: str, operation: str, names: list[str], context) -> str | None:
         room = next((name for name in names if self.is_room(name)), None)

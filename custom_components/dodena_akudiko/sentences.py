@@ -52,6 +52,15 @@ CALL = tuple(re.compile(pattern) for pattern in (
 ))
 
 
+# Beginning of a question; "Kannst du ..." is a request.
+QUESTION = re.compile(r"(?:wer|wen|wem|wessen|was|wann|wo|wohin|woher|wie|wie ?viele?|welche[mnrs]?|warum|wieso|weshalb|womit|seit wann|"
+                      r"ist|sind|war|waren|hat|habe|haben|hatte|hatten|gibt|gab|läuft|lief|steht|regnet|brennt)\b")
+
+
+def is_question(text: str) -> bool:
+    return bool(QUESTION.match(words(text)))
+
+
 def alert_command(text: str) -> bool | None:
     """True starts the red alert, False ends an alert. The alarm clock is always called "Wecker"."""
     sentence = words(text)

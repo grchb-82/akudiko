@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.2.3 — shared firmware package
+# DODENA AKUDIKO Desktop 0.3.0 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -47,6 +47,7 @@ packages:
   warnings: !include warnings.yaml
   learning: !include learning.yaml
   climate: !include climate.yaml
+  calendar: !include calendar.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -55,7 +56,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.2.3
+    version: 0.3.0
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -97,6 +98,8 @@ esphome:
     - akudiko/assets/learning_tasks_screen.h
     - akudiko/assets/climate_presets.h
     - akudiko/assets/climate_presets_screen.h
+    - akudiko/assets/calendar.h
+    - akudiko/assets/calendar_screen.h
     - akudiko/assets/battery.h
     - akudiko/assets/wake_source.h
   on_boot:
@@ -368,6 +371,19 @@ text:
     initial_value: ""
     restore_value: false
     entity_category: diagnostic
+  # Sent by the integration before a refusal, for example "NICHT FREIGEGEBEN".
+  - platform: template
+    id: refusal_reason
+    name: AKUDIKO Ablehnungsgrund
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 40
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_feedback::session.explain(x);
   - platform: template
     id: authorization_status
     name: AKUDIKO Autorisierung Status
@@ -633,7 +649,7 @@ select:
     id: screen_select
     name: AKUDIKO Bildschirm
     # Order of page_order in lcars.h.
-    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Warnungen", "Mathemarch", "Anker", "Mikrofontest", "Über"]
+    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Warnungen", "Mathemarch", "Kalender", "Anker", "Mikrofontest", "Über"]
     update_interval: 250ms
     lambda: |-
       const std::string page = id(screen_select).option_at(akudiko_lcars::order_index(id(screen_page)));
@@ -855,6 +871,7 @@ display:
       }
       state.voice_phase = id(voice_phase);
       state.failure = akudiko_feedback::shown;
+      state.refusal = akudiko_feedback::shown_reason;
       state.authorization = id(authorization_status).state;
 
       const akudiko_screens::Fonts fonts{id(label_font), id(value_font), id(title_font), id(big_font)};
@@ -885,6 +902,9 @@ display:
         }
       } else if (active == View::warnings) {
         akudiko_screens::WarningsScreen(view_target, fonts, state, akudiko_warnings::page).draw();
+      } else if (active == View::calendar) {
+        akudiko_calendar::pages.tick(ms);
+        akudiko_screens::CalendarScreen(view_target, fonts, state, akudiko_calendar::pages).draw();
       } else if (active == View::learning) {
         const auto &page = akudiko_learning::page;
         if (!page.plan.children.empty() && akudiko_learning::tasks.shown(page.index()))
@@ -943,6 +963,13 @@ touchscreen:
           } else {
             akudiko_alarm::editor.cancel();
           }
+          const auto &menu = akudiko_settings::menu;
+          if (id(screen_page) == 7 && menu.open() && !menu.in_screens() && !id(voice_phase) &&
+              id(alert_level).current_option() == "Normal" && !akudiko_alarm::runtime.ringing &&
+              akudiko_settings::slider.begin(touch.x, touch.y, akudiko_settings::range_of(menu.item()))) {
+            akudiko_settings::menu.touched(millis());
+            id(screen).update();
+          }
     on_update:
       - lambda: |-
           if (!id(touch_active)) return;
@@ -961,6 +988,7 @@ touchscreen:
               id(touch_signed_dy) = signed_dy;
             }
             if (akudiko_alarm::editor.drag(signed_dx, signed_dy)) id(screen).update();
+            if (akudiko_settings::slider.move(static_cast<int>(point.x))) id(screen).update();
           }
     on_release:
       - lambda: |-
@@ -969,6 +997,9 @@ touchscreen:
           const bool alarm_edited = akudiko_alarm::editor.active_field() != akudiko_alarm::Field::none;
           const int edited_minute = akudiko_alarm::editor.minute();
           akudiko_alarm::editor.cancel();
+          const bool level_changed = akudiko_settings::slider.active();
+          const float level = akudiko_settings::slider.value();
+          akudiko_settings::slider.cancel();
           const int dx = id(touch_max_dx);
           const int dy = id(touch_max_dy);
           using namespace akudiko_lcars;
@@ -1008,6 +1039,19 @@ touchscreen:
             call.set_value(minute);
             call.perform();
           };
+          constexpr int weather_page = int(View::weather), calendar_page = int(View::calendar);
+          // Appointments on the pages of the shown day; those of today that are over do not count.
+          const auto shown_events = []() {
+            const auto &pages = akudiko_calendar::pages;
+            const auto now = id(ha_time).now();
+            const int minute = now.is_valid() ? now.hour * 60 + now.minute : 0;
+            const auto &day = pages.list[pages.day()];
+            return int(pages.day() == 0 ? akudiko_calendar::upcoming(day, minute).size() : day.events.size());
+          };
+          if (level_changed) {
+            if (id(screen_page) == 7) id(set_level).execute(level);
+            return;
+          }
           if (alarm_edited) {
             if (id(screen_page) == 3) set_alarm_minute(edited_minute);
             return;
@@ -1025,7 +1069,7 @@ touchscreen:
             akudiko_location::page.swipe_deck(id(location_cube), id(touch_signed_dy) < 0 ? 1 : -1);
             return;
           }
-          if (id(screen_page) == 4 && dy >= 50 && dy * 4 >= dx * 5) {
+          if (id(screen_page) == weather_page && dy >= 50 && dy * 4 >= dx * 5) {
             akudiko_weather::forecast.turn(id(touch_signed_dy) < 0 ? 1 : -1, millis());
             return;
           }
@@ -1033,7 +1077,16 @@ touchscreen:
             akudiko_learning::tasks.turn(akudiko_learning::page.index(), id(touch_signed_dy) < 0 ? 1 : -1);
             return;
           }
+          if (id(screen_page) == calendar_page && dy >= 50 && dy * 4 >= dx * 5) {
+            akudiko_calendar::pages.turn(id(touch_signed_dy) < 0 ? 1 : -1, shown_events(), millis());
+            return;
+          }
           if(!tap) return;
+          if (id(screen_page) == calendar_page) {
+            if (footer_button.contains(x,y)) akudiko_calendar::pages.button(millis());
+            else akudiko_calendar::pages.tap(x, y, millis());
+            return;
+          }
           if (id(screen_page)==0) {
             if (!alarm_switch.contains(x, y) || !akudiko_alarm::rotation.next(millis())) id(toggle_assist).execute();
             return;
@@ -1042,7 +1095,7 @@ touchscreen:
             if(!id(private_mode) && action_button.contains(x,y,touch_margin)) akudiko_mic_test::controller.tap(millis());
             return;
           }
-          if (id(screen_page)==4) {
+          if (id(screen_page) == weather_page) {
             if (footer_button.contains(x,y)) akudiko_weather::forecast.turn(1, millis());
             else akudiko_weather::forecast.tap(x, y, millis());
             return;
@@ -1642,6 +1695,8 @@ script:
             akudiko_learning::tasks.leave();
           }
           akudiko_weather::forecast.leave();
+          akudiko_calendar::pages.leave();
+          akudiko_settings::slider.cancel();
           akudiko_room::preset_menu.close();
           akudiko_settings::menu.close();
           id(screen_page) = page;
@@ -1806,7 +1861,9 @@ script:
           using akudiko_feedback::Failure;
           id(voice_phase) = 0;
           akudiko_feedback::shown = akudiko_feedback::session.failure();
-          id(denied_until) = millis() + (akudiko_feedback::shown == Failure::refused ? 1800U : 3500U);
+          akudiko_feedback::shown_reason = akudiko_feedback::session.reason();
+          const bool brief = akudiko_feedback::shown == Failure::refused && akudiko_feedback::shown_reason.empty();
+          id(denied_until) = millis() + (brief ? 1800U : 3500U);
       - component.update: screen
       - script.execute:
           id: play_feedback_tone
@@ -1831,6 +1888,7 @@ script:
     then:
       - lambda: |-
           akudiko_feedback::shown = akudiko_feedback::Failure::refused;
+          akudiko_feedback::shown_reason.clear();
           id(denied_until)=millis()+1800U;
       - script.execute:
           id: play_feedback_tone

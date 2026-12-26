@@ -77,7 +77,9 @@ def needs_individual_release(platform: str, device_id: str | None, domain: str |
 
 
 def authorize(options: Mapping, device_id: str | None, target: Target, *, write: bool,
-              local_only: bool = False, temporary_areas: frozenset[str] = frozenset()) -> None:
+              local_only: bool = False, temporary_areas: frozenset[str] = frozenset(),
+              own_areas: frozenset[str] = frozenset()) -> None:
+    """Reading needs less than changing: a helper is readable with its type as soon as it has a room."""
     origin = origin_area(options, device_id)
     shared, private = set(options.get("shared_areas", [])), set(options.get("private_areas", []))
     if not valid_entity_id(target.entity_id) or target.entity_id.split(".")[0] != target.domain:
@@ -100,7 +102,7 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
             raise Denied("group reaches other rooms")
     elif target.config_entity or target.platform in BLOCKED_PLATFORMS:
         raise Denied("not a direct entity")
-    if (needs_individual_release(target.platform, target.device_id, target.domain)
+    if (write and needs_individual_release(target.platform, target.device_id, target.domain)
             and target.entity_id not in options.get("allowed_entities", [])):
         raise Denied("individual release required")
     # Conflicting assignments are ambiguous; never let an entity override
@@ -112,9 +114,10 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
         raise Denied("unclassified target")
     if local_only and area != origin:
         raise Denied("touch is local only")
-    if area in private and area != origin and (local_only or area not in temporary_areas or
-            target.entity_id not in options.get("allowed_entities", [])):
-        raise Denied("private quarters")
+    if area in private and area != origin:
+        released = area in temporary_areas and target.entity_id in options.get("allowed_entities", [])
+        if local_only or not released and (write or area not in own_areas):
+            raise Denied("private quarters")
 
 
 def hvac_mode(attributes: Mapping, on: bool, previous: str | None) -> str:

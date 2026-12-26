@@ -55,6 +55,7 @@ struct State {
 
   int voice_phase{0};              // 1 listening, 2 processing, 3 answer, 5 microphone not open yet
   akudiko_feedback::Failure failure{akudiko_feedback::Failure::refused};
+  std::string refusal;             // reason, empty if none is known
   std::string authorization;
 };
 
@@ -340,6 +341,7 @@ class Screen {
     words(akudiko_feedback::text_of(s_.failure));
     draw_bar(it_, *color_, 10);
     if (s_.failure == akudiko_feedback::Failure::service) row("GESTÖRT");
+    else if (!s_.refusal.empty()) row(s_.refusal);
   }
 
   void connection() {

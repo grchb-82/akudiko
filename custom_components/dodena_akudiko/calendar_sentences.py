@@ -1,0 +1,57 @@
+"""Fixed German questions about appointments that need no language model."""
+from datetime import date, timedelta
+import re
+
+from .dodena.values import WEEKDAYS
+from .sentences import words
+
+DAY_NAMES = {name.casefold(): number for number, name in enumerate(WEEKDAYS)}
+DAY = (r"(?P<day>heute|morgen|übermorgen|(?:am |nächsten |diesen |kommenden )*(?:" + "|".join(DAY_NAMES) + r")|"
+       r"(?:am |dieses |nächstes )?wochenende|(?:in )?(?:dieser|diese|der|die) woche|(?:in )?(?:nächster|nächste|der nächsten) woche)")
+ENDING = r"(?: (?:an|los|vor|geplant|im kalender|auf dem plan|auf dem programm))+"
+STILL = r"(?: (?:denn|alles|noch|so))*"
+DAYS = tuple(re.compile(pattern) for pattern in (
+    rf"was (?:steht|ist|haben wir|habe ich){STILL} {DAY}{STILL}{ENDING}",
+    rf"was steht{STILL}{ENDING}",
+    rf"was (?:haben wir|habe ich){STILL} {DAY} für termine",
+    rf"(?:welche|was für) termine (?:haben wir|habe ich|gibt es|stehen){STILL} {DAY}(?: an)?",
+    rf"(?:haben wir|habe ich|gibt es){STILL} {DAY}{STILL} (?:einen |keine )?(?:termine?|etwas vor|was vor)",
+    rf"(?:meine |unsere |die )?termine (?:für |von )?{DAY}",
+))
+THE = r"(?:(?:der|die|das|den|unser|unsere|unseren|mein|meine|meinen|nächste|nächster|nächstes|nächsten|ein|eine) )*"
+FIND = re.compile(
+    rf"wann (?:ist|sind|kommt|kommen|wird|werden|haben wir|habe ich){STILL}(?: das nächste mal)?(?: wieder)? {THE}(?P<title>.+?)"
+    r"(?: (?:wieder|abgeholt|geleert|abgefahren|dran|das nächste mal))*")
+OWN = re.compile(r"\b(?:ich|mein|meine|meinen)\b")
+
+
+def span(day: str | None, today: date) -> tuple[date, int]:
+    """First day and number of days."""
+    if day is None or day == "heute":
+        return today, 1
+    if day in ("morgen", "übermorgen"):
+        return today + timedelta(days=1 if day == "morgen" else 2), 1
+    name = day.split()[-1]
+    if name in DAY_NAMES:
+        ahead = (DAY_NAMES[name] - today.weekday()) % 7
+        return today + timedelta(days=ahead or (7 if "nächsten" in day else 0)), 1
+    if name == "wochenende":
+        start = today if today.weekday() >= 5 else today + timedelta(days=5 - today.weekday())
+        if day.startswith("nächstes"):
+            start += timedelta(days=7 - max(0, today.weekday() - 5))
+        return start, 7 - start.weekday()
+    monday = today - timedelta(days=today.weekday())
+    if "nächste" in day:
+        return monday + timedelta(days=7), 7
+    return today, 7 - today.weekday()
+
+
+def calendar_question(text: str, today: date) -> tuple | None:
+    """("days", first day, number, own) or ("find", title, own)."""
+    sentence = words(text)
+    for pattern in DAYS:
+        if match := pattern.fullmatch(sentence):
+            return "days", *span(match.groupdict().get("day"), today), bool(OWN.search(sentence))
+    if match := FIND.fullmatch(sentence):
+        return "find", match["title"], bool(OWN.search(sentence))
+    return None

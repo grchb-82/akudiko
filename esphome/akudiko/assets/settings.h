@@ -15,7 +15,7 @@ constexpr uint32_t idle_time = 30000;  // ms without a touch until the menu clos
 
 // Names of the pages in the order of akudiko_lcars::page_order.
 constexpr const char *page_names[] = {"UHR", "RAUMKLIMA", "WECKER", "ORTUNG", "WETTER",
-                                      "WARNUNGEN", "MATHEMARCH", "ANKER", "MIKROFONTEST", "ÜBER"};
+                                      "WARNUNGEN", "MATHEMARCH", "KALENDER", "ANKER", "MIKROFONTEST", "ÜBER"};
 static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages);
 
 struct Values {
@@ -66,11 +66,52 @@ class Menu {
   uint32_t touched_{0};
 };
 
-// Next step of a value; after the highest one it starts again with the lowest one.
-inline float next_value(float value, float lowest, float highest, float step) {
-  if (!std::isfinite(value) || value < lowest || value >= highest - 0.5f) return lowest;
-  return std::min(highest, (std::floor((value + 0.5f) / step) + 1.0f) * step);
+// Values that are changed on the level display, in percent.
+struct Range {
+  float lowest{0}, highest{0}, step{0};
+  bool valid() const { return step > 0; }
+};
+inline Range range_of(Item item) {
+  switch (item) {
+    case Item::voice_volume: return {10, 100, 10};
+    case Item::alarm_volume: return {30, 100, 10};
+    case Item::brightness: return {10, 100, 10};
+    case Item::cutoff: return {20, 95, 5};
+    default: return {};
+  }
 }
+
+// Tap or drag on the level display. The value applies when the finger is lifted.
+class Slider {
+ public:
+  // The finger may touch a bit above or below the bar.
+  bool begin(int x, int y, const Range &range) {
+    active_ = range.valid() && akudiko_lcars::level_bar.contains(x, y, reach);
+    range_ = range;
+    if (active_) move(x);
+    return active_;
+  }
+  // True if the value has changed.
+  bool move(int x) {
+    if (!active_) return false;
+    const auto &bar = akudiko_lcars::level_bar;
+    const float share = 100.0f * float(x - bar.x) / float(bar.width);
+    const float value = std::max(range_.lowest, std::min(range_.highest, std::round(share / range_.step) * range_.step));
+    const bool changed = value != value_;
+    value_ = value;
+    return changed;
+  }
+  bool active() const { return active_; }
+  float value() const { return value_; }
+  void cancel() { active_ = false; }
+
+ private:
+  static constexpr int reach = 18;
+  bool active_{false};
+  float value_{0};
+  Range range_;
+};
+inline Slider slider;
 
 inline Menu menu;
 

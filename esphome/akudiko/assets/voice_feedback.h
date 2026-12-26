@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 namespace akudiko_feedback {
@@ -28,7 +29,9 @@ inline const char *text_of(Failure failure) {
   return failure == Failure::service ? "SPRACHDIENST" : failure == Failure::not_understood ? "NICHT VERSTANDEN"
                                                                                            : "ABGELEHNT";
 }
-inline Failure shown = Failure::refused;   // on the display while the refusal is shown
+// On the display while the refusal is shown; the reason comes from the integration.
+inline Failure shown = Failure::refused;
+inline std::string shown_reason;
 
 // All methods are called by main-loop automations. One tone per request.
 class Session {
@@ -40,6 +43,7 @@ class Session {
     denied_ = false;
     confirmed_ = false;
     failure_ = Failure::refused;
+    reason_.clear();
   }
   bool ensure_started() {
     if (active_) return false;
@@ -76,6 +80,9 @@ class Session {
   bool silenced() const { return denied_ || confirmed_; }
   bool active() const { return active_; }
   Failure failure() const { return failure_; }
+  // Sent before the refusal itself.
+  void explain(const std::string &reason) { reason_ = reason; }
+  std::string reason() const { return failure_ == Failure::refused ? reason_ : ""; }
 
  private:
   bool active_{false};
@@ -84,6 +91,7 @@ class Session {
   bool denied_{false};
   bool confirmed_{false};
   Failure failure_{Failure::refused};
+  std::string reason_;
 };
 
 inline Session session;

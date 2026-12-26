@@ -11,6 +11,7 @@ from homeassistant.util import dt as dt_util
 
 from ..const import CONFIRMED
 from ..policy import Denied
+from ..refusal import Refusal
 from .source import Source
 from .values import by_device, listing, moment
 
@@ -89,22 +90,23 @@ class Katharch(Source):
         rooms = self.rooms()
         if name == ALL_ROOMS:
             if any(self.closed(pod, device) for device in rooms.values()):
-                return "Nicht alle Räume sind für diesen AKUDIKO freigegeben. Nenne bitte einen einzelnen Raum."
+                return Refusal("Nicht alle Räume sind für diesen AKUDIKO freigegeben. Nenne bitte einen einzelnen Raum.",
+                               "PRIVATQUARTIER")
             if mode:
                 return "Saugen oder Wischen allein geht nur für einen einzelnen Raum."
             if not await self.order("clean_all_now", {}):
-                return "KATHARCH hat die Reinigung nicht angenommen."
+                return Refusal("KATHARCH hat die Reinigung nicht angenommen.")
             return CONFIRMED
         if (device := self.room(name)) is None:
             return None
         title = device.name_by_user or device.name
         if self.closed(pod, device):
-            return f"{title} ist ein Privatquartier und für diesen AKUDIKO nicht freigegeben."
+            return Refusal(f"{title} ist ein Privatquartier und für diesen AKUDIKO nicht freigegeben.", "PRIVATQUARTIER")
         data = {"device": device.id, **({"cleaning_mode": MODES[mode]} if mode else {})}
         if not await self.order("clean_room_now", data):
-            return (f"KATHARCH hat das für {title} nicht angenommen. Für nur Saugen oder nur Wischen muss im "
-                    "Raumprofil eine feste Reinigungsart eingestellt sein." if mode else
-                    f"KATHARCH hat die Reinigung für {title} nicht angenommen.")
+            return Refusal(f"KATHARCH hat das für {title} nicht angenommen. Für nur Saugen oder nur Wischen muss im "
+                           "Raumprofil eine feste Reinigungsart eingestellt sein." if mode else
+                           f"KATHARCH hat die Reinigung für {title} nicht angenommen.")
         states = by_device(self.values()).get(device.id, {})
         if (active := states.get("active")) and active.state == "on":
             return CONFIRMED

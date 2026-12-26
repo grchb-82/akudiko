@@ -22,6 +22,7 @@ from .location import DECKS, ROOM_CODE, MAX_ROOMS
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
 from .management import LABEL, MAC
 from .nina import ANNOUNCE_FROM
+from .person_steps import PersonSteps
 
 NEW_BEACON = "new"
 NEW_IBEACON = "new_ibeacon"
@@ -81,13 +82,13 @@ class AkudikoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return AkudikoOptionsFlow()
 
 
-class AkudikoOptionsFlow(config_entries.OptionsFlow):
+class AkudikoOptionsFlow(PersonSteps, config_entries.OptionsFlow):
     @property
     def current(self):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "sources", "dashboard"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "calendar", "night", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}

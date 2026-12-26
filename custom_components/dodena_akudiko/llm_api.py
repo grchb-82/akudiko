@@ -12,9 +12,11 @@ from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 
 from . import voice_log
-from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, SCREENS
+from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, REASON_NAME, SCREENS
 from .coordinator import Coordinator
 from .policy import Denied
+from .refusal import NOT_FOUND, Refusal, notice_of
+from .voice_code import REQUIRED
 
 PROMPT = (
     "This is the only permitted smart-home control API for AKUDIKO. "
@@ -22,8 +24,9 @@ PROMPT = (
     "only for lights of a whole room call akudiko_lights directly. "
     "Only exact entity IDs returned for the originating pod may be used. "
     "Never infer or invent an ID, substitute another room, use unlisted groups, scripts, "
-    "scenes or any alternative control route. If a request cannot be executed or "
-    "answered, call akudiko_deny and return exactly AKUDIKO_DENIED with no other text. "
+    "scenes or any alternative control route. If a command cannot be executed, "
+    "call akudiko_deny and return exactly AKUDIKO_DENIED with no other text. "
+    "If a question cannot be answered because no tool provides the data, answer exactly 'Dazu habe ich keine Daten.' "
     "If any AKUDIKO tool returns AKUDIKO_DENIED, stop and return exactly that marker. "
     "Never request, repeat, redeem or process authorization codes; they are handled only by the local administrator interface. "
     "Call akudiko_show only if the user explicitly asks to show or open something, for example "
@@ -52,7 +55,7 @@ def prompt(room: str | None, tone: bool, now: datetime) -> str:
     if room:
         text += (f" The user is in the room {json.dumps(room, ensure_ascii=False)}. "
                  "Commands and questions without a room or a specific device name refer only to this room.")
-    return f"{text} The local time is {now:%H:%M}."
+    return f"{text} Today is {now:%A, %Y-%m-%d}. The local time is {now:%H:%M}."
 
 
 class PodTool(llm.Tool):
@@ -70,13 +73,25 @@ class PodTool(llm.Tool):
                         f"Werkzeug {tool_input.tool_name} {tool_input.tool_args}: {outcome}")
         return result
 
-    async def rejected(self, context: llm.LLMContext, reason: object) -> llm.ToolResult:
+    async def rejected(self, context: llm.LLMContext, reason: object, *, by_rule: bool = True) -> llm.ToolResult:
         voice_log.write(self.coordinator, context.device_id,
                         f"Abgelehnt: {str(reason) or type(reason).__name__}")
         # While AKUDIKO waits for the answer of the model, that answer decides.
-        if not self.coordinator.management.outcomes.refused(context.device_id):
+        by_rule = by_rule and str(reason) not in NOT_FOUND
+        if not self.coordinator.management.outcomes.refused(context.device_id, notice_of(reason), by_rule=by_rule):
             await self.coordinator.deny_voice(context.device_id, context.context)
         return llm.ToolResult(data={"result": DENIED}, error=True)
+
+    def told(self, context: llm.LLMContext, text: str) -> llm.ToolResult:
+        """A finished sentence. A refusal is shown as such, and a missing code is asked for by AKUDIKO itself."""
+        management = self.coordinator.management
+        if text == REQUIRED:
+            management.codes.requested.add(context.device_id)
+        elif (isinstance(text, Refusal) and management.offers(context.device_id, "text", REASON_NAME)
+              and management.outcomes.refused(context.device_id, text.notice)):
+            voice_log.write(self.coordinator, context.device_id, f"Abgelehnt: {text}")
+            return llm.ToolResult(data={"result": DENIED}, error=True)
+        return llm.ToolResult(data={"say": text, **({"result": "not possible"} if isinstance(text, Refusal) else {})})
 
     def done(self, context: llm.LLMContext) -> llm.ToolResult:
         """The marker makes a pod play a tone; older firmware would read it aloud."""
@@ -95,6 +110,8 @@ class ListTool(PodTool):
                   llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
             data = {"entities": self.coordinator.list_entities(llm_context.device_id)}
+            if problem := self.coordinator.management.codes.locked_room(llm_context.device_id):
+                return self.told(llm_context, problem)
             if hint := self.coordinator.management.scope.hint(llm_context.device_id):
                 data["note"] = hint
             return llm.ToolResult(data=data)
@@ -176,7 +193,7 @@ class LightsTool(PodTool):
             return await self.rejected(llm_context, err)
         if not count:
             problem = self.coordinator.light_problem(llm_context.device_id, args.get("room"))
-            return llm.ToolResult(data={"result": "not possible", "say": problem})
+            return self.told(llm_context, problem)
         return self.done(llm_context)
 
 
@@ -217,7 +234,7 @@ class ShowTool(PodTool):
         "Only on explicit request, open a page on the display of the requesting pod: Uhr (clock), Raumklima (room temperature), "
         "Wecker (alarm clock), Ortung (where persons and beacons are), "
         "Wetter (weather and forecast), Warnungen (official warnings of NINA), "
-        "Mathemarch (learning plan of the children), Anker (reception of the beacons), "
+        "Mathemarch (learning plan of the children), Kalender (appointments of the family), Anker (reception of the beacons), "
         "Mikrofontest (microphone test), Über (firmware version and settings). "
         "Only for Ortung: own_location shows the person who is speaking, person shows the named one."
     )
@@ -306,7 +323,7 @@ class DenyTool(PodTool):
 
     async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
                   llm_context: llm.LLMContext) -> llm.ToolResult:
-        return await self.rejected(llm_context, "the model declined the request")
+        return await self.rejected(llm_context, "the model declined the request", by_rule=False)
 
 
 class AkudikoAPI(llm.API):

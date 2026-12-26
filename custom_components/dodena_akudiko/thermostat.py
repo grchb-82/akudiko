@@ -9,27 +9,8 @@ from homeassistant.helpers import area_registry as ar, entity_registry as er
 
 from .const import CONFIRMED, THERMOSTAT_CONFIG_NAME
 from .policy import Denied, setpoint_limits, setpoint_step
+from .refusal import Refusal, notice_of, refusal
 
-# Reason of a refusal -> spoken after the name, and shown on the display.
-REASONS = {
-    "target not approved": ("ist in AKUDIKO nicht freigegeben", "NICHT FREIGEGEBEN"),
-    "individual release required": ("muss in AKUDIKO einzeln freigegeben werden", "EINZELN FREIGEBEN"),
-    "not a direct entity": ("ist eine Gruppe und kann nicht verwendet werden", "GRUPPE GESPERRT"),
-    "target area missing": ("ist in Home Assistant keinem Bereich zugeordnet", "BEREICH FEHLT"),
-    "conflicting area assignment": ("hat einen anderen Bereich als das zugehörige Gerät", "BEREICH PRÜFEN"),
-    "touch is local only": ("gehört in Home Assistant zu einem anderen Bereich", "ANDERER BEREICH"),
-    "unclassified target": ("liegt in einem Raum, der in AKUDIKO nicht freigegeben ist", "RAUM GESPERRT"),
-    "private quarters": ("liegt in einem fremden Privatquartier", "PRIVATQUARTIER"),
-    "unknown entity": ("gibt es in Home Assistant nicht", "UNBEKANNT"),
-    "unavailable": ("ist nicht erreichbar", "NICHT ERREICHBAR"),
-    "not the room of the request": ("ist nicht in diesem Raum. Nenne bitte den Raum", "ANDERER RAUM"),
-    "thermostat is off": ("ist ausgeschaltet", "AUSGESCHALTET"),
-    "no single setpoint": ("hat in dieser Betriebsart keinen einzelnen Sollwert", "KEIN SOLLWERT"),
-    "setpoint outside limits": ("lässt diese Temperatur nicht zu", "GRENZE ERREICHT"),
-    "thermostat cannot be switched": ("lässt sich nicht ein- und ausschalten", "NICHT SCHALTBAR"),
-    "unknown preset": ("bietet diese Voreinstellung nicht an", "NICHT MÖGLICH"),
-}
-FALLBACK = ("hat das nicht angenommen", "ABGELEHNT")
 # A word in the name of a plug that makes it a heater, e.g. "Heizung Büro" or "Infrarotheizung"
 HEATER = re.compile(r"\w*(?:heizung|heizlüfter|heizkörper|heizstrahler|heizgerät|radiator|konvektor|heater)", re.IGNORECASE)
 PLUGS = ("switch", "input_boolean")
@@ -72,20 +53,22 @@ class Thermostats:
         state = self.c.hass.states.get(entity_id)
         return state.name if state else entity_id
 
-    def explain(self, entity_id: str, reason: object) -> str:
+    def explain(self, entity_id: str, reason: object) -> Refusal:
         """One sentence that says why a thermostat could not be used."""
         state, text = self.c.hass.states.get(entity_id), str(reason)
         if state and text == "setpoint outside limits":
             lower, upper = setpoint_limits(state.attributes)
-            return f"{state.name} lässt nur {spoken(lower)} bis {spoken(upper)} Grad zu."
+            return Refusal(f"{state.name} lässt nur {spoken(lower)} bis {spoken(upper)} Grad zu.",
+                           f"NUR {spoken(lower)} BIS {spoken(upper)} °C")
         if state and text == "unsupported setpoint increment":
-            return f"{state.name} lässt sich nur in Schritten von {spoken(setpoint_step(state.attributes))} Grad einstellen."
-        return f"{self.name(entity_id)} {REASONS.get(text, FALLBACK)[0]}."
+            step = spoken(setpoint_step(state.attributes))
+            return Refusal(f"{state.name} lässt sich nur in Schritten von {step} Grad einstellen.", f"SCHRITTE VON {step} °C")
+        return refusal(self.name(entity_id), text)
 
     @staticmethod
     def notice(reason: object) -> str:
         """The same for the display of the device."""
-        return REASONS.get(str(reason), FALLBACK)[1]
+        return notice_of(reason) or "ABGELEHNT"
 
     def heaters(self, area: str) -> list[str]:
         """Plugs of a room that switch a heater, without the settings of other devices."""
@@ -117,7 +100,8 @@ class Thermostats:
             return None, f"Hier gibt es mehrere {kind}: {', '.join(map(self.name, allowed))}. Nenne bitte den Namen."
         if not found:
             title = ar.async_get(self.c.hass).async_get_area(area)
-            return None, f"Im Raum {title.name if title else 'dieses Geräts'} gibt es kein Thermostat."
+            return None, Refusal(f"Im Raum {title.name if title else 'dieses Geräts'} gibt es kein Thermostat.",
+                                 "KEIN THERMOSTAT")
         first = assigned or found[0]
         try:
             self.c.require(pod, first, write=True)

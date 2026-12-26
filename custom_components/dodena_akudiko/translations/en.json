@@ -30,7 +30,10 @@
           "alarm": "House alerts and corridor lights",
           "crew": "Captain and Number One",
           "sources": "DODENA integrations",
-          "dashboard": "Dashboard cards"
+          "dashboard": "Dashboard cards",
+          "person": "Persons: authorization code, private quarters, calendars",
+          "calendar": "Family calendar",
+          "night": "End night mode by daylight"
         }
       },
       "areas": {
@@ -43,7 +46,7 @@
       },
       "entities": {
         "title": "Release entities",
-        "description": "Room boundaries always apply. Blocks take precedence. Entities without a device, e.g. helpers, need an area and must be released individually here. Groups, scripts, scenes and automations remain blocked.",
+        "description": "Room boundaries always apply. Blocks take precedence. Entities without a device, e.g. helpers, need an area; their type is enough to read them, to change them they must be released individually here. Groups, scripts, scenes and automations remain blocked.",
         "data": {
           "allowed_entities": "Approved individual entities",
           "automatic_domains": "Automatically approved domains",
@@ -217,6 +220,38 @@
         "data": {
           "location_users": "Users who see the location card"
         }
+      },
+      "person": {
+        "title": "Choose person",
+        "description": "Persons to whom the device tracker of a beacon is assigned in Home Assistant.",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "person_details": {
+        "title": "Authorization",
+        "description": "Person: {person}. Code set: {state}. The code consists of three words of the spelling alphabet and three digits, for example \"Delta Kilo Romeo 4 0 7\". Do not use this example. The first name is spoken before the code. An empty field keeps the present code. Only a hash is stored.",
+        "data": {
+          "code": "New code",
+          "areas": "Own private quarters",
+          "calendars": "Personal calendars (only with code)",
+          "remove": "Delete code and assignments of this person"
+        }
+      },
+      "calendar": {
+        "title": "Family calendar",
+        "description": "Everybody in the room hears and sees the appointments of these calendars. Personal calendars belong to \"Persons\". For new appointments the calendar must accept entries, for example Google with read and write access.",
+        "data": {
+          "calendars": "Calendars to read aloud and to show",
+          "calendar_for_new_events": "Calendar for new appointments"
+        }
+      },
+      "night": {
+        "title": "End night mode by daylight",
+        "description": "With a light sensor in the room, night mode ends as soon as it has been this bright for more than 5 minutes after sunrise. Without a sensor it ends at sunrise.",
+        "data": {
+          "daylight_lux": "Brightness"
+        }
       }
     },
     "error": {
@@ -241,14 +276,19 @@
       "alarm_invalid": "Invalid smoke source or light.",
       "weather_source": "This weather entity is unavailable or does not offer an hourly and daily forecast.",
       "agent_invalid": "Please select a language model, not Home Assistant or AKUDIKO itself.",
-      "anchor_device": "The device is unavailable or not an AKUDIKO anchor."
+      "anchor_device": "The device is unavailable or not an AKUDIKO anchor.",
+      "code_invalid": "The code needs three words of the spelling alphabet and three digits, not three times the same.",
+      "area_owned": "These private quarters already belong to another person.",
+      "calendar_read_only": "This calendar does not accept new appointments.",
+      "calendar_not_chosen": "The calendar for new appointments must also be chosen for reading."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",
       "no_registered_pods": "No AKUDIKO registered.",
       "no_areas": "Classify areas first.",
       "no_beacons": "No beacons registered.",
-      "no_anchors": "No further anchor found. Install the matching firmware and add the device to Home Assistant first."
+      "no_anchors": "No further anchor found. Install the matching firmware and add the device to Home Assistant first.",
+      "no_persons": "No person found. First enable the device tracker of the beacon and assign it to a person under Settings → People."
     }
   },
   "selector": {

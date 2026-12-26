@@ -37,6 +37,8 @@ class Inventory(Source):
     title = "DODENA Home Inventory"
     topics = "household stock: amount, storage location and expiry date of an article; about must be the article"
     domain = "dodena_home_inventory"
+    question = QUESTION
+    declined = "Nicht gebucht."
 
     def __init__(self, management):
         super().__init__(management)

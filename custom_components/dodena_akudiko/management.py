@@ -12,9 +12,12 @@ from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
 from .calls import Calls
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .crew import Crew
+from .daylight import Daylight
 from .dodena import Dodena
 from .forecast import WeatherReport
+from .family_calendar import FamilyCalendar
 from .greeting import Greeting
+from .history import History
 from .learning import LearningPlan
 from .location import Location
 from .nina import Nina
@@ -24,6 +27,7 @@ from .presence import Presence
 from .private_talk import PrivateTalk
 from .scope import Scope
 from .thermostat import Thermostats
+from .voice_code import VoiceCodes
 
 _LOGGER = logging.getLogger(__name__)
 SUMMARY = "AKUDIKO Anker Status"
@@ -50,6 +54,7 @@ class Management:
         self.calls = Calls(self)
         self.greeting = Greeting(self)
         self.crew = Crew(self)
+        self.codes = VoiceCodes(self)
         self.nina = Nina(self)
         self.learning = LearningPlan(self)
         self.private_talk = PrivateTalk(self)
@@ -57,6 +62,9 @@ class Management:
         self.outcomes = Outcomes()
         self.thermostats = Thermostats(self)
         self.dodena = Dodena(self)
+        self.history = History(self)
+        self.calendar = FamilyCalendar(self)
+        self.daylight = Daylight(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -69,6 +77,7 @@ class Management:
             cancel()
         self.cancel_bluetooth.clear()
         self.auth.clear()
+        self.codes.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()
         self.weather.clear()
@@ -76,6 +85,10 @@ class Management:
     def authorized_areas(self, pod):
         return frozenset(area for area in self.c.options.get("private_areas", [])
                          if self.auth.valid(pod, area))
+
+    def own_areas(self, pod):
+        """Private quarters whose owner is authorized at a device; their values may be read there."""
+        return frozenset(self.codes.own(self.codes.granted(pod), "areas"))
 
     def classify_grant(self,pod,area):
         origin=self.c.verify_origin(pod)
@@ -229,6 +242,9 @@ class Management:
         await self.weather.update()
         await self.nina.update()
         await self.learning.update()
+        self.codes.update()
+        await self.calendar.update()
+        await self.daylight.update()
 
     async def _update_summaries(self):
         beacon_list=encode_list(self.c.options.get("beacons",{}))

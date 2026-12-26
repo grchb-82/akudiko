@@ -6,12 +6,15 @@ refusal of the request yet; that is decided with the answer of the model.
 from dataclasses import dataclass
 
 from .const import CONFIRMED, DENIED
+from .refusal import NO_DATA
 
 
 @dataclass
 class Steps:
-    refused: bool = False
+    failed: bool = False      # some step was not carried out
+    refused: bool = False     # and that by the rules of AKUDIKO, not only by the model
     done: bool = False
+    notice: str = ""          # reason of the last refusal
 
 
 class Outcomes:
@@ -21,21 +24,29 @@ class Outcomes:
     def begin(self, pod: str | None) -> None:
         self.open[pod] = Steps()
 
-    def refused(self, pod: str | None) -> bool:
+    def refused(self, pod: str | None, notice: str = "", *, by_rule: bool = True) -> bool:
         """Note a refusal. False if nobody waits for the answer, e.g. with another agent."""
         if (steps := self.open.get(pod)) is None:
             return False
-        steps.refused = True
+        steps.failed = True
+        if by_rule:
+            steps.refused, steps.notice = True, notice
         return True
 
     def done(self, pod: str | None) -> None:
         if (steps := self.open.get(pod)) is not None:
             steps.done = True
 
-    def end(self, pod: str | None, speech: str | None) -> str | None:
-        """Answer for the device: a refused request is never confirmed, and a marker is never read aloud."""
+    def end(self, pod: str | None, speech: str | None, question: bool = False) -> tuple[str | None, str]:
+        """Answer for the device and the reason of a refusal.
+
+        A refused request is never confirmed, a marker is never read aloud, and a
+        question without data is no refusal.
+        """
         steps = self.open.pop(pod, Steps())
         marker = next((marker for marker in (DENIED, CONFIRMED) if marker in (speech or "")), None)
-        if marker == CONFIRMED and steps.refused and not steps.done:
-            return DENIED
-        return marker or speech
+        if marker == CONFIRMED and steps.failed and not steps.done:
+            marker = DENIED
+        if marker == DENIED:
+            return (NO_DATA, "") if question and not steps.refused else (DENIED, steps.notice)
+        return marker or speech, ""

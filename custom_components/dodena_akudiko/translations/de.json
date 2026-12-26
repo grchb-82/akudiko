@@ -30,7 +30,10 @@
           "alarm": "Hausalarm und Flurlicht",
           "crew": "Captain und Nummer 1",
           "sources": "DODENA-Integrationen",
-          "dashboard": "Dashboard-Karten"
+          "dashboard": "Dashboard-Karten",
+          "person": "Personen: Autorisierungscode, Privatquartier, Kalender",
+          "calendar": "Familienkalender",
+          "night": "Night Mode bei Tageslicht beenden"
         }
       },
       "areas": {
@@ -43,7 +46,7 @@
       },
       "entities": {
         "title": "Entitäten freigeben",
-        "description": "Raumgrenzen gelten immer. Sperren haben Vorrang. Entitäten ohne Gerät, z. B. Helfer, brauchen einen Raum und müssen hier einzeln freigegeben werden. Gruppen, Skripte, Szenen und Automationen bleiben gesperrt.",
+        "description": "Raumgrenzen gelten immer. Sperren haben Vorrang. Entitäten ohne Gerät, z. B. Helfer, brauchen einen Raum; zum Vorlesen genügt der Gerätetyp, zum Ändern müssen sie hier einzeln freigegeben werden. Gruppen, Skripte, Szenen und Automationen bleiben gesperrt.",
         "data": {
           "allowed_entities": "Freigegebene Einzelentitäten",
           "automatic_domains": "Automatisch freigegebene Gerätetypen",
@@ -217,6 +220,38 @@
         "data": {
           "location_users": "Benutzer, die die Ortungskarte sehen"
         }
+      },
+      "person": {
+        "title": "Person auswählen",
+        "description": "Zur Auswahl stehen Personen, denen in Home Assistant der Gerätetracker eines Beacons zugeordnet ist.",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "person_details": {
+        "title": "Autorisierung",
+        "description": "Person: {person}. Code festgelegt: {state}. Der Code besteht aus drei Wörtern des Buchstabieralphabets und drei Ziffern, z. B. „Delta Kilo Romeo 4 0 7“. Nicht dieses Beispiel verwenden. Gesprochen wird erst der Vorname, dann der Code. Ein leeres Feld lässt den bisherigen Code bestehen. Gespeichert wird nur ein Prüfwert.",
+        "data": {
+          "code": "Neuer Code",
+          "areas": "Eigene Privatquartiere",
+          "calendars": "Persönliche Kalender (nur mit Code)",
+          "remove": "Code und Zuordnungen dieser Person löschen"
+        }
+      },
+      "calendar": {
+        "title": "Familienkalender",
+        "description": "Termine dieser Kalender hört und sieht jeder im Raum. Persönliche Kalender gehören unter „Personen“. Für neue Termine muss der Kalender Einträge annehmen, z. B. Google mit Lese- und Schreibzugriff.",
+        "data": {
+          "calendars": "Kalender zum Vorlesen und Anzeigen",
+          "calendar_for_new_events": "Kalender für neue Termine"
+        }
+      },
+      "night": {
+        "title": "Night Mode bei Tageslicht beenden",
+        "description": "Mit einem Helligkeitssensor im Raum endet der Night Mode, sobald es nach Sonnenaufgang länger als 5 Minuten so hell ist. Ohne Sensor endet er bei Sonnenaufgang.",
+        "data": {
+          "daylight_lux": "Helligkeit"
+        }
       }
     },
     "error": {
@@ -241,14 +276,19 @@
       "alarm_invalid": "Rauchmelder oder Licht ungültig.",
       "weather_source": "Diese Wetter-Entität ist nicht verfügbar oder liefert keine stündliche und tägliche Vorhersage.",
       "agent_invalid": "Bitte ein Sprachmodell wählen, nicht Home Assistant oder AKUDIKO selbst.",
-      "anchor_device": "Das Gerät ist nicht erreichbar oder kein AKUDIKO-Anker."
+      "anchor_device": "Das Gerät ist nicht erreichbar oder kein AKUDIKO-Anker.",
+      "code_invalid": "Der Code braucht drei Wörter des Buchstabieralphabets und drei Ziffern, jeweils nicht dreimal dasselbe.",
+      "area_owned": "Dieses Privatquartier gehört bereits einer anderen Person.",
+      "calendar_read_only": "Dieser Kalender nimmt keine neuen Termine an.",
+      "calendar_not_chosen": "Der Kalender für neue Termine muss auch zum Vorlesen ausgewählt sein."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
       "no_registered_pods": "Kein AKUDIKO registriert.",
       "no_areas": "Zuerst Räume klassifizieren.",
       "no_beacons": "Keine Beacons registriert.",
-      "no_anchors": "Kein weiterer Anker gefunden. Zuerst die passende Firmware installieren und das Gerät in Home Assistant hinzufügen."
+      "no_anchors": "Kein weiterer Anker gefunden. Zuerst die passende Firmware installieren und das Gerät in Home Assistant hinzufügen.",
+      "no_persons": "Keine Person gefunden. Zuerst beim Beacon den Gerätetracker einschalten und ihn unter Einstellungen → Personen einer Person zuordnen."
     }
   },
   "selector": {

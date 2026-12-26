@@ -1,0 +1,88 @@
+# Calendar page, loaded by firmware.yaml.
+# The integration reads the released calendars and writes one text for each day.
+
+text:
+  - platform: template
+    id: calendar_day_1
+    name: AKUDIKO Kalender 1
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_calendar::pages.list[0] = akudiko_calendar::parse_day(x);
+  - platform: template
+    id: calendar_day_2
+    name: AKUDIKO Kalender 2
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_calendar::pages.list[1] = akudiko_calendar::parse_day(x);
+  - platform: template
+    id: calendar_day_3
+    name: AKUDIKO Kalender 3
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_calendar::pages.list[2] = akudiko_calendar::parse_day(x);
+  - platform: template
+    id: calendar_day_4
+    name: AKUDIKO Kalender 4
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_calendar::pages.list[3] = akudiko_calendar::parse_day(x);
+  - platform: template
+    id: calendar_day_5
+    name: AKUDIKO Kalender 5
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_calendar::pages.list[4] = akudiko_calendar::parse_day(x);
+  - platform: template
+    id: calendar_day_6
+    name: AKUDIKO Kalender 6
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_calendar::pages.list[5] = akudiko_calendar::parse_day(x);
+  - platform: template
+    id: calendar_day_7
+    name: AKUDIKO Kalender 7
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_calendar::pages.list[6] = akudiko_calendar::parse_day(x);

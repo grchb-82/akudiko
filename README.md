@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.2.3**
-- Home Assistant custom integration: **0.2.3**
+- ESPHome desktop firmware: **0.3.0**
+- Home Assistant custom integration: **0.3.0**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -33,7 +33,14 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 
 1. Die Entität braucht eine eindeutige ID. Über die Oberfläche angelegte Helfer haben sie immer, in YAML angelegte Entitäten nur mit `unique_id`.
 2. In den Einstellungen der Entität den **Bereich** wählen. Ohne Gerät ist das die einzige Raumangabe.
-3. In AKUDIKO unter „Entitäten freigeben“ **einzeln** auswählen. Die automatische Freigabe eines Gerätetyps genügt bei Helfern bewusst nicht. Ausnahme: Ein Schalter oder eine Steckdose, als Licht angezeigt („Als anderen Gerätetyp anzeigen“), gehört zu seinem Gerät und wird wie eine Lampe behandelt.
+3. In AKUDIKO unter „Entitäten freigeben“ freigeben:
+
+| Zweck | Nötige Freigabe |
+|---|---|
+| Lesen, z. B. „Wer hat Mülldienst?“ aus einem Dropdown | Gerätetyp genügt, hier `input_select` |
+| Ändern | Entität **einzeln** auswählen |
+
+Soll ein Helfer auch aus anderen Räumen ohne Raumangabe gefunden werden, seinen Alltagsnamen in Home Assistant als Alias eintragen, z. B. „Mülldienst“. Soll ein Helfer auch nicht gelesen werden, ihn sperren. Ausnahme beim Ändern: Ein Schalter oder eine Steckdose, als Licht angezeigt („Als anderen Gerätetyp anzeigen“), gehört zu seinem Gerät und wird wie eine Lampe behandelt.
 
 Template-Schalter und in andere Typen als Licht umgewandelte Schalter können beliebige Aktionen auslösen, auch in anderen Räumen. Nur freigeben, wenn ihre Wirkung bekannt ist.
 
@@ -43,7 +50,7 @@ Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, kein
 
 Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKOs zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
 
-Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, explizit freigegebene Einzelentitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand lesen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert und Voreinstellung eines Thermostats einstellen, Thermostat ein- und ausschalten, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn eine Anfrage nicht ausgeführt werden kann. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, freigegebene Entitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand und Verlauf lesen, Termine lesen und nach Bestätigung eintragen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert und Voreinstellung eines Thermostats einstellen, Thermostat ein- und ausschalten, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn ein Befehl nicht ausgeführt werden kann. Fehlen zu einer Frage die Daten, sagt AKUDIKO „Dazu habe ich keine Daten.“ Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
 
 ### Licht und Wecker ohne Sprachmodell
 
@@ -54,7 +61,7 @@ Die Integration stellt den Gesprächsagenten „AKUDIKO“ bereit. Er führt Sä
 
 Die Einstellungen des Sprachmodells, insbesondere die ausschließlich aktive AKUDIKO-API, bleiben erforderlich. Es gelten dieselben Räume und Freigaben. Hat ein Raum gar kein Licht, sagt AKUDIKO das. Bei Sätzen über Licht („Licht“, „Lampe“, „heller“, „dunkler“) wird nie ein Schalter eingeschaltet, auch nicht durch das Sprachmodell. Lampen an Steckdosen in Home Assistant mit „Als anderen Gerätetyp anzeigen“ als Licht anlegen. Heizgeräte nie als Licht anlegen und in AKUDIKO sperren.
 
-Lässt sich kein Licht des Raums schalten, nennt der AKUDIKO den Grund, z. B. „Deckenlampe ist in AKUDIKO nicht freigegeben“. Die Entity-IDs stehen im Protokoll von Home Assistant.
+Lässt sich kein Licht des Raums schalten, zeigt der AKUDIKO ABGELEHNT mit dem Grund (Abschnitt 6). Die Entity-IDs stehen im Protokoll von Home Assistant.
 
 ### Sprachprotokoll
 
@@ -84,7 +91,7 @@ Die Befehle gelten für die Wecker des gefragten AKUDIKOs. Die Wochentage bleibe
 | „Thermostat aus“, „Schalte die Heizung ein“ | Schaltet das Thermostat |
 | „Heizung im Büro auf 20 Grad“, „Heizung Büro aus“, „Büroheizung an“ | Dasselbe für einen genannten Raum |
 
-Diese Sätze führt der Gesprächsagent „AKUDIKO“ selbst aus, andere Formulierungen versteht das Sprachmodell. Gemeint ist das am AKUDIKO eingetragene Thermostat, sonst das einzige freigegebene des Raums. Geht etwas nicht, sagt AKUDIKO den Grund, z. B. „Heizung Schlafzimmer ist in AKUDIKO nicht freigegeben“.
+Diese Sätze führt der Gesprächsagent „AKUDIKO“ selbst aus, andere Formulierungen versteht das Sprachmodell. Gemeint ist das am AKUDIKO eingetragene Thermostat, sonst das einzige freigegebene des Raums. Geht etwas nicht, zeigt AKUDIKO ABGELEHNT mit dem Grund (Abschnitt 6).
 
 Hat ein Raum kein Thermostat, schalten „Heizung an“ und „Heizung aus“ die freigegebene Steckdose, die nach einer Heizung benannt ist, z. B. „Steckdose Heizung“ oder „Heizlüfter“. Gibt es mehrere, nennt AKUDIKO ihre Namen. **Achtung:** Ein Heizgerät an der Steckdose läuft auch dann an, wenn niemand im Raum ist. Nur Geräte freigeben, die dafür geeignet sind.
 
@@ -108,7 +115,7 @@ Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und
 
 ### Ansichten per Sprache öffnen
 
-„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
+„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
 
 Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, z. B. für eigene Automationen.
 
@@ -130,13 +137,28 @@ Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, 
 
 Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über Personen, deren Beacon für die Ortsanzeige freigegeben ist (Abschnitt 9). Das gilt auch für Zuhause und Zonen, die meist vom Handy stammen. Ohne zugeordnete Person gilt die Beacon-ID als Name. Name und Aufenthaltsort erhält dabei das Sprachmodell.
 
+### Fragen nach früheren Werten
+
+„Wie warm war es gestern im Bad?“, „Wann lief die Spülmaschine zuletzt?“ oder „Wie viel Strom haben wir letzte Woche verbraucht?“ beantwortet das Sprachmodell mit dem Verlauf aus Home Assistant. Es gelten dieselben Freigaben und Räume wie für aktuelle Werte.
+
+- Home Assistant hebt Zustände standardmäßig zehn Tage auf (`purge_keep_days` des Recorders). Sensoren mit Langzeitstatistik reichen weiter zurück.
+- Was der Recorder nicht aufzeichnet, ist nicht bekannt.
+- Eigene frühere Aufenthaltsorte und SOMA-Werte gibt es nur mit Autorisierungscode (Abschnitt 8), die anderer Personen nie. „Wo ist Anna?“ braucht keinen Code.
+
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.2.3
+## 5. Update auf 0.3.0
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und die AKUDIKOs flashen. Eigene Töne und Modelle erneut darüberkopieren, falls sie dabei ersetzt wurden.
 
-Diese Version nutzt Mikrofon und Lautsprecher gleichzeitig. Zuerst nur einen AKUDIKO flashen und Aktivierungswort, Sprachantwort, Anruf und Wecker ausprobieren, dann die übrigen.
+Danach in den AKUDIKO-Optionen:
+
+1. **Personen: Autorisierungscode, Privatquartier, Kalender:** Für Captain und Nummer 1 einen Code festlegen. Vorher geben SOMA und Zyxel keine Auskunft (Abschnitt 8).
+2. **Familienkalender:** Kalender auswählen (Abschnitt 16).
+3. **Night Mode bei Tageslicht beenden:** Bei Bedarf die Helligkeit ändern (Abschnitt 6).
+4. **Entitäten freigeben:** Helfer mit Bereich sind jetzt lesbar, wenn ihr Gerätetyp freigegeben ist. Helfer sperren, die niemand hören soll (Abschnitt 3).
+
+Beim Update von einer Version vor 0.2.3 zuerst nur einen AKUDIKO flashen und Aktivierungswort, Sprachantwort, Anruf und Wecker ausprobieren, dann die übrigen.
 
 Beim Update von einer Version vor 0.2.0 außerdem in den AKUDIKO-Optionen **Captain und Nummer 1** festlegen (Abschnitt 11). Vorher nimmt kein AKUDIKO den roten Alarm per Sprache an, und SOMA und Zyxel geben keine Auskunft (Abschnitt 15). Für Fragen nach dem Vorrat Home Inventory auf 0.1.16 oder neuer aktualisieren.
 
@@ -153,6 +175,7 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 | Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag; hoch oder runter wischen wechselt zu 24 Stunden und sechs Tagen, siehe Abschnitt 10 |
 | Warnungen | Amtliche Warnungen der NINA-Integration; WEITER zeigt die nächste, siehe Abschnitt 12 |
 | Mathemarch | Lernzeit heute, offene Aufgaben und nächste Klassenarbeit je Kind; WEITER zeigt das nächste, hoch oder runter wischen den Lernplan, siehe Abschnitt 13 |
+| Kalender | Termine von heute und der nächsten sieben Tage, siehe Abschnitt 16 |
 | Anker | Empfang der Beacons an diesem Gerät; anfangs ausgeblendet |
 | Mikrofontest | Aufnahme und Wiedergabe zum Prüfen; anfangs ausgeblendet |
 | Über | Firmwareversion und ESPHome-Version; MENÜ öffnet die Einstellungen |
@@ -167,7 +190,7 @@ Nach „Computer“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitschaf
 
 | Hinweis | Bedeutung |
 |---|---|
-| ABGELEHNT | Der Befehl wurde nicht ausgeführt |
+| ABGELEHNT | Der Befehl wurde nicht ausgeführt. Darunter steht der Grund, sofern er bekannt ist, z. B. NICHT FREIGEGEBEN; die Tabelle unter „Raumklima“ nennt die Abhilfe. Nach einem falschen Autorisierungscode steht dort nichts |
 | NICHT VERSTANDEN | Es wurde keine Sprache erkannt |
 | SPRACHDIENST GESTÖRT | Spracherkennung, Sprachmodell, Sprachausgabe oder die Verbindung zu Home Assistant ist ausgefallen. Der Grund steht in den Protokollen von Home Assistant |
 
@@ -194,7 +217,7 @@ Nimmt das Thermostat etwas nicht an, steht der Grund in Rot auf dem Display:
 
 ### Einstellungen am Gerät
 
-In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **WEITER** (links) geht zum nächsten Eintrag, **ÄNDERN** (unten links) stellt den nächsten Wert ein und beginnt nach dem höchsten wieder beim niedrigsten, **FERTIG** führt zurück. Ohne Berührung schließt sich das Menü nach 30 Sekunden.
+In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **WEITER** (links) geht zum nächsten Eintrag, **FERTIG** führt zurück. Prozentwerte durch **Tippen oder Ziehen auf dem Balken** einstellen; sie gelten, sobald der Finger loslässt. **ÄNDERN** (unten links) erscheint nur bei Computer und Screens. Ohne Berührung schließt sich das Menü nach 30 Sekunden.
 
 | Eintrag | Bereich |
 |---|---|
@@ -221,7 +244,16 @@ Im **Private Mode** steht oben in Rot „PRIVAT“. Das Aktivierungswort ist aus
 
 Der **Night Mode** zeigt alle Ansichten im LCARS-Aufbau in dunklem Rot auf Schwarz, auch den Hausalarm; welcher Alarm gilt, steht als Wort da. Die Helligkeit wird auf den Wert „Night Mode Helligkeit“ (Vorgabe 40 %) gesenkt und beim Ausschalten auf den vorherigen Wert zurückgesetzt. Bereitschafts-, Bestätigungs-, Fehler- und Tastentöne erklingen nur mit dem Anteil „Night Mode Tonlautstaerke“ (Vorgabe 10 %) ihrer üblichen Lautstärke; Wecker, Hausalarm, Warnton, Rufton und Sprachantworten bleiben gleich laut. Der Schalter „Night Mode“ eignet sich für Zeitpläne; er schaltet ein dunkles Display nicht ein, sein Ton erklingt aber auch dann.
 
-Beide Zustände bleiben nach einem Neustart erhalten. Bei **dunklem Display** schaltet ein Antippen nur die Anzeige ein. Ein klingelnder Wecker und ein Hausalarm schalten sie ebenfalls ein. Nach einem Neustart ist sie an. Die Taste nicht gedrückt halten, während der AKUDIKO startet: Er wartet dann auf eine Übertragung per USB.
+Morgens endet der Night Mode von selbst:
+
+| Raum | Ende |
+|---|---|
+| Mit Helligkeitssensor im Bereich des AKUDIKOs | Nach Sonnenaufgang, sobald es länger als 5 Minuten mindestens 300 lx hell ist. Der Wert steht in den Optionen „Night Mode bei Tageslicht beenden“; bei mehreren Sensoren zählt der hellste |
+| Ohne oder bei ausgefallenem Sensor | Bei Sonnenaufgang |
+
+Am Tag von Hand eingeschaltet, bleibt er an, bis es dunkel war und wieder hell wird.
+
+Private Mode und Night Mode bleiben nach einem Neustart erhalten. Bei **dunklem Display** schaltet ein Antippen nur die Anzeige ein. Ein klingelnder Wecker und ein Hausalarm schalten sie ebenfalls ein. Nach einem Neustart ist sie an. Die Taste nicht gedrückt halten, während der AKUDIKO startet: Er wartet dann auf eine Übertragung per USB.
 
 ### Sprachanruf
 
@@ -280,7 +312,7 @@ Bei 0 % ist der Ton aus. Die Lautstärke des Lautsprechers in Home Assistant gil
 
 ### Begrüßung nach dem Einschalten
 
-Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens etwa 2 m entfernt, begrüßt der AKUDIKO die Person mit Namen, z. B. „Guten Morgen, Geoffrey.“ Mehrere Personen werden gemeinsam begrüßt.
+Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens etwa 2 m entfernt, begrüßt der AKUDIKO die Person mit Namen, z. B. „Guten Morgen, Geoffrey.“ Mehrere Personen werden gemeinsam begrüßt. Der Captain wird mit „Captain“ und Nummer 1 mit „Commander“ statt mit dem Namen begrüßt.
 
 | Uhrzeit | Begrüßung |
 |---|---|
@@ -318,7 +350,30 @@ Der Alarm beginnt mit der Hälfte der eingestellten „Wecker Lautstaerke“ und
 
 Jeder Plan kann AKUDIKO oder Beacon verwenden. Bei Beacon-Modus muss die Entität „AKUDIKO Wecker Beacon-ID“ den passenden zentral registrierten Beacon enthalten. Wenn die Integration keine ausreichend plausible frische Position erhält, der nächste AKUDIKO nicht ausdrücklich erlaubt oder nicht erreichbar ist oder keine Startbestätigung kommt, klingelt nach etwa fünf Sekunden der ursprüngliche AKUDIKO. Bei unklarer Netzwerklage können beide AKUDIKOs klingeln; es ist keine garantierte akustische Empfangsbestätigung. Keine Router- oder Internetausfälle können durch einen Beacon behoben werden. Ohne gültige Uhrzeit (insbesondere nach Stromverlust ohne HA-Zeitsynchronisation) kann ein lokaler Wecker nicht zuverlässig auslösen.
 
-## 8. Privatquartiere, temporäre Autorisierung
+## 8. Privatquartiere und Autorisierung
+
+### Autorisierungscode per Sprache
+
+| Mit Code | Ohne Code |
+|---|---|
+| SOMA (Captain), Zyxel (Captain und Nummer 1) | Alle übrigen DODENA-Integrationen |
+| Eigene frühere Aufenthaltsorte | „Wo ist Lukas?“ |
+| Werte aus dem eigenen Privatquartier, von außerhalb gefragt | Im eigenen Privatquartier |
+| Persönliche Kalender | Familienkalender |
+| | Roter Alarm |
+
+Einrichten in den Optionen **Personen: Autorisierungscode, Privatquartier, Kalender**. Der Beacon muss über seinen Gerätetracker einer Person zugeordnet sein (Abschnitt 9). Der Code besteht aus drei Wörtern des Buchstabieralphabets und drei Ziffern. Jede Person bekommt einen eigenen und erreicht damit nur ihre eigenen Daten.
+
+Gesprochen wird erst der Vorname, dann der Code; „Autorisierung“ davor ist möglich. Fragt AKUDIKO „Autorisierung erforderlich.“, hört er gleich wieder zu und beantwortet nach dem Code die ursprüngliche Frage. Der Code lässt sich auch vorab nennen.
+
+- Er gilt nur zusammen mit dem Beacon der Person als nächstem Beacon, nur an diesem AKUDIKO und fünf Minuten lang. Verschwindet der Beacon, endet die Autorisierung früher.
+- Nach fünf falschen Codes ist die Eingabe zwei Minuten gesperrt. AKUDIKO sagt nie, was falsch war.
+- Mit Code lässt sich im Privatquartier nur lesen, nicht schalten.
+- Gespeichert wird nur ein Prüfwert. Sprachprotokoll und Sprachmodell erhalten den Code nicht.
+
+**Grenzen:** Wer im Raum ist, hört Code und Antwort. Eine Spracherkennung in der Cloud, z. B. von Mistral, erhält den gesprochenen Code ebenfalls, und die Fehlersuche des Sprachassistenten in Home Assistant zeigt Administratoren die letzten erkannten Sätze. Der Code schützt vor Neugier im Haushalt, nicht vor einem Angreifer. Keinen Code verwenden, der auch anderswo gilt.
+
+### Temporäre Autorisierung durch Administratoren
 
 Die ursprüngliche Raumgrenze bleibt wirksam. In HA **Entwicklerwerkzeuge → Aktionen** stehen drei Admin-Aktionen zur Verfügung:
 
@@ -326,7 +381,7 @@ Die ursprüngliche Raumgrenze bleibt wirksam. In HA **Entwicklerwerkzeuge → Ak
 - `dodena_akudiko.redeem_authorization`: denselben AKUDIKO, Bereich und Code im lokalen, authentifizierten Administratordialog eingeben. Nur einzeln freigegebene Entitäten werden freigeschaltet; Sperren, Regeln für Gruppen, lokale Touchsteuerung und zulässige Gerätetypen bleiben wirksam.
 - `dodena_akudiko.revoke_authorization`: Freigabe und offenen Code sofort für AKUDIKO/Bereich widerrufen.
 
-Nach fünf Fehlversuchen pro AKUDIKO innerhalb von zwei Minuten wird die Eingabe gesperrt. Codes werden innerhalb der Integration nur als HMAC gespeichert. Aus Sicherheitsgründen keine Aufnahme oder Weitergabe an Mistral / Cloud-STT: Die Code-Eingabe per Sprache bleibt deaktiviert, bis ein vertrauenswürdiger lokaler Verifikationsweg eingerichtet ist. HA-eigene Aufrufprotokolle/Traces können Aktionsdaten enthalten; nur den Admin-Dialog verwenden und Codes nicht unnötig historisieren. Neustart oder Optionsänderung löscht offene Codes und Freigaben.
+Nach fünf Fehlversuchen pro AKUDIKO innerhalb von zwei Minuten wird die Eingabe gesperrt. Codes werden innerhalb der Integration nur als HMAC gespeichert. Diese Einmalcodes werden nicht gesprochen. HA-eigene Aufrufprotokolle/Traces können Aktionsdaten enthalten; nur den Admin-Dialog verwenden und Codes nicht unnötig historisieren. Neustart oder Optionsänderung löscht offene Codes und Freigaben.
 
 ## 9. Beacon, Ortung und Raspberry Pi als weiterer Anker
 
@@ -474,8 +529,8 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 | MATHEMARCH | „Was muss Lukas heute lernen?“ | jeder |
 | phase6 | „Wie viele Vokabeln sind fällig?“ | jeder |
 | Hot Water Heat Pump | „Ist noch genug warmes Wasser da?“ | jeder |
-| Zyxel | „Gibt es neue Geräte im WLAN?“ | Captain und Nummer 1 |
-| SOMA | „Wie habe ich geschlafen?“, „Was wiege ich?“ | nur der Captain |
+| Zyxel | „Gibt es neue Geräte im WLAN?“ | Captain und Nummer 1, mit Code |
+| SOMA | „Wie habe ich geschlafen?“, „Was wiege ich?“ | nur der Captain, mit Code |
 
 Diese Sätze beantwortet AKUDIKO selbst. Andere Formulierungen übernimmt das Sprachmodell und erhält dafür die nötigen Werte, auch die aus SOMA. Noten, Kenntnisstand und persönliche Rückmeldungen aus MATHEMARCH sowie Hardware- und IP-Adressen aus Zyxel werden nie weitergegeben.
 
@@ -483,4 +538,26 @@ Diese Sätze beantwortet AKUDIKO selbst. Andere Formulierungen übernimmt das Sp
 
 **Vorrat buchen:** „Ich habe eine Packung Waschpulver verbraucht“ oder „Buche zwei Packungen Reis ein“. AKUDIKO nennt Artikel, Menge und Lagerort und fragt nach. Gebucht wird nur nach einem deutlichen „Ja“ am selben Gerät innerhalb von einer Minute, jeder andere Satz bricht ab. Artikel mit Haltbarkeitsdatum oder Charge direkt in Home Inventory einbuchen. Bestellen und Löschen sind nicht möglich. Buchen setzt ein Sprachmodell voraus.
 
-**Persönliche Werte:** Entscheidend ist, wessen Beacon dem gefragten AKUDIKO am nächsten ist. Er zeigt, dass jemand in der Nähe ist, nicht wer spricht; mithören kann jeder im Raum. Spricht danach jemand anderes weiter, beginnt für das Sprachmodell ein neues Gespräch ohne diese Werte. Im Sprachprotokoll stehen sie nicht. Home Assistant selbst zeigt Administratoren die letzten Anfragen in der Fehlersuche des Sprachassistenten. Dieselbe Regel gilt für Entitäten von SOMA und Zyxel, die einzeln freigegeben sind. SOMA-Werte müssen in SOMA nicht veröffentlicht werden.
+**Persönliche Werte:** Entscheidend sind der Beacon, der dem gefragten AKUDIKO am nächsten ist, und der Autorisierungscode dieser Person (Abschnitt 8). Mithören kann jeder im Raum. Spricht danach jemand anderes weiter, beginnt für das Sprachmodell ein neues Gespräch ohne diese Werte. Im Sprachprotokoll stehen sie nicht. Home Assistant selbst zeigt Administratoren die letzten Anfragen in der Fehlersuche des Sprachassistenten. Dieselbe Regel gilt für Entitäten von SOMA und Zyxel, die einzeln freigegeben sind. SOMA-Werte müssen in SOMA nicht veröffentlicht werden.
+
+## 16. Familienkalender
+
+In den Optionen **Familienkalender** die Kalender auswählen, die jeder hören und sehen darf, auch mehrere, z. B. Familie, Feiertage und Geburtstage. Persönliche Kalender gehören zur Person (Abschnitt 8); sie erscheinen nie auf dem Display.
+
+| Gesagt | Wirkung |
+|---|---|
+| „Was steht heute an?“, „Welche Termine haben wir nächste Woche?“ | Liest die Termine vor |
+| „Wann kommt der Restmüll?“, „Wann ist der nächste Zahnarzt?“ | Nennt den nächsten passenden Termin der kommenden 90 Tage |
+| „Was habe ich morgen vor?“ | Mit den eigenen Kalendern, nach dem Autorisierungscode |
+| „Trag am Dienstag um 14:30 Uhr Zahnarzt ein“ | Bereitet einen Termin vor und fragt nach |
+
+**Termine eintragen:** Unter „Kalender für neue Termine“ den Kalender wählen. Er muss Einträge annehmen; die Integration Google Kalender braucht dafür Lese- und Schreibzugriff. AKUDIKO nennt Titel, Tag, Uhrzeit und Dauer und trägt erst nach einem deutlichen „Ja“ innerhalb von einer Minute ein. Ohne Uhrzeit gilt der ganze Tag, ohne Dauer eine Stunde. Überschneidungen im selben Kalender nennt er vorher. Ändern und Löschen geht nur im Kalender selbst. Eintragen setzt ein Sprachmodell voraus.
+
+**Ansicht „Kalender“:** Hoch oder runter wischen oder das Feld unten links wechselt zwischen HEUTE und WOCHE.
+
+| Ansicht | Anzeige |
+|---|---|
+| HEUTE | Laufende und kommende Termine, drei je Seite; der laufende ist rot, vergangene fehlen. Ganztägige stehen am Ende |
+| WOCHE | Zahl der Termine je Tag, ganztägige hell. Ein Tippen auf einen Tag öffnet seine Liste, ZURÜCK führt zur Woche |
+
+Nach zwei Minuten ohne Berührung erscheint wieder HEUTE. Das Display zeigt höchstens neun Termine je Tag und kürzt lange Titel; „4 VON 6“ bedeutet, dass zwei vorbei sind oder fehlen. Neue Termine erscheinen nach spätestens fünf Minuten, bei Google zusätzlich erst nach dessen Abgleich mit Home Assistant.
