@@ -7,14 +7,17 @@
 namespace akudiko_wake {
 using esphome::micro_wake_word::WakeWordModel;
 
-// Model of "Hey Akudiko", null until the integration has transferred it.
-inline WakeWordModel *okay = nullptr;
+// Models of "Hey Akudiko": the one of the firmware, and the one in use, which can be a
+// newer one from the integration. Both are set at the start of the device.
+inline WakeWordModel *built_in = nullptr, *okay = nullptr;
 
 class Detection {
  public:
-  template<class Detector> void follow(Detector *detector, WakeWordModel *german, WakeWordModel *english) {
+  template<class Detector>
+  void follow(Detector *detector, WakeWordModel *german, WakeWordModel *english, WakeWordModel *akudiko) {
     german_ = german;
     english_ = english;
+    built_in = okay = akudiko;
     const auto received = [this](const auto &event) {
       word_ = event.wake_word;
       average_ = event.average_probability;
@@ -22,7 +25,7 @@ class Detection {
     if constexpr (requires { detector->add_on_wake_word_detected_callback(received); })
       detector->add_on_wake_word_detected_callback(received);
   }
-  bool is_okay() const { return okay && word_ == &okay->get_wake_word(); }
+  bool is_okay() const { return word_ && word_ == &okay->get_wake_word(); }
   std::string text() const {
     const bool german = word_ ? word_ == &german_->get_wake_word() : german_->is_enabled();
     const bool english = word_ ? word_ == &english_->get_wake_word() : english_->is_enabled();

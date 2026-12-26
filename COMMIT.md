@@ -1,5 +1,5 @@
-# fix: transfer of recordings and wake word models
+# feat: "Hey Akudiko" as built-in default wake word
 
-- Encrypt and decrypt transfers in small pieces, because the internal memory of the device is too small for a whole recording or model
-- Limit the length of the recordings of the filter test
-- Log why a transfer has failed on the device and in Home Assistant
+- Include the model for "Hey Akudiko" in the firmware
+- Make "Hey Akudiko" the only default wake word and change existing devices once; "Computer" or both can still be selected
+- Let a model in `/config/dodena_akudiko/` replace the built-in one

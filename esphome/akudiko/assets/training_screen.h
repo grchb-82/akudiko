@@ -7,8 +7,8 @@ namespace akudiko_screens {
 class TrainingScreen : public Screen {
  public:
   TrainingScreen(Display &it, const Fonts &fonts, const State &state, const akudiko_training::Session &session,
-                 bool model, float cutoff)
-      : Screen(it, fonts, state), p_(session), model_(model), cutoff_(cutoff) {}
+                 float cutoff)
+      : Screen(it, fonts, state), p_(session), cutoff_(cutoff) {}
 
   void draw() {
     using akudiko_training::Phase;
@@ -24,7 +24,7 @@ class TrainingScreen : public Screen {
         return words(p_.problem());
       case Phase::ready: {
         const auto &person = p_.persons()[p_.person()];
-        segment_labels(model_ ? "TEST" : "", "START");
+        segment_labels("TEST", "START");
         heading("PERSON", format("%d/%d", p_.person() + 1, int(p_.persons().size())));
         words(upper(cut(font_.value, person.name, right - left)));
         draw_bar(it_, *color_, std::min(10, person.count / 2));
@@ -79,7 +79,6 @@ class TrainingScreen : public Screen {
   }
 
   const akudiko_training::Session &p_;
-  const bool model_;
   const float cutoff_;
 };
 }  // namespace akudiko_screens

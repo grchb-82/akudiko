@@ -22,7 +22,6 @@ static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages
 struct Values {
   float voice_volume{0}, alarm_volume{0}, brightness{0}, cutoff{0}, okay_cutoff{0};  // percent
   std::string wake_word, language, noise_filter;
-  bool okay_model{false};  // "Hey Akudiko" can be recognised
   uint32_t hidden{0};  // bit per hidden page
 };
 

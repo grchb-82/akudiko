@@ -272,7 +272,7 @@
       },
       "wake_word": {
         "title": "Hey Akudiko",
-        "description": "Folder: {folder}. Model available: {model} (✗: not usable, see the Home Assistant log). Recordings: {recordings}. The model consists of hey_akudiko.json and the file named in it. AKUDIKO transfers it to all devices. Recordings contain the voice of the person; record only with their consent.",
+        "description": "Folder: {folder}. Own model: {model} (–: none, the built-in one is used; ✗: not usable, see the Home Assistant log). Recordings: {recordings}. An own model consists of hey_akudiko.json and the file named in it. AKUDIKO transfers it to all devices, where it replaces the built-in one. Recordings contain the voice of the person; record only with their consent.",
         "data": {
           "delete": "Delete recordings"
         }

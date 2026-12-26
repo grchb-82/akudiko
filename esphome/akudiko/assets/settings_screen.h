@@ -24,8 +24,7 @@ class SettingsScreen : public Screen {
       case Item::okay_cutoff: return level("SCHWELLE AKUDIKO", v_.okay_cutoff, "TIPPEN ODER ZIEHEN");
       case Item::wake_word:
         title("AKTIVIERUNGSWORT");
-        words(v_.wake_word == "Computer" ? "COMPUTER" : v_.wake_word == "Hey Akudiko" ? "HEY AKUDIKO" : "BEIDE");
-        return hint(v_.okay_model ? "" : "AKUDIKO: KEIN MODELL");
+        return words(v_.wake_word == "Computer" ? "COMPUTER" : v_.wake_word == "Hey Akudiko" ? "HEY AKUDIKO" : "BEIDE");
       case Item::training:
         title("HEY AKUDIKO");
         words("ANLERNEN");

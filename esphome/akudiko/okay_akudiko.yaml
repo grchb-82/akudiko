@@ -1,8 +1,8 @@
 # Second wake word "Hey Akudiko", loaded by firmware.yaml.
-# The integration keeps its model and transfers it after every start. Without a
-# model "Computer" stays active. On the page "Anlernen" of the settings the device
-# records examples for the training and tests the finished model. The file is named
-# after "Okay Akudiko", the first version of the wake word.
+# Its model belongs to the firmware. If the integration has another one, it transfers it
+# after every start and that one is used. On the page "Anlernen" of the settings the
+# device records examples for the training and tests the model. The file is named after
+# "Okay Akudiko", the first version of the wake word.
 
 globals:
   # Version of the model whose threshold was taken over.
@@ -10,6 +10,22 @@ globals:
     type: uint32_t
     restore_value: true
     initial_value: '0'
+  # Version 0.3.4 has made "Hey Akudiko" the only default; devices are changed once.
+  - id: hey_akudiko_chosen
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+
+esphome:
+  on_boot:
+    # After the stored settings are restored.
+    - priority: -100
+      then:
+        - lambda: |-
+            if (!id(hey_akudiko_chosen)) {
+              id(wake_words).make_call().set_option("Hey Akudiko").perform();
+              id(hey_akudiko_chosen) = true;
+            }
 
 api:
   actions:
@@ -49,7 +65,7 @@ event:
     entity_category: diagnostic
 
 text_sensor:
-  # Version of the loaded model; the integration sends another one if this differs from its own.
+  # Version of the model in use; the integration sends its own one if this differs.
   - platform: template
     id: okay_model_version
     name: AKUDIKO Aktivierungswort Modell
@@ -66,7 +82,7 @@ select:
       - "Computer"
       - "Hey Akudiko"
       - "Computer + Hey Akudiko"
-    initial_option: "Computer + Hey Akudiko"
+    initial_option: "Hey Akudiko"
     restore_value: true
     optimistic: true
     set_action:
@@ -98,13 +114,12 @@ script:
       - lambda: |-
           using akudiko_training::Phase;
           auto &session = akudiko_training::session;
-          const bool model = akudiko_wake::okay != nullptr;
           const auto phase = session.phase();
           if (button == 2) {
             session.close();
             return;
           }
-          if (phase == Phase::ready && button == 0 && model) session.start_test(millis());
+          if (phase == Phase::ready && button == 0) session.start_test(millis());
           else if (phase == Phase::ready && button == 1) session.start(millis());
           else if (phase == Phase::finished && button == 1) session.start(millis());
           else if (phase == Phase::test_done && button == 0) session.start_test(millis());
@@ -188,4 +203,4 @@ interval:
   - interval: 10s
     then:
       - lambda: |-
-          if (!id(okay_model_version).has_state()) id(okay_model_version).publish_state("fehlt");
+          if (!id(okay_model_version).has_state()) id(okay_model_version).publish_state("eingebaut");

@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.3.3**
-- Home Assistant custom integration: **0.3.3**
+- ESPHome desktop firmware: **0.3.4**
+- Home Assistant custom integration: **0.3.4**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -124,7 +124,7 @@ Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und
 
 ### Ansichten per Sprache öffnen
 
-„Computer, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
+„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
 
 Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, z. B. für eigene Automationen.
 
@@ -156,20 +156,22 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.3.3
+## 5. Update auf 0.3.4
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und die AKUDIKOs flashen. Eigene Töne und Modelle erneut darüberkopieren, falls sie dabei ersetzt wurden.
 
+- Das Aktivierungswort ist nach dem Update auf jedem Gerät „Hey Akudiko“. „Computer“ oder beide lassen sich danach wieder auswählen (Abschnitt 6).
+- Das Modell für „Hey Akudiko“ ist jetzt in der Firmware. Ein Modell in `/config/dodena_akudiko/` hat weiter Vorrang; wer das eingebaute verwenden will, löscht dort `hey_akudiko.json`, `okay_akudiko.json` und die zugehörige `.tflite`-Datei und startet die AKUDIKOs neu. Die Aufnahmen können bleiben.
+
 Beim Update von einer Version vor 0.3.2 außerdem beachten:
 
-- Das zweite Aktivierungswort heißt jetzt „Hey Akudiko“. Ein Modell mit dem Namen `okay_akudiko.json` aus 0.3.1 gilt weiter, solange es keine `hey_akudiko.json` gibt.
-- Die Schwelle dafür heißt „Hey Akudiko Erkennungsschwelle“ und wird einmalig neu aus dem Modell übernommen. Die alte Entität „Okay Akudiko Erkennungsschwelle“ kann in Home Assistant gelöscht werden.
+- Das zweite Aktivierungswort heißt „Hey Akudiko“ statt „Okay Akudiko“. Ein Modell `okay_akudiko.json` aus 0.3.1 löschen, sonst hat es Vorrang vor dem eingebauten.
+- Die Schwelle dafür heißt „Hey Akudiko Erkennungsschwelle“ und beginnt mit 50 %. Die alte Entität „Okay Akudiko Erkennungsschwelle“ kann in Home Assistant gelöscht werden.
 - Eigene Aufnahmen mit „Okay Akudiko“ passen nicht zum neuen Wort. Sie lassen sich in den Optionen „Aktivierungswort Hey Akudiko“ löschen.
 
 Beim Update von einer Version vor 0.3.1 außerdem:
 
-1. **Kalender-Erinnerungen:** Termine aus den ausgewählten Kalendern werden 15 Minuten vorher angesagt, ganztägige am Vorabend. Bei Bedarf je Kalender ändern oder ausschalten (Abschnitt 16).
-2. **Aktivierungswort „Hey Akudiko“:** Modell bereitstellen (Abschnitt 17). Bis dahin gilt weiter „Computer“.
+**Kalender-Erinnerungen:** Termine aus den ausgewählten Kalendern werden 15 Minuten vorher angesagt, ganztägige am Vorabend. Bei Bedarf je Kalender ändern oder ausschalten (Abschnitt 16).
 
 Beim Update von einer Version vor 0.3.0 außerdem:
 
@@ -205,7 +207,7 @@ Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber
 
 ### Sprachdialog
 
-Nach „Computer“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitschaftston. Mit dem Ende des Tons erscheint **ICH HÖRE ZU**, ab dann direkt sprechen. Das Mikrofon öffnet schon zur Hälfte des Tons, bei längeren Tönen 0,25 Sekunden vor dem Ende. Vorher steht MOMENT auf dem Display. Ohne Bereitschaftston (Lautstärke 0 %) bleibt das Mikrofon nach „Computer“ an.
+Nach „Hey Akudiko“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitschaftston. Mit dem Ende des Tons erscheint **ICH HÖRE ZU**, ab dann direkt sprechen. Das Mikrofon öffnet schon zur Hälfte des Tons, bei längeren Tönen 0,25 Sekunden vor dem Ende. Vorher steht MOMENT auf dem Display. Ohne Bereitschaftston (Lautstärke 0 %) bleibt das Mikrofon nach dem Aktivierungswort an.
 
 | Hinweis | Bedeutung |
 |---|---|
@@ -243,7 +245,7 @@ In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **
 | Sprachausgabe | 10–100 % |
 | Wecker | 30–100 % |
 | Helligkeit | 10–100 %, im Night Mode dessen eigene Helligkeit |
-| Aktivierungswort | „Computer“, „Hey Akudiko“ oder beide |
+| Aktivierungswort | „Hey Akudiko“ (Vorgabe), „Computer“ oder beide |
 | Computer | Aussprache Deutsch, Englisch oder beide |
 | Schwelle Computer, Schwelle Akudiko | 20–95 %, siehe „Aktivierungswort“ |
 | Hey Akudiko | ÄNDERN öffnet das Anlernen, siehe Abschnitt 17 |
@@ -355,7 +357,7 @@ Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens et
 
 ### Aktivierungswort
 
-Die Auswahl „Aktivierungswort“ legt fest, ob „Computer“, „Hey Akudiko“ oder beide gelten. „Hey Akudiko“ braucht ein eigenes Modell (Abschnitt 17); ohne Modell bleibt „Computer“ aktiv.
+Die Auswahl „Aktivierungswort“ legt fest, ob „Hey Akudiko“ (Vorgabe), „Computer“ oder beide gelten. Beide Modelle sind in der Firmware.
 
 „Computer Modellsprache“ muss zur Aussprache passen:
 
@@ -365,7 +367,7 @@ Die Auswahl „Aktivierungswort“ legt fest, ob „Computer“, „Hey Akudiko�
 | Englisch (US) | Englische Aussprache |
 | Deutsch + Englisch | Beide Aussprachen, mit etwas höherem Risiko für Fehlauslösungen |
 
-Die „Mikrofon Pegelautomatik“ hält die Verstärkung zwischen 36 und 54 dB. Ein einzelnes lautes Geräusch verändert sie nicht. Bei wiederholter Übersteuerung sinkt sie um 6 dB und kehrt in ruhigen Phasen auf mindestens 48 dB zurück. Laufende Gespräche oder Fernsehton im Hintergrund verschlechtern die Erkennung deutlich; den AKUDIKO möglichst nicht neben Lautsprecher stellen. Die Empfindlichkeit lässt sich mit „Computer Erkennungsschwelle“ anpassen: niedriger bei ausbleibender Erkennung, höher bei Fehlauslösungen. Im ESPHome-Log steht bei jeder Erkennung, welches Modell angesprochen hat.
+Die „Mikrofon Pegelautomatik“ hält die Verstärkung zwischen 36 und 54 dB. Ein einzelnes lautes Geräusch verändert sie nicht. Bei wiederholter Übersteuerung sinkt sie um 6 dB und kehrt in ruhigen Phasen auf mindestens 48 dB zurück. Laufende Gespräche oder Fernsehton im Hintergrund verschlechtern die Erkennung deutlich; den AKUDIKO möglichst nicht neben Lautsprecher stellen. Die Empfindlichkeit lässt sich mit „Hey Akudiko Erkennungsschwelle“ und „Computer Erkennungsschwelle“ anpassen: niedriger bei ausbleibender Erkennung, höher bei Fehlauslösungen. Im ESPHome-Log steht bei jeder Erkennung, welches Modell angesprochen hat.
 
 ### Tonfilter
 
@@ -521,7 +523,7 @@ In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder
 
 ### Roter Alarm per Sprache
 
-„Computer, roter Alarm“ löst Rot auf allen AKUDIKOs aus, „Alarm beenden“ setzt jeden Hausalarm zurück. Beides dürfen nur der **Captain und Nummer 1**. Ihre Beacons in den Optionen „Captain und Nummer 1“ auswählen. Entscheidend ist, wessen Beacon dem gefragten AKUDIKO am nächsten ist; ist jemand anderes näher, wird abgelehnt.
+„Hey Akudiko, roter Alarm“ löst Rot auf allen AKUDIKOs aus, „Alarm beenden“ setzt jeden Hausalarm zurück. Beides dürfen nur der **Captain und Nummer 1**. Ihre Beacons in den Optionen „Captain und Nummer 1“ auswählen. Entscheidend ist, wessen Beacon dem gefragten AKUDIKO am nächsten ist; ist jemand anderes näher, wird abgelehnt.
 
 Versteht die Spracherkennung nur etwas Ähnliches wie „Roter Alarm“, z. B. „Roter Lauch“, fragt AKUDIKO den Captain oder Nummer 1: „Roten Alarm auslösen?“ Erst ein deutliches „Ja“ innerhalb von einer Minute löst ihn aus. Zuverlässiger erkannt werden längere Sätze wie „Löse roten Alarm aus“ oder „Alarmstufe Rot“.
 
@@ -619,16 +621,18 @@ Der Hinweis erscheint auf der Uhr, bis der Termin beginnt oder jemand das Displa
 
 ## 17. Aktivierungswort „Hey Akudiko“
 
-Das Modell liegt in Home Assistant und nicht in der Firmware. AKUDIKO überträgt es verschlüsselt an alle Geräte, auch nach deren Neustart. Ein neues Modell braucht kein Flashen.
+Das Modell ist Teil der Firmware (`akudiko/assets/hey_akudiko.json` und `hey_akudiko.tflite`), dafür ist nichts einzurichten. Reagiert ein AKUDIKO auf ähnliche Sätze, die mit „Hey“ beginnen, die Schwelle erhöhen, z. B. auf 65 %.
 
-### Modell bereitstellen
+### Eigenes Modell verwenden
+
+Ein anderes Modell in Home Assistant ersetzt das eingebaute auf allen Geräten, auch nach deren Neustart und ohne Flashen. Die Übertragung ist verschlüsselt.
 
 1. Auf [microwakeword.com](https://microwakeword.com) ein Modell mit deutschen Stimmen erstellen lassen. Deutsche Stimmen lesen „Hey“ oft als „Hee“; `Hay Akudiko` wird richtig gesprochen. Die Lautschrift soll mit `/hˈɛɪ` beginnen.
 2. Die JSON-Datei in `hey_akudiko.json` umbenennen. Die `.tflite`-Datei behält den Namen, der darin unter `model` steht.
-3. Beide Dateien nach `/config/dodena_akudiko/` kopieren.
-4. Nach etwa einer Minute meldet der Sensor „AKUDIKO Aktivierungswort Modell“ statt „fehlt“ eine Versionsnummer. Bei Problemen, z. B. einer fehlenden `.tflite`-Datei, steht der Grund im Protokoll von Home Assistant.
+3. Beide Dateien nach `/config/dodena_akudiko/` kopieren. Den Ordner bei Bedarf anlegen.
+4. Nach etwa einer Minute meldet der Sensor „AKUDIKO Aktivierungswort Modell“ statt „eingebaut“ eine Versionsnummer. Bei Problemen, z. B. einer fehlenden `.tflite`-Datei, steht der Grund im Protokoll von Home Assistant.
 
-Verwendbar sind Modelle der Version 2 mit 10 ms Schrittweite bis 256 KB. Die Schwelle übernimmt AKUDIKO beim ersten Laden aus dem Modell. „Computer“ und „Hey Akudiko“ laufen parallel; reagiert ein Gerät dadurch träge, die Aussprache von „Computer“ auf eine Sprache beschränken.
+Verwendbar sind Modelle der Version 2 mit 10 ms Schrittweite bis 256 KB. Die Schwelle übernimmt AKUDIKO beim ersten Laden aus dem Modell. Sind beide Aktivierungswörter gewählt, laufen ihre Modelle parallel; reagiert ein Gerät dadurch träge, nur eines wählen oder die Aussprache von „Computer“ auf eine Sprache beschränken.
 
 ### Anlernen mit eigenen Aufnahmen
 
@@ -638,7 +642,7 @@ Das Gerät kann nicht selbst trainieren, aber passende Aufnahmen sammeln: Ansich
 2. Zwanzigmal „Hey Akudiko“ sagen, sobald das große Feld rot **SPRICH** zeigt: je fünfmal nah, aus drei Metern, leise und mit Hintergrundgeräusch. Zu leise, übersteuerte oder abgeschnittene Aufnahmen verwirft das Gerät und wiederholt sie.
 3. Die Aufnahmen liegen danach als WAV-Dateien in `/config/dodena_akudiko/aufnahmen/`. Sie lassen sich als „Personal samples“ in einem Trainer wie [microWakeWord Trainer](https://github.com/TaterTotterson/microWakeWord-Trainer-Nvidia-Docker) verwenden, der einen eigenen Rechner braucht. Das neue Modell wie oben bereitstellen.
 
-Ist ein Modell geladen, prüft **TEST** zehn Versuche und schlägt bei zu wenigen Treffern eine niedrigere Schwelle vor; **ÄNDERN** übernimmt sie. Die Schwelle gilt für alle Personen, deshalb vor dem Ändern jede einmal testen lassen.
+**TEST** prüft zehn Versuche und schlägt bei zu wenigen Treffern eine niedrigere Schwelle vor; **ÄNDERN** übernimmt sie. Die Schwelle gilt für alle Personen, deshalb vor dem Ändern jede einmal testen lassen.
 
 ### Datenschutz
 

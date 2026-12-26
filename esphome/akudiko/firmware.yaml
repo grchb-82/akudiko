@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.3.3 — shared firmware package
+# DODENA AKUDIKO Desktop 0.3.4 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -23,6 +23,7 @@ substitutions:
   # Two local manifests with distinct TFLite filenames.
   computer_model: akudiko/assets/computer.json
   computer_en_model: akudiko/assets/computer_en.json
+  hey_akudiko_model: akudiko/assets/hey_akudiko.json
   # Optional first-install defaults. Overrides entered in HA are stored on each device.
   # Leave blank if no source is installed.
   room_temperature_entity: ""
@@ -60,7 +61,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.3.3
+    version: 0.3.4
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -147,7 +148,8 @@ esphome:
               id(tone_scale_converted) = true;
             }
             id(assist_volume_sync_ready) = true;
-            akudiko_wake::detection.follow(id(computer_detector), id(computer_wake_model), id(computer_wake_model_en));
+            akudiko_wake::detection.follow(id(computer_detector), id(computer_wake_model), id(computer_wake_model_en),
+                                           id(hey_akudiko_wake_model));
         - script.execute: sync_assist_volume
         - script.execute: apply_microphone_privacy
         - light.turn_on: backlight
@@ -905,14 +907,13 @@ display:
       } else if (active == View::about) {
         if (akudiko_training::session.active()) {
           akudiko_screens::TrainingScreen(view_target, fonts, state, akudiko_training::session,
-                                          akudiko_wake::okay != nullptr, id(okay_cutoff).state).draw();
+                                          id(okay_cutoff).state).draw();
         } else if (akudiko_comparison::session.active()) {
           akudiko_screens::FilterComparisonScreen(view_target, fonts, state, akudiko_comparison::session,
                                                   id(noise_filter).active_index().value_or(0)).draw();
         } else if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
           values.wake_word = id(wake_words).current_option();
-          values.okay_model = akudiko_wake::okay != nullptr;
           values.okay_cutoff = id(okay_cutoff).state;
           values.voice_volume = id(player).volume * 100.0f;
           values.alarm_volume = id(wake_volume).state;
@@ -1512,6 +1513,8 @@ micro_wake_word:
       id: computer_wake_model_en
       probability_cutoff: 50%
       sliding_window_size: 7
+    - model: ${hey_akudiko_model}
+      id: hey_akudiko_wake_model
   on_wake_word_detected:
     - lambda: |-
         ESP_LOGI("akudiko", "Wake word detected: %s, %s", wake_word.c_str(), akudiko_wake::detection.text().c_str());
@@ -1755,13 +1758,14 @@ script:
                 };
                 const auto words = id(wake_words).current_option();
                 const auto language = id(computer_language).current_option();
-                auto *okay = akudiko_wake::okay;
                 const bool testing = akudiko_training::session.testing();
-                // Without its model, "Hey Akudiko" cannot replace "Computer".
-                const bool computer = !testing && (!okay || words != "Hey Akudiko");
+                const bool computer = !testing && words != "Hey Akudiko", akudiko = testing || words != "Computer";
                 select_model(id(computer_wake_model), computer && language != "Englisch (US)", id(computer_cutoff).state);
                 select_model(id(computer_wake_model_en), computer && language != "Deutsch", id(computer_cutoff).state);
-                if (okay) select_model(okay, testing || words != "Computer", id(okay_cutoff).state);
+                // Only one of the two models for "Hey Akudiko" listens.
+                using akudiko_wake::built_in, akudiko_wake::okay;
+                select_model(built_in, akudiko && okay == built_in, id(okay_cutoff).state);
+                if (okay != built_in) select_model(okay, akudiko, id(okay_cutoff).state);
                 ESP_LOGD("akudiko", "Wake word: %s, Computer: %s", words.c_str(), language.c_str());
             - micro_wake_word.start: {id: computer_detector}
   # Every page change, by swiping or by the select entity.

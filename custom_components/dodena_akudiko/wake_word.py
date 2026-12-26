@@ -1,8 +1,8 @@
-"""Second wake word "Hey Akudiko": its model for all devices, and recordings to train it.
+"""Wake word "Hey Akudiko": an own model for all devices, and recordings to train it.
 
 Everything lies in the folder "dodena_akudiko" of the Home Assistant configuration.
-A device gets the model over an encrypted connection of its own and keeps it in
-memory, so that a new model needs no flashing. Recordings are made only on the page
+The firmware contains a model. A device gets another one over an encrypted connection
+of its own and keeps it in memory, so that a new model needs no flashing. Recordings are made only on the page
 "Anlernen" of a device, arrive the same way and never leave Home Assistant. The page
 "Filtertest" uses the same connection, see filter_comparison.py.
 """

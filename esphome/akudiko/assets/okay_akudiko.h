@@ -78,7 +78,7 @@ template<class Detector> Model finish_fetch(Detector *detector) {
     if (data->allocate(model.size)) {
       std::memcpy(data->get_write_pointer(), exchange.answer(), model.size);
       if (data->validate_and_mark_ready()) {
-        akudiko_wake::okay = nullptr;
+        akudiko_wake::okay = akudiko_wake::built_in;
         detector->remove_runtime_model(model_id);
         auto fresh = std::make_unique<esphome::micro_wake_word::WakeWordModel>(
             model_id, data, uint8_t(model.cutoff), size_t(model.window), "Hey Akudiko", std::vector<std::string>{"de"},

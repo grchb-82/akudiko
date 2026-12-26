@@ -272,7 +272,7 @@
       },
       "wake_word": {
         "title": "Hey Akudiko",
-        "description": "Ordner: {folder}. Modell vorhanden: {model} (✗: nicht verwendbar, Grund im Protokoll von Home Assistant). Aufnahmen: {recordings}. Das Modell besteht aus hey_akudiko.json und der darin genannten Datei. AKUDIKO überträgt es selbst an alle Geräte. Aufnahmen enthalten die Stimme der Person; nur mit ihrem Einverständnis aufnehmen.",
+        "description": "Ordner: {folder}. Eigenes Modell: {model} (–: keines, es gilt das eingebaute; ✗: nicht verwendbar, Grund im Protokoll von Home Assistant). Aufnahmen: {recordings}. Ein eigenes Modell besteht aus hey_akudiko.json und der darin genannten Datei. AKUDIKO überträgt es an alle Geräte, dort ersetzt es das eingebaute. Aufnahmen enthalten die Stimme der Person; nur mit ihrem Einverständnis aufnehmen.",
         "data": {
           "delete": "Aufnahmen löschen"
         }
