@@ -41,6 +41,10 @@ class SettingsScreen : public Screen {
         title("RAUSCHFILTER");
         words("FILTERTEST");
         return hint("ÄNDERN: ÖFFNEN");
+      case Item::phone:
+        title("IPHONE");
+        words("ANLERNEN");
+        return hint("ÄNDERN: ÖFFNEN");
       case Item::screens:
         title("ANZEIGE");
         words("SCREENS");

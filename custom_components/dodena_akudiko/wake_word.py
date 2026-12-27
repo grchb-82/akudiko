@@ -4,7 +4,7 @@ Everything lies in the folder "dodena_akudiko" of the Home Assistant configurati
 The firmware contains a model. A device gets another one over an encrypted connection
 of its own and keeps it in memory, so that a new model needs no flashing. Recordings are made only on the page
 "Anlernen" of a device, arrive the same way and never leave Home Assistant. The page
-"Filtertest" uses the same connection, see filter_comparison.py.
+"Filtertest" uses the same connection, see filter_comparison.py, and so do the keys of iPhones, see phones.py.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ RETRY, REREAD = 60.0, 60.0              # seconds until a model is offered again
 SESSION, TICKET = 900.0, 30.0           # seconds a device may send recordings, or fetch a model
 PATIENCE = 10
 # Layout of a transfer, see transfer.h.
-MODEL, SAMPLE, COMPARISON, PLAYBACK = ord("M"), ord("S"), ord("C"), ord("P")
+MODEL, SAMPLE, COMPARISON, PLAYBACK, PHONE, KEYS = (ord(letter) for letter in "MSCPIK")
 HEADER, NONCE, TAG = 8, 12, 16
 SITUATIONS = ("nah", "entfernt", "leise", "geraeusch")
 RATE, SHORTEST, LONGEST = 16000, 0.4, 3.0        # samples per second, seconds of a recording
@@ -67,8 +67,8 @@ class Ticket:
     kind: int
     cipher: AESGCM
     until: float
-    receive: Callable[[int, bytes], Awaitable[bool]] | None = None      # gets number and content of a recording
-    model: Model | None = None
+    receive: Callable[[int, bytes], Awaitable[int]] | None = None       # gets number and content, returns the answer
+    data: bytes | None = None                                           # model or keys to fetch
     play: Callable[[int, bytes], Awaitable[bytes]] | None = None        # returns a recording to listen to
     used: set[bytes] = field(default_factory=set)      # numbers of the requests, each is accepted once
 
@@ -175,10 +175,14 @@ class WakeWord:
                     or last and last[0] == version and now - last[1] < RETRY or self.recording(pod)):
                 continue
             self.offered[pod] = version, now
-            await self.invite(pod, MODEL, TICKET, self.model.info)
+            await self.invite(pod, MODEL, TICKET, self.model.info, data=self.model.data)
 
     def recording(self, pod: str) -> bool:
         return any(ticket.pod == pod and ticket.kind != MODEL for ticket in self.tickets.values())
+
+    def expected(self, pod: str) -> bool:
+        """Whether a transfer of a device is still possible; a new one would replace it."""
+        return any(ticket.pod == pod and ticket.until > self.clock() for ticket in self.tickets.values())
 
     # Recordings
 
@@ -203,8 +207,8 @@ class WakeWord:
     # Connection
 
     async def invite(self, pod: str, kind: int, duration: float, info: str,
-                     receive: Callable[[int, bytes], Awaitable[bool]] | None = None,
-                     play: Callable[[int, bytes], Awaitable[bytes]] | None = None) -> None:
+                     receive: Callable[[int, bytes], Awaitable[int]] | None = None,
+                     play: Callable[[int, bytes], Awaitable[bytes]] | None = None, data: bytes | None = None) -> None:
         """Tell a device where it may connect to, with a key that only this device gets."""
         address = self.m.calls.address(pod)
         if address is None or self.m.pod_action(pod, TRANSFER_ACTION) is None:
@@ -213,12 +217,11 @@ class WakeWord:
             port = await self.listen()
             host = await self.own_address(address)
             key = secrets.token_bytes(16)
-            self.tickets[address] = Ticket(pod, kind, AESGCM(key), self.clock() + duration, receive,
-                                          self.model if kind == MODEL else None, play)
+            self.tickets[address] = Ticket(pod, kind, AESGCM(key), self.clock() + duration, receive, data, play)
             await self.m.run_pod_action(pod, TRANSFER_ACTION, kind=chr(kind), host=host, port=port, key=key.hex(), info=info)
         except (Denied, HomeAssistantError, OSError, TimeoutError) as err:
             self.tickets.pop(address, None)
-            _LOGGER.warning("Wake word: a device could not be reached: %s", type(err).__name__)
+            _LOGGER.warning("Transfer: a device could not be reached: %s", type(err).__name__)
 
     async def own_address(self, target: str) -> str:
         from homeassistant.components import network
@@ -257,7 +260,7 @@ class WakeWord:
         """One transfer. Header and content are authenticated before anything is done with them."""
         header = await reader.readexactly(HEADER)
         kind, person, size = header[2], header[3], int.from_bytes(header[4:8])
-        limit = {MODEL: 0, PLAYBACK: 1}.get(kind, int(LONGEST * RATE) * 2 + 1)
+        limit = {MODEL: 0, KEYS: 0, PLAYBACK: 1, PHONE: 16}.get(kind, int(LONGEST * RATE) * 2 + 1)
         permitted = ticket.play is not None if kind == PLAYBACK else kind == ticket.kind
         if header[:2] != b"AK" or not permitted or size > limit or ticket.until <= self.clock():
             raise ValueError("unexpected header")
@@ -269,7 +272,7 @@ class WakeWord:
         if kind == PLAYBACK:
             answer = await ticket.play(person, content)
         else:
-            answer = ticket.model.data if ticket.model else bytes((await ticket.receive(person, content),))
+            answer = ticket.data if ticket.data is not None else bytes((await ticket.receive(person, content),))
         reply = secrets.token_bytes(NONCE)
         # The nonce of the request belongs to the answer, so that no older answer can be repeated.
         writer.write(reply + ticket.cipher.encrypt(reply, answer, nonce[:HEADER]))

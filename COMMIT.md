@@ -1,10 +1,9 @@
-# feat: speech volume in decibels, clear voices in calls and learning planning by voice
+# feat: register an iPhone as a beacon by pairing it with an AKUDIKO
 
-- Enter new appointments reliably: always ask the question itself, accept "Ja, trag ein" and similar answers, a repeated call of the language model and other notations of day and time
-- Name the open vocabulary for every usual question about open learning tasks, also with the language model
-- Use a lower microphone gain during calls, raise quiet voices and lower peaks before they are cut off
-- Set the volume of speech from -27 to +12 dB in steps of 3 dB, with 0 dB as default; 80 % in Home Assistant is 0 dB
-- Start the planning of DODENA MATHEMARCH with "Führe die Lernplanung durch", for all children or for one child
-- Play the alarm tone three times with pauses instead of continuously
-- Ask the question for stock bookings itself as well
-- Use new standard sounds for calls, confirmation, red alert, private mode, night mode and switching off the display
+- Add the page "iPhone anlernen" to the settings: choose the person, pair the phone, done
+- Recognize registered iPhones by their identity key although they keep changing their Bluetooth address
+- Hand the key over to the integration, which distributes it to all devices through encrypted transfers
+- Require the authorization code of a person who has one, and take over the rank of captain or Number One only then
+- Report every newly registered iPhone in Home Assistant
+- Accept the key of an iPhone in the beacon dialog as an alternative
+- Follow registered iPhones at the Raspberry Pi anchor as well

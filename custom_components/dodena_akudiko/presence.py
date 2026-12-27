@@ -87,9 +87,12 @@ class Presence:
             stay.unsure, stay.doubted = unsure, None
 
     def person(self, label) -> str | None:
-        """Person to whom the device tracker of a beacon belongs."""
+        """Person to whom an iPhone or the device tracker of a beacon belongs."""
         from homeassistant.components.person import persons_with_entity
         from homeassistant.helpers import entity_registry as er
+        owner = self.c.options.get("beacons", {}).get(label, {}).get("person")
+        if owner and self.c.hass.states.get(owner):
+            return owner
         entity_id = er.async_get(self.c.hass).async_get_entity_id(TRACKER, DOMAIN, tracker_id(label))
         for person in sorted(persons_with_entity(self.c.hass, entity_id)) if entity_id else ():
             if self.c.hass.states.get(person):

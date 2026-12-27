@@ -6,7 +6,7 @@ import uuid
 
 MAX_BEACONS = 10
 ID_LENGTH = 4
-IBEACON = "ibeacon"  # value of "kind"; registrations without it use a BLE MAC
+IBEACON, IPHONE = "ibeacon", "iphone"  # values of "kind"; registrations without it use a BLE MAC
 MEASUREMENT = re.compile(r"([0-9a-f]{4})=(-?\d{1,3}(?:\.\d)?)\Z")
 
 
@@ -28,6 +28,8 @@ def identity(config: dict) -> str:
     """What the pods recognise this beacon by."""
     if config.get("kind") == IBEACON:
         return f"{config['uuid']}/{config['major']}/{config['minor']}"
+    if config.get("kind") == IPHONE:
+        return f"{IPHONE}/{config['irk']}"
     return config["address"]
 
 
@@ -50,14 +52,20 @@ def beacon_ids(beacons: dict) -> dict[str, str]:
     return result
 
 
-def encode_list(beacons: dict) -> str:
-    """Complete list for the pod, e.g. ``1a2b=AABBCCDDEEFF;3c4d=I<16 hex digits>``."""
+def encode_list(beacons: dict, phones: bool = False) -> str:
+    """Complete list for the pod, e.g. ``1a2b=AABBCCDDEEFF;3c4d=I<16 hex digits>;5e6f=P``.
+
+    ``P`` is an iPhone, whose key is transferred separately. Older firmware rejects it.
+    """
     def key(config):
         if config.get("kind") == IBEACON:
             return f"I{ibeacon_key(config):016X}"
+        if config.get("kind") == IPHONE:
+            return "P"
         return config["address"].replace(":", "")
     return ";".join(f"{transfer_id}={key(beacons[label])}"
-                    for transfer_id, label in beacon_ids(beacons).items())
+                    for transfer_id, label in beacon_ids(beacons).items()
+                    if phones or beacons[label].get("kind") != IPHONE)
 
 
 def decode_measurements(value: str, beacons: dict) -> dict[str, float]:

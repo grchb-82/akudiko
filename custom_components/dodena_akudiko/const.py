@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.3.8"  # as in manifest.json
+VERSION = "0.4.0"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -60,6 +60,7 @@ RINGING_ACTION = "akudiko_ringing"
 TRANSFER_ACTION = "akudiko_transfer"
 TRAINING_NAME = "AKUDIKO Anlernen"
 MODEL_NAME = "AKUDIKO Aktivierungswort Modell"
+PHONE_KEYS_NAME = "AKUDIKO iPhone Schluessel"
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts,
 # scenes, groups, device/area targets, configuration or administrative APIs.

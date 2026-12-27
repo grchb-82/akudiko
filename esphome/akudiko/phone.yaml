@@ -1,0 +1,115 @@
+# iPhones as beacons, loaded by firmware.yaml.
+# The page "iPhone anlernen" of the settings pairs a phone once and hands its identity key over
+# to the integration, which gives it to all devices. With it the search for beacons recognises
+# the phone although it keeps changing its address. See phone_pairing.h and phone_keys.h.
+
+text_sensor:
+  # Version of the keys in use; the integration sends them while they differ.
+  - platform: template
+    id: phone_keys_version
+    name: AKUDIKO iPhone Schluessel
+    entity_category: diagnostic
+    update_interval: never
+
+script:
+  # Buttons of the page: 1 bottom left, 2 bottom right.
+  - id: press_phone
+    mode: restart
+    parameters:
+      button: int
+    then:
+      - lambda: |-
+          auto &session = akudiko_phone::session;
+          if (button == 2) session.close();
+          else session.start(esphome::random_uint32() & 0xFFFF, millis());
+      - component.update: screen
+
+  # Keys of the registered phones, announced by the integration as "version,size".
+  - id: fetch_phone_keys
+    mode: single
+    parameters:
+      host: string
+      port: int
+      key: string
+      info: string
+    then:
+      - lambda: |-
+          using namespace akudiko_okay;
+          const size_t comma = info.find(',');
+          const int size = comma == std::string::npos ? 0 : std::atoi(info.c_str() + comma + 1);
+          if (size <= 0 || size > int(akudiko_beacon::max_beacons * akudiko_phone::entry_size) || fetching() ||
+              exchange.state() != akudiko_transfer::State::idle || akudiko_training::session.active() ||
+              akudiko_comparison::session.active() || akudiko_phone::session.uses_bluetooth() ||
+              akudiko_call::session.active() || !begin({host, key, static_cast<uint16_t>(port)}, akudiko_transfer::phone_keys,
+                                                       0, nullptr, 0, size, millis()))
+            return;
+          akudiko_phone::expected_version = info.substr(0, comma);
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using akudiko_okay::exchange;
+          using akudiko_transfer::State;
+          auto &session = akudiko_phone::session;
+          auto &pairing = akudiko_phone::pairing;
+          auto &version = akudiko_phone::expected_version;
+          const uint32_t ms = millis();
+          static bool open = false, handing_over = false;
+          // Alarms, calls and a changed page end the pairing.
+          if (session.active()) {
+            akudiko_settings::menu.touched(ms);
+            if (id(screen_page) != 7 || akudiko_call::session.active() || akudiko_alarm::runtime.ringing ||
+                id(alert_level).current_option() != "Normal" || !id(ha_api).is_connected_with_state_subscription())
+              session.close();
+          }
+          if (session.active() != open) {
+            open = session.active();
+            id(training_request).trigger(open ? "phone" : "end");
+            if (!open) akudiko_phone::target = {};
+            id(screen).update();
+          }
+          // The page was left before the answer came.
+          if (handing_over && !session.active() && !exchange.busy()) {
+            handing_over = false;
+            exchange.close();
+          }
+          struct Hardware {
+            uint32_t now;
+            bool &sending;
+            bool antenna_free() {
+              return !id(akudiko_anchor_scanning) && !akudiko_phone::pairing.running() &&
+                     esphome::esp32_ble::global_ble->is_active() &&
+                     id(akudiko_ble).get_scanner_state() == esphome::esp32_ble_tracker::ScannerState::IDLE;
+            }
+            bool begin(const std::string &name) { return akudiko_phone::pairing.begin(name); }
+            akudiko_phone::Pairing pairing() { return akudiko_phone::pairing.state(); }
+            bool key(akudiko_phone::Key &key) { return akudiko_phone::pairing.key(key); }
+            void end() { akudiko_phone::pairing.end(now); }
+            bool send(int person, const akudiko_phone::Key &key) {
+              if (akudiko_phone::target.host.empty() || exchange.busy()) return false;
+              sending = akudiko_okay::begin(akudiko_phone::target, akudiko_transfer::phone, person, key.data(), key.size(), 1, now);
+              return sending;
+            }
+            int saved() {
+              if (exchange.busy()) return 0;
+              const int answer = exchange.state() == State::done && exchange.answer()[0] ? exchange.answer()[0] : -1;
+              exchange.close();
+              sending = false;
+              return answer;
+            }
+          } hardware{ms, handing_over};
+          if (session.tick(ms, hardware)) id(screen).update();
+          pairing.tick(ms);
+          if (!version.empty() && !exchange.busy()) {
+            if (exchange.state() == State::done)
+              akudiko_phone::keys.load(version, exchange.answer(), exchange.answer_size());
+            exchange.close();
+            version.clear();
+            id(phone_keys_version).publish_state(akudiko_phone::keys.state());
+          }
+  # The integration waits for this state before it sends the keys.
+  - interval: 10s
+    then:
+      - lambda: |-
+          if (!id(phone_keys_version).has_state()) id(phone_keys_version).publish_state(akudiko_phone::keys.state());

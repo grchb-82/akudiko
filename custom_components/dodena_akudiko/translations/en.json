@@ -84,7 +84,7 @@
       },
       "beacon": {
         "title": "Choose beacon",
-        "description": "Edit an existing beacon or register a new one. Choose iBeacon if the transmitter uses UUID, major and minor or changes its MAC.",
+        "description": "Edit an existing beacon or register a new one. Choose iBeacon if the transmitter uses UUID, major and minor or changes its MAC. The easiest way to register an iPhone is directly on an AKUDIKO (Über → settings → iPhone anlernen); entering its key here is the alternative.",
         "data": {
           "beacon": "Beacon"
         }
@@ -98,6 +98,8 @@
           "uuid": "iBeacon UUID",
           "major": "Major (0–65535)",
           "minor": "Minor (0–65535)",
+          "person": "Person",
+          "irk": "Key of the iPhone (IRK)",
           "owner_pod": "Owner AKUDIKO",
           "alarm_pods": "Allowed alarm destination AKUDIKOs",
           "consent": "Consent to measurement",
@@ -106,6 +108,9 @@
           "calibrated": "Calibration confirmed",
           "reference": "RSSI at 1 m (dBm)",
           "exponent": "Path loss exponent"
+        },
+        "data_description": {
+          "irk": "32 hexadecimal digits or Base64. The key is never shown again; an empty field keeps the stored one."
         }
       },
       "calibrate": {
@@ -288,6 +293,7 @@
       "beacon_label": "Beacon ID is invalid or already in use. Lower-case letters, digits, hyphen and underscore are allowed.",
       "beacon_address": "BLE MAC is invalid or already registered (format AA:BB:CC:DD:EE:FF).",
       "beacon_ibeacon": "Invalid or already registered iBeacon. Enter a UUID with 32 hexadecimal digits and major and minor from 0 to 65535.",
+      "beacon_irk": "Invalid or already registered key. Enter 32 hexadecimal digits or Base64 ending with “==”.",
       "beacon_pod": "Select registered AKUDIKOs only.",
       "beacon_consent": "Registration requires consent.",
       "beacon_reference": "RSSI at 1 m must be between -100 and -20 dBm.",
@@ -321,7 +327,8 @@
     "beacon": {
       "options": {
         "new": "Register a new beacon by MAC",
-        "new_ibeacon": "Register a new iBeacon"
+        "new_ibeacon": "Register a new iBeacon",
+        "new_iphone": "Register a new iPhone with its key (IRK)"
       }
     },
     "severity": {

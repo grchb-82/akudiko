@@ -1,17 +1,13 @@
-# DODENA AKUDIKO — Firmware 0.3.8, Integration 0.3.8
-
-## Fixed
-- **New appointments are entered.** An appointment was lost if the language model changed the words of the question or prepared it twice, or if the answer was "Ja, trag ein" instead of a plain "Ja". AKUDIKO now asks the question itself and understands the usual ways to agree. The same applies to stock bookings.
-- **Open learning tasks always include the vocabulary**, for example for "Gibt es noch offene Lernaufgaben?" or "Welche offenen Aufgaben hat Lukas?". AKUDIKO says so if MATHEMARCH does not provide any vocabulary.
-- **Voices in calls no longer distort.** The microphone starts with a lower gain, quiet voices are raised and peaks are lowered before they are cut off.
+# DODENA AKUDIKO — Firmware 0.4.0, Integration 0.4.0
 
 ## New
-- **Volume of speech in decibels.** The display offers -27 to +12 dB in steps of 3 dB. 0 dB is the loudest level without distortion and the default. The steps above it are shown in red.
-- **"Führe die Lernplanung durch"** starts the planning of DODENA MATHEMARCH, "Starte die Lernplanung für Lukas" for one child.
-- **Less intrusive alarm clock.** The alarm tone sounds three times with short pauses, followed by a longer pause.
-- **New standard sounds** for calls, confirmation, red alert, private mode, night mode and switching off the display. They are part of the firmware.
+- **Your iPhone is your beacon.** On any AKUDIKO, open "Über" → MENÜ, go to IPHONE ANLERNEN and press ÄNDERN, choose the person and press START. On the iPhone, open Settings → Bluetooth, tap the name shown on the display and confirm the pairing. No app is needed.
+- **Register once, recognized everywhere.** One AKUDIKO is enough. Home Assistant passes the key on to all others, and to the Raspberry Pi anchor.
+- **Protected registration.** If a person has an authorization code, it has to be spoken at the device first. Only then does the iPhone take over the rank of captain or Number One. Home Assistant shows a notification for every new iPhone.
+- **Private by design.** The key of the iPhone is transferred encrypted and appears neither on the display nor in logs, entities or diagnostics. Withdrawing the consent deletes it from Home Assistant and all devices.
+- **Key entry by hand.** The beacon dialog accepts an existing identity key (IRK) in hexadecimal or Base64 notation.
 
 ## Upgrade notes
-- Update the integration, restart Home Assistant and flash all devices.
-- After flashing, the volume of speech is set to 0 dB once on every device.
-- In Home Assistant, 80 % of the speaker is 0 dB and 100 % is +12 dB. Adjust automations that set this volume.
+- Update the integration, restart Home Assistant and flash all devices. Devices with older firmware do not recognize iPhones.
+- If the captain or Number One registers an iPhone without an authorization code, add the new beacon under "Captain und Nummer 1" in the options.
+- Other ESPHome devices used as anchors do not measure iPhones.

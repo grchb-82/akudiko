@@ -84,7 +84,7 @@
       },
       "beacon": {
         "title": "Beacon auswählen",
-        "description": "Bestehenden Beacon bearbeiten oder einen neuen registrieren. iBeacon wählen, wenn der Sender UUID, Major und Minor verwendet oder seine MAC wechselt.",
+        "description": "Bestehenden Beacon bearbeiten oder einen neuen registrieren. iBeacon wählen, wenn der Sender UUID, Major und Minor verwendet oder seine MAC wechselt. Ein iPhone lässt sich am einfachsten direkt am AKUDIKO anlernen (Über → Einstellungen → iPhone anlernen); die Eingabe seines Schlüssels hier ist die Alternative.",
         "data": {
           "beacon": "Beacon"
         }
@@ -98,6 +98,8 @@
           "uuid": "iBeacon-UUID",
           "major": "Major (0–65535)",
           "minor": "Minor (0–65535)",
+          "person": "Person",
+          "irk": "Schlüssel des iPhones (IRK)",
           "owner_pod": "Zuständiger AKUDIKO",
           "alarm_pods": "Erlaubte Wecker-Ziele",
           "consent": "Einwilligung zur Messung",
@@ -106,6 +108,9 @@
           "calibrated": "Kalibrierung bestätigt",
           "reference": "RSSI bei 1 m (dBm)",
           "exponent": "Pfadverlustexponent"
+        },
+        "data_description": {
+          "irk": "32 Hexadezimalziffern oder Base64. Der Schlüssel wird nie wieder angezeigt; ein leeres Feld behält den gespeicherten."
         }
       },
       "calibrate": {
@@ -288,6 +293,7 @@
       "beacon_label": "Beacon-ID ungültig oder bereits vergeben. Erlaubt sind Kleinbuchstaben, Zahlen, Bindestrich und Unterstrich.",
       "beacon_address": "BLE-MAC ungültig oder bereits registriert (Format AA:BB:CC:DD:EE:FF).",
       "beacon_ibeacon": "iBeacon ungültig oder bereits registriert. UUID mit 32 Hexadezimalziffern, Major und Minor von 0 bis 65535.",
+      "beacon_irk": "Schlüssel ungültig oder bereits registriert. Erlaubt sind 32 Hexadezimalziffern oder Base64 mit „==“ am Ende.",
       "beacon_pod": "Nur registrierte AKUDIKOs auswählen.",
       "beacon_consent": "Ohne Einwilligung ist keine Registrierung möglich.",
       "beacon_reference": "Der RSSI bei 1 m muss zwischen -100 und -20 dBm liegen.",
@@ -321,7 +327,8 @@
     "beacon": {
       "options": {
         "new": "Neuen Beacon mit MAC registrieren",
-        "new_ibeacon": "Neuen iBeacon registrieren"
+        "new_ibeacon": "Neuen iBeacon registrieren",
+        "new_iphone": "Neues iPhone mit Schlüssel (IRK) registrieren"
       }
     },
     "severity": {

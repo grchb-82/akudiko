@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.3.8 — shared firmware package
+# DODENA AKUDIKO Desktop 0.4.0 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -55,6 +55,7 @@ packages:
   okay_akudiko: !include okay_akudiko.yaml
   voice_filter: !include voice_filter.yaml
   filter_comparison: !include filter_comparison.yaml
+  phone: !include phone.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -63,7 +64,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.3.8
+    version: 0.4.0
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -116,6 +117,11 @@ esphome:
     - akudiko/assets/transfer.h
     - akudiko/assets/training.h
     - akudiko/assets/training_screen.h
+    - akudiko/assets/phone_keys.h
+    - akudiko/assets/phone_cipher.h
+    - akudiko/assets/phone_enrolling.h
+    - akudiko/assets/phone_pairing.h
+    - akudiko/assets/phone_screen.h
     - akudiko/assets/filter_playback.h
     - akudiko/assets/filter_comparison.h
     - akudiko/assets/filter_comparison_screen.h
@@ -939,6 +945,8 @@ display:
         } else if (akudiko_comparison::session.active()) {
           akudiko_screens::FilterComparisonScreen(view_target, fonts, state, akudiko_comparison::session,
                                                   id(noise_filter).active_index().value_or(0)).draw();
+        } else if (akudiko_phone::session.active()) {
+          akudiko_screens::PhoneScreen(view_target, fonts, state, akudiko_phone::session).draw();
         } else if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
           values.wake_word = id(wake_words).current_option();
@@ -1180,6 +1188,12 @@ touchscreen:
               else if (menu_next.contains(x,y)) id(press_comparison).execute(0);
               else if (footer_button.contains(x,y)) id(press_comparison).execute(1);
               else akudiko_comparison::session.listen(akudiko_screens::filter_level_at(x, y), millis());
+              return;
+            }
+            if (akudiko_phone::session.active()) {
+              if (action_button.contains(x,y)) id(press_phone).execute(2);
+              else if (footer_button.contains(x,y)) id(press_phone).execute(1);
+              else akudiko_phone::session.next_person(millis());
               return;
             }
             if (!menu.open()) {

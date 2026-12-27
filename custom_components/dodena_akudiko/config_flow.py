@@ -11,7 +11,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
-from .beacons import IBEACON, MAX_BEACONS, identity
+from .beacons import IBEACON, IPHONE, MAX_BEACONS, identity
 from .const import (AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, LIGHT_SWITCHES_OPTION, LOCATION_USERS_OPTION, READ_DOMAINS,
                     SOURCES_OPTION, VOICE_LOG_OPTION)
 from .conversation import own_agent, selectable
@@ -24,10 +24,13 @@ from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
 from .management import LABEL, MAC
 from .nina import ANNOUNCE_FROM
 from .person_steps import PersonSteps
+from .phones import parse_key
 from .wake_word_steps import WakeWordSteps
 
 NEW_BEACON = "new"
 NEW_IBEACON = "new_ibeacon"
+NEW_IPHONE = "new_iphone"
+NEW_KINDS = {NEW_BEACON: None, NEW_IBEACON: IBEACON, NEW_IPHONE: IPHONE}
 
 
 def choices(items: list[tuple[str, str]], *, multiple: bool = False):
@@ -225,11 +228,11 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, config_entries.OptionsFlow)
         if user_input is not None:
             selected = user_input["beacon"]
             self._beacon = selected if selected in beacons else None
-            self._kind = beacons[selected].get("kind") if self._beacon else IBEACON if selected == NEW_IBEACON else None
+            self._kind = beacons[selected].get("kind") if self._beacon else NEW_KINDS.get(selected)
             return await self.async_step_beacon_details()
         return self.async_show_form(step_id="beacon", data_schema=vol.Schema({
             vol.Required("beacon", default=NEW_BEACON): selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[NEW_BEACON, NEW_IBEACON, *sorted(beacons)], translation_key="beacon",
+                options=[*NEW_KINDS, *sorted(beacons)], translation_key="beacon",
                 mode=selector.SelectSelectorMode.DROPDOWN)),
         }))
 
@@ -246,7 +249,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, config_entries.OptionsFlow)
             if self._beacon and not user_input["consent"]:
                 beacons.pop(label, None)
                 return self.async_create_entry(title="", data=options)
-            transmitter = self._transmitter(user_input)
+            transmitter = self._transmitter(user_input, existing)
             errors = self._beacon_errors(label, transmitter, user_input, beacons, assigned)
             if not errors:
                 beacons[label] = {
@@ -261,6 +264,11 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, config_entries.OptionsFlow)
         if self._kind == IBEACON:
             schema.update({vol.Required("uuid"): str, vol.Required("major"): vol.Coerce(int),
                            vol.Required("minor"): vol.Coerce(int)})
+        elif self._kind == IPHONE:
+            schema.update({
+                vol.Optional("person"): entity_selector(["person"]),
+                vol.Optional("irk") if self._beacon else vol.Required("irk"): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, autocomplete="off"))})
         else:
             schema[vol.Required("address")] = str
         schema.update({
@@ -273,17 +281,24 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, config_entries.OptionsFlow)
             vol.Required("reference", default=-59.0): vol.Coerce(float),
             vol.Required("exponent", default=2.0): vol.Coerce(float),
         })
-        suggested = user_input if user_input is not None else {
+        suggested = dict(user_input) if user_input is not None else {
             **existing,
             "alarm_pods": [pod_id for pod_id in existing.get("alarm_pods", []) if pod_id in assigned],
         }
+        # The key of an iPhone is never shown, and an entered one does not return into the form.
+        suggested.pop("irk", None)
         return self.async_show_form(
             step_id="beacon_details", errors=errors,
             description_placeholders={"beacon": self._beacon or "–"},
             data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), suggested))
 
-    def _transmitter(self, user_input):
+    def _transmitter(self, user_input, existing):
         """Identification of the beacon; an empty result is invalid."""
+        if self._kind == IPHONE:
+            # An empty field keeps the key.
+            key = parse_key(entered) if (entered := (user_input.get("irk") or "").strip()) else existing.get("irk")
+            person = {"person": user_input["person"]} if user_input.get("person") else {}
+            return {"kind": IPHONE, "irk": key, **person} if key else {}
         if self._kind != IBEACON:
             address = user_input["address"].strip().upper().replace("-", ":")
             return {"address": address} if MAC.fullmatch(address) else {}
@@ -299,12 +314,14 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, config_entries.OptionsFlow)
     def _beacon_errors(self, label, transmitter, user_input, beacons, assigned):
         """Report the affected field instead of one general error."""
         errors = {}
-        if self._beacon is None and (not LABEL.fullmatch(label) or label in (NEW_BEACON, NEW_IBEACON) or label in beacons):
+        if self._beacon is None and (not LABEL.fullmatch(label) or label in NEW_KINDS or label in beacons):
             errors["label"] = "beacon_label"
         if not transmitter or any(
                 identity(b) == identity(transmitter) and other != label for other, b in beacons.items()):
             if self._kind == IBEACON:
                 errors["uuid"] = "beacon_ibeacon"
+            elif self._kind == IPHONE:
+                errors["irk"] = "beacon_irk"
             else:
                 errors["address"] = "beacon_address"
         if user_input["owner_pod"] not in assigned or not set(user_input.get("alarm_pods", [])) <= assigned.keys():

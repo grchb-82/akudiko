@@ -4,12 +4,13 @@ import logging
 import math
 import re
 from datetime import datetime, timezone
+from functools import lru_cache
 
 from .alarms import STATUS_NAME as ALARM_STATUS, Alarms
 from .alert_question import AlertQuestion
 from .anchors import Anchors, distance
 from .authorization import Authorizations
-from .beacons import IBEACON, decode_measurements, encode_list, ibeacon_payload
+from .beacons import IBEACON, IPHONE, decode_measurements, encode_list, ibeacon_payload
 from .calls import Calls
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .crew import Crew
@@ -25,6 +26,7 @@ from .location import Location
 from .nina import Nina
 from .outcome import Outcomes
 from .personal_reminders import PersonalReminders
+from .phones import Phones
 from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
@@ -74,6 +76,7 @@ class Management:
         self.daylight = Daylight(self)
         self.wake_word = WakeWord(self)
         self.filter_comparison = FilterComparison(self)
+        self.phones = Phones(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -166,7 +169,10 @@ class Management:
             if not config.get("consent"):
                 continue
             if config.get("kind")==IBEACON:
-                self._follow_ibeacon(label,config)
+                self._follow(label,{"manufacturer_id":76,"manufacturer_data_start":[0x02,0x15,*ibeacon_payload(config)]})
+                continue
+            if config.get("kind")==IPHONE:
+                self._follow(label,{},self._phone_filter(config))
                 continue
             address=config.get("address","")
             if not MAC.fullmatch(address):
@@ -180,8 +186,15 @@ class Management:
             except (AttributeError,RuntimeError,ValueError):
                 _LOGGER.warning("Bluetooth anchor callback unavailable")
 
-    def _follow_ibeacon(self,label,config):
-        """Record an iBeacon at the Pi, also after it has changed its address."""
+    @staticmethod
+    def _phone_filter(config):
+        """Whether an address belongs to an iPhone. Every address is calculated only once."""
+        from bluetooth_data_tools import get_cipher_for_irk, resolve_private_address
+        cipher=get_cipher_for_irk(bytes.fromhex(config["irk"]))
+        return lru_cache(maxsize=512)(lambda address: resolve_private_address(cipher,address))
+
+    def _follow(self,label,sender,belongs=lambda address: True):
+        """Record an iBeacon or iPhone at the Pi, also after it has changed its address."""
         from homeassistant.components import bluetooth
         from homeassistant.core import callback
         current={"address":None,"cancel":None}
@@ -192,6 +205,8 @@ class Management:
 
         @callback
         def found(info,_change):
+            if not belongs(info.address):
+                return
             # HA reports only new contents here, so follow the address for every packet.
             if info.address!=current["address"]:
                 stop()
@@ -205,8 +220,7 @@ class Management:
                 current["cancel"]()
             current.update(address=None,cancel=None)
 
-        matcher={"connectable":False,"manufacturer_id":76,
-                 "manufacturer_data_start":[0x02,0x15,*ibeacon_payload(config)]}
+        matcher={"connectable":False,**sender}
         try:
             cancel=bluetooth.async_register_callback(self.c.hass,found,matcher,bluetooth.BluetoothScanningMode.PASSIVE)
         except (AttributeError,RuntimeError,ValueError):
@@ -277,17 +291,18 @@ class Management:
         await self.reminders.update()
         await self.personal_reminders.update()
         await self.daylight.update()
+        await self.phones.update()
         await self.wake_word.update()
         self.filter_comparison.update()
 
     async def _update_summaries(self):
-        beacon_list=encode_list(self.c.options.get("beacons",{}))
+        beacons=self.c.options.get("beacons",{})
         for pod in self.c.options.get("pods",{}):
             # A restarted pod reports "unknown" and receives the list again.
-            await self.sync_text(pod,BEACON_LIST_NAME,beacon_list)
+            await self.sync_text(pod,BEACON_LIST_NAME,encode_list(beacons,self.phones.supported(pod)))
             await self.sync_text(pod,SUMMARY,self.anchor_summary(pod))
         for anchor in self.c.options.get("anchors",{}):
-            await self.sync_text(anchor,BEACON_LIST_NAME,beacon_list)
+            await self.sync_text(anchor,BEACON_LIST_NAME,encode_list(beacons))
 
     def offers(self,pod,domain,name):
         """Whether the firmware of a device has an entity; older versions lack the newest ones."""

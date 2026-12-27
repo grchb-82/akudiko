@@ -7,6 +7,7 @@
 #include <vector>
 #include "filter_playback.h"
 #include "mic_test.h"
+#include "phone_enrolling.h"
 #include "training.h"
 
 // Page "Filtertest" of the settings: records five sentences and shows how many of them the
@@ -191,12 +192,14 @@ class Session {
 inline Session session;
 }  // namespace akudiko_comparison
 
-// Both pages of the settings that record something.
+// Pages of the settings that record something or pair an iPhone.
 namespace akudiko_recording_pages {
-inline bool active() { return akudiko_training::session.active() || akudiko_comparison::session.active(); }
-// Microphone or speaker belong to the page; the wake word has to wait.
+inline bool active() {
+  return akudiko_training::session.active() || akudiko_comparison::session.active() || akudiko_phone::session.active();
+}
+// Microphone, speaker or antenna belong to the page; the wake word has to wait.
 inline bool recording() {
   return akudiko_training::session.recording() || akudiko_comparison::session.recording() ||
-         akudiko_comparison::session.playback.active();
+         akudiko_comparison::session.playback.active() || akudiko_phone::session.uses_bluetooth();
 }
 }  // namespace akudiko_recording_pages

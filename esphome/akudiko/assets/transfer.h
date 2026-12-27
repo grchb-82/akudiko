@@ -15,15 +15,16 @@
 #include <string>
 #include "call_packet.h"
 
-// One encrypted exchange with the integration: a recording is sent and confirmed with one
-// byte, or the model of the wake word or a filtered recording is fetched. Home Assistant passes address and
-// key through the encrypted ESPHome connection. The main loop never waits for the network.
+// One encrypted exchange with the integration: a recording or the key of a phone is sent and
+// answered with one byte, or the model of the wake word, a filtered recording or the keys of
+// the registered phones are fetched. Home Assistant passes address and key through the
+// encrypted ESPHome connection. The main loop never waits for the network.
 //
 // Request: 'A','K', kind, person, size (4 bytes) | nonce | encrypted content | tag
 // Answer:  nonce | encrypted content | tag, bound to the nonce of the request
 namespace akudiko_transfer {
 using akudiko_call::header_size, akudiko_call::nonce_size, akudiko_call::tag_size;
-constexpr uint8_t model = 'M', sample = 'S', comparison = 'C', playback = 'P';
+constexpr uint8_t model = 'M', sample = 'S', comparison = 'C', playback = 'P', phone = 'I', phone_keys = 'K';
 constexpr uint32_t patience_ms = 10000;
 
 // Large buffers belong into the external memory.
@@ -45,6 +46,8 @@ class Buffer {
   }
   void release() {
     if (data_) std::memset(data_, 0, size_);
+    // Without this the compiler would leave out the line above.
+    asm volatile("" : : "r"(data_) : "memory");
     std::free(data_);
     data_ = nullptr;
     size_ = 0;

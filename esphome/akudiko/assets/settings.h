@@ -10,8 +10,8 @@
 namespace akudiko_settings {
 
 enum class Item { voice_volume, alarm_volume, brightness, wake_word, language, cutoff, okay_cutoff, training,
-                  noise_filter, comparison, screens };
-constexpr int item_count = 11;
+                  noise_filter, comparison, phone, screens };
+constexpr int item_count = 12;
 constexpr uint32_t idle_time = 30000;  // ms without a touch until the menu closes
 
 // Names of the pages in the order of akudiko_lcars::page_order.

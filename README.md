@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.3.8**
-- Home Assistant custom integration: **0.3.8**
+- ESPHome desktop firmware: **0.4.0**
+- Home Assistant custom integration: **0.4.0**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -191,7 +191,11 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.3.8
+## 5. Update auf 0.4.0
+
+Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und **alle** AKUDIKOs flashen. Ein AKUDIKO mit älterer Firmware erkennt keine iPhones, seine übrigen Beacons funktionieren weiter. Ein iPhone lässt sich danach am AKUDIKO anlernen (Abschnitt 9).
+
+Beim Update von einer Version vor 0.3.8 außerdem:
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen. Damit die phase6-Vokabeln bei den Lernaufgaben erscheinen, DODENA MATHEMARCH auf 0.2.4 oder neuer aktualisieren.
 
@@ -298,6 +302,7 @@ In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **
 | Hey Akudiko | ÄNDERN öffnet das Anlernen, siehe Abschnitt 17 |
 | Rauschfilter | Aus, Leicht oder Mittel, siehe „Tonfilter“ |
 | Filtertest | ÄNDERN öffnet den Vergleich der Rauschfilter, siehe „Tonfilter“ |
+| iPhone | ÄNDERN öffnet „iPhone anlernen“, siehe Abschnitt 9 |
 | Screens | ÄNDERN öffnet die Liste der Ansichten und schaltet dort jede ein oder aus |
 
 Uhr und Über lassen sich nicht ausblenden. Die Auswahl gilt je Gerät und bleibt nach einem Neustart erhalten.
@@ -528,6 +533,37 @@ Jeder AKUDIKO misst alle 30 Sekunden für fünf Sekunden, bei geöffneter Ortung
 Für den **Raspberry Pi mit HAOS**: In HA Bluetooth aktivieren, dann in AKUDIKO „Raspberry Pi Anker“ den lokalen Adapter anhand seiner Bluetooth-Quelle auswählen, Bereich und gemessene X/Y/Z-Koordinaten eintragen. Das verwendet HA's per-Quell-Advertisement-API, keine zusätzliche ESPHome-Firmware auf dem Pi. Der Pi kann mehrere registrierte Beacon-Adressen sehen. Falls Adapter oder Quelle nicht verfügbar sind, gibt es keine Pi-Messwerte. Alle Anker benötigen Koordinaten im selben Bezugsrahmen in Metern.
 
 Distanzanzeige nur bei kalibriertem Beacon; RSSI-Distanz ist eine Näherung. Für einen Beacon-Wecker werden mindestens vier räumlich nicht koplanare Anker, ausreichend frische zeitlich zusammenhängende Messwerte und eine widerspruchsarme Lösung gefordert. Bei mehrdeutiger Zuordnung oder einem nicht erlaubten nächstgelegenen AKUDIKO wird lokal geweckt. Keine Positionierungshistorie, keine Personenerkennung ohne Einwilligung.
+
+### iPhone anlernen
+
+Ein iPhone wechselt seine Bluetooth-Adresse alle paar Minuten. Nach einer einmaligen Kopplung erkennt AKUDIKO es trotzdem, ohne App und ohne Beacon in der Tasche. Es genügt, ein iPhone an **einem** AKUDIKO anzulernen; alle anderen erhalten den Schlüssel von Home Assistant.
+
+1. Am AKUDIKO in der Ansicht „Über“ **MENÜ** antippen, mit **WEITER** bis **IPHONE ANLERNEN** gehen und **ÄNDERN** antippen.
+2. Wem gehört das iPhone? Durch Antippen die Person wählen, dann **START**.
+3. Am iPhone **Einstellungen → Bluetooth** öffnen und unter „Andere Geräte“ den Namen antippen, den der AKUDIKO anzeigt, z. B. „AKUDIKO 7F3A“. Der Name ist jedes Mal ein anderer, weil iOS bekannte Namen ausblendet. Dafür sind zwei Minuten Zeit.
+4. Am iPhone auf **Koppeln** tippen. Der AKUDIKO zeigt **GEKOPPELT**, das iPhone ist als Beacon registriert, und in Home Assistant erscheint eine Benachrichtigung.
+
+Danach kann der Eintrag „AKUDIKO …“ auf dem iPhone mit „Dieses Gerät ignorieren“ gelöscht werden; die Ortung funktioniert weiter. Das iPhone wird nur bei eingeschaltetem Bluetooth empfangen. Nach einem Gerätewechsel oder wenn das iPhone gelöscht wurde, neu anlernen.
+
+Der neue Beacon heißt nach der Person, z. B. `anna-iphone`, und gehört ihr ohne Gerätetracker. Alles Weitere steht im Beacon-Dialog: kalibrieren, Gerätetracker, Wecker-Ziele. Die Anzeige des Orts übernimmt er von den bisherigen Beacons der Person; hat sie keinen, im Dialog freigeben. Wird die Einwilligung entfernt, löscht das den Schlüssel in Home Assistant und auf allen AKUDIKOs.
+
+| Anzeige | Bedeutung |
+|---|---|
+| ERST CODE SAGEN | Die Person hat einen Autorisierungscode. Code am AKUDIKO sagen (Abschnitt 8) und die Seite neu öffnen |
+| BEACON FEHLT HIER | Wie oben, aber der bisherige Beacon der Person ist nicht hier |
+| RANG IN HA ERGÄNZEN | Captain oder Nummer 1 wurde nicht übernommen, weil niemand autorisiert war. Das iPhone in den Optionen unter **Captain und Nummer 1** ergänzen, sonst gilt sein Besitzer neben dem iPhone nicht mehr als berechtigt |
+| NICHT GEKOPPELT | Am iPhone abgebrochen oder abgelehnt |
+| SCHON VERGEBEN | Das iPhone ist für eine andere Person registriert |
+| LISTE VOLL | Es sind schon zehn Beacons registriert |
+| SPEICHER VOLL | Der AKUDIKO hat zu wenig freien Speicher. Neu starten und wiederholen |
+
+Während der Kopplung pausieren an diesem AKUDIKO das Aktivierungswort und die Beacon-Messung. Alarm, Wecker und Anruf brechen sie ab.
+
+**Schlüssel von Hand eingeben:** Wer den Schlüssel (IRK) schon hat, wählt im Beacon-Dialog „Neues iPhone mit Schlüssel (IRK) registrieren“. Möglich sind 32 Hexadezimalziffern oder die Base64-Form aus der Schlüsselbundverwaltung eines Macs.
+
+**Datenschutz:** Wer den Schlüssel kennt, kann das iPhone überall wiedererkennen. Er wird verschlüsselt übertragen, steht auf den AKUDIKOs nur im Arbeitsspeicher und erscheint weder auf dem Display noch in Protokollen, Entitäten oder Diagnosedaten. Home Assistant speichert ihn in seiner Konfiguration, also auch in dessen Sicherungen. Ein iPhone nur mit dem Einverständnis seines Besitzers anlernen.
+
+iPhones werden von AKUDIKOs und vom Raspberry Pi gemessen, nicht von anderen ESPHome-Geräten wie der Waage.
 
 ### Ortungsansicht einrichten
 

@@ -53,15 +53,21 @@ api:
               id(screen).update();
             } else if (kind == "M" && !akudiko_call::session.active() && !akudiko_recording_pages::active()) {
               if (!fetch(target, info, millis())) ESP_LOGW("akudiko", "Wake word: transfer could not start");
+            } else if (kind == "I") {
+              akudiko_phone::target = target;
+              akudiko_phone::session.receive(info, millis());
+              id(screen).update();
+            } else if (kind == "K") {
+              id(fetch_phone_keys).execute(host, port, key, info);
             }
 
 event:
   # Tells the integration that recordings are wanted, for the training or for the comparison
-  # of the noise filters, or that the page was left.
+  # of the noise filters, that an iPhone shall be registered, or that the page was left.
   - platform: template
     id: training_request
     name: AKUDIKO Anlernen
-    event_types: [begin, end, compare]
+    event_types: [begin, end, compare, phone]
     entity_category: diagnostic
 
 text_sensor:
