@@ -32,7 +32,7 @@ class TasksScreen : public Screen {
     const bool overdue = task.kind == 'o';
     if (reduced) {
       // The minutes stand out if the task is overdue.
-      text(60, y + 20, font_.value, overdue ? signal : color_->value, TextAlign::BASELINE_LEFT,
+      text(60, y + 20, font_.value, overdue ? signal_color : color_->value, TextAlign::BASELINE_LEFT,
            task.minutes.empty() ? "HA" : task.minutes);
       text(94, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(task.subject, available));
       return text(94, y + 29, font_.label, color_->detail, TextAlign::BASELINE_LEFT, shorten(task.activity, available));

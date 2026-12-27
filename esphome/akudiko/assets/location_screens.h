@@ -78,7 +78,7 @@ class LocationScreen : public Screen {
   // A measured position is a target with a white centre; a position derived
   // from the nearest pod is only a ring.
   void target(Pixel p, int radius) {
-    const Color mark = reduced ? signal : color_->primary;
+    const Color mark = reduced ? signal_color : color_->primary;
     it_.circle(p.x, p.y, radius, mark);
     it_.circle(p.x, p.y, radius - 1, mark);
     if (pos_.fix == Fix::measured) it_.filled_circle(p.x, p.y, 2, white);

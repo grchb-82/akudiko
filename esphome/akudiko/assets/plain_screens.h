@@ -55,7 +55,7 @@ class PlainScreen : public Screen {
   std::string temperature() const {
     return s_.climate_ready && std::isfinite(s_.actual) ? decimal(s_.actual) + "°" : "";
   }
-  void head(int y) { middle(y, font_.label, attention() ? signal : color_->detail, attention() ? s_.status : date()); }
+  void head(int y) { middle(y, font_.label, attention() ? signal_color : color_->detail, attention() ? s_.status : date()); }
   void next_alarm(int y) {
     if (s_.next_alarm < 0) return;
     plain_alarm_field = {centre - 50, y - 24, 100, 40};
@@ -72,7 +72,7 @@ class PlainScreen : public Screen {
     const float minutes = s_.minute * 6, hours = (s_.hour % 12) * 30 + s_.minute * 0.5f;
     information(hours, minutes);
     if (!s_.time_valid) return;
-    disc(across(s_.second * 6, 106), down(s_.second * 6, 106), 6.5f, signal);
+    disc(across(s_.second * 6, 106), down(s_.second * 6, 106), 6.5f, signal_color);
     // The wider hand covers the edges of the other one.
     hand(minutes, 88, 5);
     hand(hours, 58, 9);
@@ -103,7 +103,7 @@ class PlainScreen : public Screen {
   }
   void lines(int side, const std::string &first, const std::string &second, bool marked) {
     const auto [x, y] = place(side);
-    text(x, second.empty() ? y + 5 : y - 3, font_.label, marked ? signal : color_->detail, TextAlign::BASELINE_CENTER, first);
+    text(x, second.empty() ? y + 5 : y - 3, font_.label, marked ? signal_color : color_->detail, TextAlign::BASELINE_CENTER, first);
     text(x, y + 16, font_.value, color_->value, TextAlign::BASELINE_CENTER, second);
   }
   void hand(float degrees, float length, float width) {
@@ -117,7 +117,7 @@ class PlainScreen : public Screen {
     constexpr int dots = 10, step = 16;
     for (int i = 0; i < dots; ++i) {
       const bool now = s_.time_valid && i == s_.second / 6;
-      disc(centre - (dots - 1) * step / 2.0f + i * step, 164, now ? 5.5f : 3, now ? signal : color_->bar_off);
+      disc(centre - (dots - 1) * step / 2.0f + i * step, 164, now ? 5.5f : 3, now ? signal_color : color_->bar_off);
     }
     middle(194, font_.value, color_->value, temperature());
     next_alarm(214);
@@ -137,7 +137,7 @@ class PlainScreen : public Screen {
       side_key(142, "MODUS", color_->value);
     }
     if (!s_.climate_notice.empty()) {
-      text(left, 188, font_.label, signal, TextAlign::BASELINE_LEFT, cut(font_.label, s_.climate_notice, 140));
+      text(left, 188, font_.label, signal_color, TextAlign::BASELINE_LEFT, cut(font_.label, s_.climate_notice, 140));
     } else if (target && s_.climate_adjustable && !s_.climate_busy) {
       sign_button(climate_minus, color_->bar_off, false);
       sign_button(climate_plus, color_->value, true);
@@ -147,7 +147,7 @@ class PlainScreen : public Screen {
                       : !target ? "KEIN SOLLWERT" : "NUR ANZEIGE");
     }
     if (s_.climate_switchable) {
-      disc(45, 200, 6, s_.climate_on ? signal : color_->bar_off);
+      disc(45, 200, 6, s_.climate_on ? signal_color : color_->bar_off);
       text(45, 187, font_.label, color_->value, TextAlign::BASELINE_CENTER, s_.climate_on ? "AN" : "AUS");
     }
   }
@@ -160,7 +160,7 @@ class PlainScreen : public Screen {
     constexpr int dots = 11;
     const int current = std::max(0, std::min(dots - 1, int(std::lround(value)) - 15));
     for (int i = 0; i < dots; ++i)
-      disc(left + 4 + i * 13.6f, 124, i == current ? 5.5f : 3, i == current ? signal : color_->bar_off);
+      disc(left + 4 + i * 13.6f, 124, i == current ? 5.5f : 3, i == current ? signal_color : color_->bar_off);
   }
 
   // ---- Voice ---------------------------------------------------------------------
@@ -174,7 +174,7 @@ class PlainScreen : public Screen {
         if (std::hypot(x - centre, y - centre) > 104) continue;
         const bool lit = phase == 1 || phase == 3 ? std::abs(row) <= loudness(column + beat) && std::abs(column) <= 5
                          : phase == 2 ? column == beat * 3 - 4 : false;
-        disc(x, y, lit ? 4.8f : 3, lit ? phase == 3 ? color_->value : signal : color_->bar_off);
+        disc(x, y, lit ? 4.8f : 3, lit ? phase == 3 ? color_->value : signal_color : color_->bar_off);
       }
     middle(200, font_.value, color_->value,
            phase == 1 ? "ICH HÖRE ZU" : phase == 2 ? "VERARBEITUNG" : phase == 3 ? "ANTWORT" : "MOMENT");
@@ -203,7 +203,7 @@ class PlainScreen : public Screen {
   void wake_alarm() {
     it_.fill(ground);
     text(left, 60, font_.label, color_->detail, TextAlign::BASELINE_LEFT, "WECKER");
-    disc(180, 55, 7, signal);
+    disc(180, 55, 7, signal_color);
     text(left, 115, font_.big, color_->value, TextAlign::BASELINE_LEFT, Screen::clock());
     button(snooze_button, color_->bar_off, "5 MIN");
     button(stop_button, color_->value, "STOPP");

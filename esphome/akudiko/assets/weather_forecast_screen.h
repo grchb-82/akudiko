@@ -122,7 +122,7 @@ class ForecastScreen : public WeatherScreen {
   }
   void dot(size_t index, Color color) {
     const int x = akudiko_weather::scan_column(index), y = level(h_[index].temperature);
-    if (reduced) return disc(x, y, 4.5f, signal);
+    if (reduced) return disc(x, y, 4.5f, signal_color);
     it_.filled_circle(x, y, 4, ground);
     it_.filled_circle(x, y, 3, color);
   }

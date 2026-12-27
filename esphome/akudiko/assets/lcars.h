@@ -31,7 +31,7 @@ struct Palette {
 inline Color ground(0, 0, 0);
 // Views without a frame, and the only colour that stands out in them, see skin.h.
 inline bool reduced{false};
-inline Color signal(255, 153, 102);
+inline Color signal_color(255, 153, 102);
 // The night mode exchanges these colours, see night.h.
 inline Color white(255, 255, 255), offline(255, 85, 68), inactive(110, 100, 130);
 inline Color clock_minutes(153, 153, 255);  // minutes of the clock if they have an own line
@@ -148,7 +148,7 @@ inline void draw_dots(Display &it, const Palette &color, int lit, int count) {
   for (int i = 0; i < count; ++i) {
     const bool current = i == lit - 1;
     akudiko_smooth::disc(it, level_bar.x + (i + 0.5f) * step, y, current ? 5.5f : 3.0f,
-                         current ? signal : i < lit ? color.bar : color.bar_off, ground);
+                         current ? signal_color : i < lit ? color.bar : color.bar_off, ground);
   }
 }
 // Level display; `lit` segments of `count` are active.

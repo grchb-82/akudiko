@@ -179,7 +179,7 @@ class Screen {
     // Without a frame there is more space on the right.
     const int end = reduced ? 216 : right;
     const int available = end - left - (note.empty() ? 0 : width(font_.label, note) + 6);
-    const Color color = !reduced ? color_->label : fault_ ? signal : color_->value;
+    const Color color = !reduced ? color_->label : fault_ ? signal_color : color_->value;
     text(left, 70, font_.label, color, TextAlign::BASELINE_LEFT, cut(font_.label, value, available));
     if (!note.empty()) text(end, 70, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, note);
   }
@@ -230,7 +230,7 @@ class Screen {
     text(left, 44, font_.label, color_->detail, TextAlign::BASELINE_LEFT, title);
     text(198, 44, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, corner);
     if (!connection) side_key(104, side, side_active ? color_->value : color_->detail);
-    else if (!side_active) text(32, 109, font_.label, signal, TextAlign::BASELINE_CENTER, side);
+    else if (!side_active) text(32, 109, font_.label, signal_color, TextAlign::BASELINE_CENTER, side);
     bottom_key(131, action, !informs(action));
   }
 
@@ -347,7 +347,7 @@ class Screen {
       const char letter[] = {weekday_name(day)[0], 0};
       it_.print(left + day * 21 + 9, 144, font_.label, on ? color_->value : color_->detail, TextAlign::BASELINE_CENTER,
                 letter, ground);
-      if (on) disc(left + day * 21 + 9, 152, 2.5f, signal);
+      if (on) disc(left + day * 21 + 9, 152, 2.5f, signal_color);
     }
     for (int day = 0; day < 7 && !reduced; ++day)
       it_.filled_rectangle(left + day * 21, 137, 18, 12, days & (1 << day) ? color_->bar : color_->bar_off);

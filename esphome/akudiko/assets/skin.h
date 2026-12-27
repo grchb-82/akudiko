@@ -32,7 +32,7 @@ inline void fill_with(const Colours &c) {
   using namespace akudiko_lcars;
   ground = c.ground;
   white = c.ink;
-  offline = signal = orange = c.signal;
+  offline = signal_color = orange = c.signal;
   inactive = peach = c.field;
   purple = c.middle;
   blue = c.muted;

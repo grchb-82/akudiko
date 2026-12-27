@@ -1,6 +1,6 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.5.0**
+- ESPHome desktop firmware: **0.5.1**
 - Home Assistant custom integration: **0.5.0**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
@@ -191,9 +191,9 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.5.0
+## 5. Update auf 0.5.1
 
-Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen. Beim ersten Kompilieren lädt ESPHome die Schrift Inter herunter.
+Wer Integration 0.5.0 schon installiert hat, kopiert nur `esphome/akudiko/` und flasht alle AKUDIKOs. Alle anderen gehen so vor: Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen. Beim ersten Kompilieren lädt ESPHome die Schrift Inter herunter.
 
 - Das Design bleibt LCARS, bis ein anderes gewählt wird (Abschnitt 6).
 - Für die Haustürklingel die Kamera auswählen und den Klang anlernen (Abschnitt 18).
