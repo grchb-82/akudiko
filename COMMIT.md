@@ -1,7 +1,10 @@
-# fix: name all open vocabulary cards of MATHEMARCH
+# feat: speech volume in decibels, clear voices in calls and learning planning by voice
 
-- Name the cards that are still open today within the daily limit of each collection, also if none of them is assigned to today's plan (requires DODENA MATHEMARCH 0.2.4)
-- Answer "Was ist bei Lukas noch offen?" and similar questions with tasks, homework and vocabulary, without a language model
-- Take all numbers of cards from MATHEMARCH and no longer from phase6
-- Do not show the MATHEMARCH device itself as a child in the learning plan
-- Say so if the vocabulary or the task list cannot be read instead of reporting nothing open
+- Enter new appointments reliably: always ask the question itself, accept "Ja, trag ein" and similar answers, a repeated call of the language model and other notations of day and time
+- Name the open vocabulary for every usual question about open learning tasks, also with the language model
+- Use a lower microphone gain during calls, raise quiet voices and lower peaks before they are cut off
+- Set the volume of speech from -27 to +12 dB in steps of 3 dB, with 0 dB as default; 80 % in Home Assistant is 0 dB
+- Start the planning of DODENA MATHEMARCH with "Führe die Lernplanung durch", for all children or for one child
+- Play the alarm tone three times with pauses instead of continuously
+- Ask the question for stock bookings itself as well
+- Use new standard sounds for calls, confirmation, red alert, private mode, night mode and switching off the display

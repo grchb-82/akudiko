@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.3.5**
-- Home Assistant custom integration: **0.3.7**
+- ESPHome desktop firmware: **0.3.8**
+- Home Assistant custom integration: **0.3.8**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -10,7 +10,7 @@ Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und e
 Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder neuer für die Integration.
 
 1. Den **Inhalt** von `esphome/` in den ESPHome-Konfigurationsordner kopieren. `akudiko/firmware.yaml` lädt alle weiteren Dateien des Ordners selbst.
-2. Diese Dateien sind **nicht im GitHub-Paket** und müssen in `akudiko/assets/` liegen: `wake.wav`, `test-tone.wav`, `computer.json`, `computer_en.json` und die darin genannten TFLite-Modelle. Eigene Töne nach jedem Update erneut darüberkopieren.
+2. Diese Dateien sind **nicht im GitHub-Paket** und müssen in `akudiko/assets/` liegen: `wake.wav`, `test-tone.wav`, `computer.json`, `computer_en.json` und die darin genannten TFLite-Modelle. Die übrigen Töne gehören zur Firmware.
 3. Je Gerät ein kleines YAML-Profil nach dem Muster `akudiko-wohnzimmer.yaml` anlegen, mit eindeutigem Namen und eigenen API- und OTA-Secrets in der privaten `secrets.yaml`. Paket und Assets werden gemeinsam genutzt.
 4. Gerät flashen, in Home Assistant hinzufügen und ihm seinen Bereich zuweisen.
 
@@ -96,7 +96,7 @@ Farben: Rot, Orange, Gelb, Grün, Türkis, Cyan, Blau, Lila, Violett, Magenta, P
 
 Die Befehle gelten für die Wecker des gefragten AKUDIKOs. Die Wochentage bleiben, wie sie eingestellt sind. Klingelt der Wecker deshalb nicht innerhalb von 24 Stunden, nennt der AKUDIKO den Tag. Andere Formulierungen wie „halb acht“ versteht das Sprachmodell.
 
-**Während der Wecker klingelt:** In den Pausen zwischen den Tönen, jeweils etwa vier Sekunden, gilt das Aktivierungswort. Danach schweigt der Wecker, bis die Anfrage beendet ist, höchstens 30 Sekunden.
+**Während der Wecker klingelt:** Der Ton kommt dreimal kurz hintereinander, danach sind etwa vier Sekunden Pause. In dieser Pause gilt das Aktivierungswort. Danach schweigt der Wecker, bis die Anfrage beendet ist, höchstens 30 Sekunden.
 
 | Befehl | Wirkung |
 |---|---|
@@ -191,9 +191,13 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.3.7
+## 5. Update auf 0.3.8
 
-Den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten. AKUDIKOs mit Firmware 0.3.5 müssen nicht geflasht werden. Damit die phase6-Vokabeln bei den Lernaufgaben erscheinen, DODENA MATHEMARCH auf 0.2.4 oder neuer aktualisieren.
+Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen. Damit die phase6-Vokabeln bei den Lernaufgaben erscheinen, DODENA MATHEMARCH auf 0.2.4 oder neuer aktualisieren.
+
+- Die Lautstärke der Sprache steht nach dem Flashen auf jedem AKUDIKO einmalig auf 0 dB. Sie lässt sich danach wie gewohnt ändern (Abschnitt „Lautstärke der Sprache“).
+- Automationen, die die Lautstärke des Lautsprechers setzen, anpassen: 80 % sind jetzt 0 dB, 5 % sind 3 dB.
+- Für Anrufe beide AKUDIKOs flashen.
 
 Beim Update von einer Version vor 0.3.5 außerdem:
 
@@ -285,7 +289,7 @@ In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **
 
 | Eintrag | Bereich |
 |---|---|
-| Sprachausgabe | 10–100 % |
+| Sprachausgabe | −27 bis +12 dB in Schritten von 3 dB |
 | Wecker | 30–100 % |
 | Helligkeit | 10–100 %, im Night Mode dessen eigene Helligkeit |
 | Aktivierungswort | „Hey Akudiko“ (Vorgabe), „Computer“ oder beide |
@@ -339,6 +343,7 @@ Private Mode und Night Mode bleiben nach einem Neustart erhalten. Bei **dunklem 
 - Ohne Antwort endet der Anruf nach 30 Sekunden, ein Gespräch nach 2 Minuten Stille. Ein Alarm beendet den Anruf.
 - Bei einer kurzen Störung steht „SUCHE VERBINDUNG“ auf dem Display; erst nach 20 Sekunden ohne Empfang endet das Gespräch.
 - Bricht ein Anruf ab, nennt der Sensor „AKUDIKO Anruf Diagnose“ auf beiden Geräten Grund, Dauer, Pakete und die längsten Pausen. „AKUDIKO Neustart Grund“ zeigt, ob das Gerät abgestürzt ist. Gesprochenes wird nicht aufgezeichnet.
+- Im Anruf arbeitet das Mikrofon mit fester, geringerer Verstärkung (36 dB), damit nahe Stimmen nicht übersteuern. Leise Stimmen hebt der AKUDIKO danach an. Bei ausgeschalteter „Mikrofon Pegelautomatik“ gilt auch im Anruf der manuelle Wert.
 - Rufton: Substitution `call_sound`, Lautstärke „Anrufton Lautstaerke“. Ein Anruf ist wie ein Alarm auch bei stumm geschaltetem Lautsprecher hörbar.
 
 ### Ortung
@@ -368,6 +373,18 @@ Nach oben oder unten wischen wechselt auf der Uhr zwischen vier Ansichten. Jeder
 
 In den drei großen Ansichten steht der Profilname nicht. Fehlt die Verbindung zu Home Assistant, wird ein sonst blaues Feld rot, und es erscheint OFFLINE.
 
+### Lautstärke der Sprache
+
+Der Regler gilt für Antworten, Durchsagen, Medien und Anrufe. 0 dB ist die Vorgabe und die lauteste Stufe ohne Verzerrung. Darüber verstärkt der AKUDIKO zusätzlich, das kann verzerren; diese Stufen sind auf dem Display rot. Im Anruf werden laute Spitzen vorher abgesenkt, sodass die Stimme lauter wird, ohne abgeschnitten zu werden.
+
+| Display | „Lautsprecher“ in Home Assistant |
+|---|---|
+| +12 dB | 100 % |
+| +6 dB | 90 % |
+| 0 dB | 80 % |
+| −6 dB | 70 % |
+| −27 dB | 35 % |
+
 ### Lautstärke der Signaltöne
 
 Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klingt etwa halb so laut.
@@ -385,7 +402,7 @@ Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klin
 | Alarm Gelb Lautstaerke | 30–100 % | 100 % |
 | Alarm Rot Lautstaerke | 50–100 % | 100 % |
 
-Bei 0 % ist der Ton aus. Die Lautstärke des Lautsprechers in Home Assistant gilt für Medien, Durchsagen und Sprachantworten. Eine Stummschaltung unterdrückt Bereitschafts-, Bestätigungs- und Fehlerton, nicht aber Wecker und Hausalarm.
+Bei 0 % ist der Ton aus. Eine Stummschaltung unterdrückt Bereitschafts-, Bestätigungs- und Fehlerton, nicht aber Wecker und Hausalarm.
 
 ### Begrüßung nach dem Einschalten
 
@@ -584,7 +601,7 @@ Während eines Alarms hört der AKUDIKO nicht auf das Aktivierungswort. Zum Spre
 
 Ein Beacon zeigt nur, dass jemand in der Nähe ist, nicht wer spricht. iBeacons lassen sich nachahmen. Die Regel ist eine Bediensperre im Haushalt, kein Zugangsschutz.
 
-Die mitgelieferten roten und gelben Töne, der Warnton, der Bestätigungston sowie die Töne für Private Mode, Night Mode und Display aus sind eigene Signale. Eigene vorhandene Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound`, `confirm_sound`, `private_sound`, `night_sound`, `display_off_sound` und `warning_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Der Weckton `alarm.wav` stammt vom Betreiber und ist kein eigenes Signal des Projekts; vor einer Veröffentlichung die Nutzungsrechte klären. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.
+Die Töne für Alarm, Warnung, Bestätigung, Anruf, Wecker, Private Mode, Night Mode und Display aus gehören zur Firmware. Andere Audiodateien können über Profilsubstitutionen `red_alert_sound`, `yellow_alert_sound`, `confirm_sound`, `private_sound`, `night_sound`, `display_off_sound` und `warning_sound` (WAV, 16 kHz, Mono, 16 Bit) konfiguriert werden. Der Weckton `alarm.wav` stammt vom Betreiber und ist kein eigenes Signal des Projekts; vor einer Veröffentlichung die Nutzungsrechte klären. Der Hausalarm ist eine zusätzliche Anzeige/Tonausgabe, kein Ersatz für eigenständig funktionierende geprüfte Rauchwarnmelder oder eine verlässliche Notbeleuchtung. Bei Strom-, WLAN-, HA- oder Hardwareausfall ist die Zusatzfunktion nicht garantiert.
 
 ## 12. Amtliche Warnungen (NINA)
 
@@ -624,7 +641,7 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 | KATHARCH | „Wann wurde das Bad gewischt?“, „Reinige die Küche“, „Sauge das Bad“ | jeder |
 | Home Inventory ab 0.1.16 | „Wie viel Waschpulver ist noch da?“ | jeder |
 | SCALOS | „Wie viel Weichspüler ist noch da?“ | jeder |
-| MATHEMARCH | „Was muss Lukas heute lernen?“, „Was ist bei Lukas noch offen?“, „Welche Aufgaben sind noch offen?“, „Wie viele Vokabeln sind bei Lukas offen?“ | jeder |
+| MATHEMARCH | „Was muss Lukas heute lernen?“, „Was ist bei Lukas noch offen?“, „Welche Lernaufgaben sind noch offen?“, „Wie viele Vokabeln sind bei Lukas offen?“, „Führe die Lernplanung durch“ | jeder |
 | phase6 | Übungszeit und Übungstage, nur über das Sprachmodell; Kartenzahlen kommen aus MATHEMARCH | jeder |
 | Hot Water Heat Pump | „Ist noch genug warmes Wasser da?“ | jeder |
 | Zyxel | „Gibt es neue Geräte im WLAN?“ | Captain und Nummer 1, mit Code |
@@ -633,6 +650,10 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 Diese Sätze beantwortet AKUDIKO selbst. Andere Formulierungen übernimmt das Sprachmodell und erhält dafür die nötigen Werte, auch die aus SOMA. Noten, Kenntnisstand und persönliche Rückmeldungen aus MATHEMARCH sowie Hardware- und IP-Adressen aus Zyxel werden nie weitergegeben.
 
 **Reinigung:** Räume heißen wie in KATHARCH oder wie ihr Bereich. Kann der Roboter nicht sofort starten, sagt AKUDIKO, dass der Raum vorgemerkt ist. Privatquartiere lassen sich nur von innen oder mit Autorisierung reinigen (Abschnitt 8). Nur Saugen oder nur Wischen setzt im Raumprofil von KATHARCH eine feste Reinigungsart voraus.
+
+**Lernplanung:** „Führe die Lernplanung durch“ oder „Starte die Lernplanung für Lukas“ löst in MATHEMARCH dasselbe aus wie die Taste „Lernplanung jetzt ausführen“. Der Bestätigungston kommt, wenn sie fertig ist. Dauert sie länger als acht Sekunden, sagt AKUDIKO, dass sie läuft; scheitert sie, nennt er die Quelle, die nicht erreichbar war. Neue Werte erscheinen nach spätestens einer Minute.
+
+**Offene Aufgaben:** Die Antwort enthält Lernaufgaben, Hausaufgaben und Vokabeln, bei jeder üblichen Formulierung und auch über das Sprachmodell. Sagt AKUDIKO „MATHEMARCH nennt keine Vokabeln“, fehlt dort die Zuordnung der Kinder zu phase6 oder MATHEMARCH ist älter als 0.2.4.
 
 **Vorrat buchen:** „Ich habe eine Packung Waschpulver verbraucht“ oder „Buche zwei Packungen Reis ein“. AKUDIKO nennt Artikel, Menge und Lagerort und fragt nach. Gebucht wird nur nach einem deutlichen „Ja“ am selben Gerät innerhalb von einer Minute, jeder andere Satz bricht ab. Artikel mit Haltbarkeitsdatum oder Charge direkt in Home Inventory einbuchen. Bestellen und Löschen sind nicht möglich. Buchen setzt ein Sprachmodell voraus.
 
@@ -649,7 +670,7 @@ In den Optionen **Familienkalender** die Kalender auswählen, die jeder hören u
 | „Was habe ich morgen vor?“ | Mit den eigenen Kalendern, nach dem Autorisierungscode |
 | „Trag am Dienstag um 14:30 Uhr Zahnarzt ein“ | Bereitet einen Termin vor und fragt nach |
 
-**Termine eintragen:** Unter „Kalender für neue Termine“ den Kalender wählen. Er muss Einträge annehmen; die Integration Google Kalender braucht dafür Lese- und Schreibzugriff. AKUDIKO nennt Titel, Tag, Uhrzeit und Dauer und trägt erst nach einem deutlichen „Ja“ innerhalb von einer Minute ein. Ohne Uhrzeit gilt der ganze Tag, ohne Dauer eine Stunde. Überschneidungen im selben Kalender nennt er vorher. Ändern und Löschen geht nur im Kalender selbst. Eintragen setzt ein Sprachmodell voraus.
+**Termine eintragen:** Unter „Kalender für neue Termine“ den Kalender wählen. Er muss Einträge annehmen; die Integration Google Kalender braucht dafür Lese- und Schreibzugriff. AKUDIKO nennt Titel, Tag, Uhrzeit und Dauer und fragt „Soll ich das eintragen?“. Eingetragen wird nach „Ja“, „Ja, trag ein“ oder „Eintragen“ innerhalb von einer Minute, jeder andere Satz bricht ab. Ohne Uhrzeit gilt der ganze Tag, ohne Dauer eine Stunde. Überschneidungen im selben Kalender nennt er vorher. Ändern und Löschen geht nur im Kalender selbst. Eintragen setzt ein Sprachmodell voraus.
 
 **Ansicht „Kalender“:** Hoch oder runter wischen oder das Feld unten links wechselt zwischen HEUTE und WOCHE.
 

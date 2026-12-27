@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
-from datetime import date, datetime, time as day_time, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 import logging
 import re
 import time
@@ -15,7 +15,7 @@ from .const import CALENDAR_NAME, CALENDARS_OPTION, CONFIRMED, NEW_EVENTS_OPTION
 from .dodena.values import WEEKDAYS, listing, plain, spoken_day, words
 from .location import clean
 from .nina import printable
-from .periods import InvalidPeriod, local_time
+from .periods import InvalidPeriod, PastDay, day_and_time, local_time
 from .refusal import Refusal
 
 _LOGGER = logging.getLogger(__name__)
@@ -26,6 +26,8 @@ TIMEOUT = 10
 SHOWN_DAYS, MAX_SHOWN, MAX_TEXT = 7, 9, 250      # texts of the display; an ESPHome text accepts 255 bytes
 SEARCH_DAYS, MAX_SPOKEN = 90, 8
 CONFIRM_WITHIN = 60.0
+USUAL_LENGTH, LONGEST = 60, 24 * 60       # minutes
+ONE_BY_ONE = "Ich kann nur einen Termin auf einmal eintragen."
 QUESTION = "Soll ich das eintragen?"
 NO_CALENDAR = "In den AKUDIKO-Optionen ist noch kein Kalender ausgewählt."
 NO_TARGET = Refusal("In den AKUDIKO-Optionen ist kein Kalender für neue Termine ausgewählt.", "KEIN KALENDER")
@@ -47,6 +49,7 @@ class Event:
 class Proposal:
     data: dict
     until: float
+    text: str           # the whole question
 
 
 def local(value: str) -> tuple[datetime, bool]:
@@ -225,18 +228,18 @@ class FamilyCalendar:
         calendar = self.target()
         if calendar is None:
             return NO_TARGET
-        if self.pending(pod):
-            return "Bitte immer nur einen Termin auf einmal eintragen."
-        name, where = plain(title), plain(place or "", 60)
-        try:
-            when = date.fromisoformat(day)
-            at = day_time.fromisoformat(begin) if begin else None
-        except ValueError:
-            return "Für welchen Tag und welche Uhrzeit soll ich den Termin eintragen?"
+        name, where = plain(title or ""), plain(place or "", 60)
+        when, at = day_and_time(day, begin)
         today = dt_util.now().date()
-        length = 60 if minutes is None else minutes
-        if not name or not 0 < length <= 24 * 60 or not today <= when <= today + timedelta(days=750):
-            return "Diesen Termin kann ich so nicht eintragen. Er muss in der Zukunft liegen."
+        length = self.length(minutes)
+        if not name:
+            return "Wie soll der Termin heißen?"
+        if length is None:
+            return "Ein Termin kann höchstens 24 Stunden dauern."
+        if when < today:
+            raise PastDay("day in the past")
+        if when > today + timedelta(days=750):
+            return "Diesen Termin kann ich nicht eintragen. Er muss in den nächsten zwei Jahren liegen."
         data = {"entity_id": calendar, "summary": name, **({"location": where} if where else {})}
         text = f"{name} {spoken_day(when)}"
         if (when - today).days >= 2:
@@ -254,9 +257,27 @@ class FamilyCalendar:
             text += f" um {spoken_time(start)}, {spoken_length(length)}"
             others = [event.title for event in await self.events([calendar], when, 1)
                       if not event.whole_day and event.start < end and event.end > start]
-        self.open[pod] = Proposal(data, self.clock() + CONFIRM_WITHIN)
         warning = f"Zu dieser Zeit steht schon {listing(others[:3])} im Kalender. " if others else ""
-        return f"{warning}{text}{f', {where}' if where else ''}. {QUESTION}".replace("..", ".")
+        question = f"{warning}{text}{f', {where}' if where else ''}. {QUESTION}".replace("..", ".")
+        if (first := self.asked(pod)) is None:
+            self.open[pod] = Proposal(data, self.clock() + CONFIRM_WITHIN, question)
+        elif self.open[pod].data != data and not first.startswith(ONE_BY_ONE):
+            # The model may repeat its call; only another appointment has to wait.
+            self.open[pod] = replace(self.open[pod], text=f"{ONE_BY_ONE} {first}")
+        return self.open[pod].text
+
+    @staticmethod
+    def length(minutes: object) -> int | None:
+        """Duration in minutes, or None if it is too long. Without a usable duration it is an hour."""
+        try:
+            value = round(float(minutes))
+        except (TypeError, ValueError, OverflowError):
+            return USUAL_LENGTH
+        return USUAL_LENGTH if value <= 0 else value if value <= LONGEST else None
+
+    def asked(self, pod: str) -> str | None:
+        """The whole question that waits for an answer."""
+        return self.open[pod].text if self.pending(pod) else None
 
     def pending(self, pod: str) -> bool:
         proposal = self.open.get(pod)

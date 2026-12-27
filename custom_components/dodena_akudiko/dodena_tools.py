@@ -118,6 +118,18 @@ class CleanTool(DodenaTool):
         return None if result == CONFIRMED else {"say": result}
 
 
+class PlanLearningTool(DodenaTool):
+    name = "akudiko_plan_learning"
+    description = ("Only on explicit request, let MATHEMARCH make the learning plan now. Set child only if the user named one. "
+                   "It neither answers what has to be learned nor adds appointments.")
+    parameters = vol.Schema({vol.Optional("child"): str})
+    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
+
+    async def ask(self, pod, args):
+        result = await self.dodena.source("mathemarch").plan(pod, args.get("child"))
+        return None if result == CONFIRMED else {"say": result}
+
+
 class BookTool(DodenaTool):
     name = "akudiko_book"
     description = (
@@ -151,6 +163,8 @@ class DodenaAPI(AkudikoAPI):
         if "katharch" in sources:
             tools.append(CleanTool)
             text += PROMPT_CLEAN
+        if "mathemarch" in sources:
+            tools.append(PlanLearningTool)
         if "inventory" in sources:
             tools.append(BookTool)
             text += PROMPT_BOOK

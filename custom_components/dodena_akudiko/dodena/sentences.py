@@ -1,7 +1,7 @@
 """Fixed German questions to the DODENA integrations that need no language model."""
 import re
 
-from ..sentences import words
+from ..sentences import is_question, words
 from .katharch import ALL_ROOMS
 
 EVERYWHERE = {"alles", "alle räume", "alle zimmer", "überall", "das ganze haus", "ganze haus", "die ganze wohnung"}
@@ -24,6 +24,15 @@ STUDY = re.compile(r"was (?:muss|soll) (?P<child>\S+(?: \S+)??)(?: heute)?(?: no
 CHILD = r"(?P<child>\S+(?: \S+)??)"
 NOW = r"(?: heute| noch)*"
 TASKS = r"(?:lern|haus|schul)?aufgaben"
+LEARNING_PLAN = r"(?:die |den |eine |eine neue |unsere )?lern ?-?plan(?:ung)?"
+FOR = rf"(?: (?:für|von) {CHILD})?"
+AGAIN = r"(?: (?:neu|noch einmal|nochmal|erneut|sofort|gleich))*"
+PLAN = tuple(re.compile(rf"(?:kannst du |könntest du |würdest du )?{pattern}") for pattern in (
+    rf"(?:führe?|mache?) {LEARNING_PLAN}{FOR}{AGAIN}(?: (?:durch|aus))?",
+    rf"(?:starte?|aktualisiere?|erneuere?|wiederhole?|erstelle?) {LEARNING_PLAN}{FOR}{AGAIN}",
+    rf"(?:löse?|stoße?) {LEARNING_PLAN}{FOR}{AGAIN} (?:aus|an)",
+    rf"{LEARNING_PLAN}{FOR}{AGAIN} (?:durchführen|ausführen|starten|aktualisieren|erneuern|wiederholen|erstellen|machen)",
+))
 OPEN_WORK = tuple(re.compile(pattern) for pattern in (
     rf"was ist{NOW} (?:bei|für|von) {CHILD}{NOW} offen",
     rf"was (?:hat|habe) {CHILD}{NOW} (?:offen|zu tun|zu lernen|zu erledigen)",
@@ -37,6 +46,13 @@ OPEN_CARDS = tuple(re.compile(pattern) for pattern in (
     rf"(?:welche|wie ?viele?) vokabeln (?:hat|habe) {CHILD}{NOW} (?:offen|fällig)",
     rf"(?:welche|wie ?viele?) vokabeln (?:muss|soll) {CHILD}{NOW} (?:lernen|wiederholen|üben)",
 ))
+# Every other way to ask for open tasks and vocabulary, e.g. "Gibt es noch offene Lernaufgaben?"
+LEARNING_TOPIC = re.compile(r"\b(?:(?P<cards>vokabeln?)|(?:lern|haus|schul)?[ -]?aufgaben?)\b")
+STILL_TO_DO = re.compile(r"\b(?:offene?n?|fällige?n?|noch|übrig|heute|aktuellen?|gibt|hat|habe|haben|muss|müssen|soll|sollen|"
+                         r"stehen|steht|zu)\b")
+OTHER_MATTER = re.compile(r"\b(?:gestern|morgen|übermorgen|\w*woche|\w*wochenende|monat|letzte\w*|wann|warum|wieso|lange|minuten|"
+                          r"erledigt|geschafft|fertig|gelernt|gemacht|geübt|wiederholt|heißt|bedeutet|trage?|erinnere?|lösche?)\b")
+LIST_THEM = re.compile(r"(?:nenne?|zeige?|sage?|lies|offene)\b")
 HOT_WATER = tuple(re.compile(pattern) for pattern in (
     rf"(?:ist|haben wir|gibt es){STILL} genug warm(?:es ?)?wasser(?: da| zum duschen)?",
     rf"wie ?viel warm(?:es ?)?wasser (?:ist|haben wir|gibt es){STILL}(?: da| übrig)?",
@@ -56,19 +72,28 @@ OWN_VALUES = (
 )
 # "Wie viel Uhr haben wir?" is no question about the stock.
 NO_ARTICLE = {"uhr", "grad", "zeit", "geld", "tage", "wochen", "monate", "stunden", "minuten", "prozent", "personen", "strom"}
-YES = {"ja", "ja gerne", "ja buchen", "ja buche das", "buchen", "buche das", "jawohl", "genau", "ok", "okay", "ja mach das",
-       "mach das", "ja genau"}
-
+AGREED = r"(?:ja|jo|jep|jap|jawohl|genau|klar|richtig|korrekt|stimmt|passt|ok|okay|gerne|natürlich|auf jeden fall)"
+ORDER = r"(?:mache? (?:das|es)|buchen?(?: das| es)?)"
+YES = re.compile(rf"{AGREED}(?: (?:{AGREED}|{ORDER}|danke|das ist (?:richtig|gut)|das (?:stimmt|passt)))*|{ORDER}")
 NO = {"nein", "nein danke", "nein nicht buchen", "nicht buchen", "abbrechen", "stopp", "stop"}
 
 
 def confirmed(text: str) -> bool:
     """Only a clear yes confirms a booking."""
-    return words(text) in YES
+    return YES.fullmatch(words(text)) is not None
 
 
 def declined(text: str) -> bool:
     return words(text) in NO
+
+
+def open_topic(sentence: str) -> str | None:
+    """Question about what the children still have to do today."""
+    if not (topic := LEARNING_TOPIC.search(sentence)) or not (is_question(sentence) or LIST_THEM.match(sentence)):
+        return None
+    if not STILL_TO_DO.search(sentence) or OTHER_MATTER.search(sentence):
+        return None
+    return "open_cards" if topic["cards"] else "still_open"
 
 
 def command(text: str) -> tuple | None:
@@ -84,11 +109,13 @@ def command(text: str) -> tuple | None:
         return "hot_water", "enough"
     if match := STUDY.fullmatch(sentence):
         return "mathemarch", "study", match["child"]
-    for patterns, question in (OPEN_WORK, "still_open"), (OPEN_CARDS, "open_cards"):
+    for patterns, question in (PLAN, "plan"), (OPEN_WORK, "still_open"), (OPEN_CARDS, "open_cards"):
         for pattern in patterns:
             if match := pattern.fullmatch(sentence):
                 child = match.groupdict().get("child")
-                return "mathemarch", question, "ich" if child == "mir" else child
+                return "mathemarch", question, "ich" if child in ("mir", "mich") else child
+    if topic := open_topic(sentence):
+        return "mathemarch", "about", topic, sentence
     if NEW_DEVICES.fullmatch(sentence):
         return "network", "new_devices"
     if SLEEP.fullmatch(sentence):

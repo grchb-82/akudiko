@@ -157,6 +157,7 @@ interval:
             void start_mic() { id(mic).start(); }
             void stop_mic() { id(mic).stop(); }
             bool mic_stopped() { return id(mic).is_stopped(); }
+            float speaker_db() { return akudiko_tone::db_from_volume(id(player).volume); }
             size_t play(const uint8_t *data, size_t size) {
               id(call_speaker).set_audio_stream_info(esphome::audio::AudioStreamInfo(16, 1, 16000));
               return id(call_speaker).play(data, size);

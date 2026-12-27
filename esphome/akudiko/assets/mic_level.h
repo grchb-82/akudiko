@@ -116,6 +116,9 @@ constexpr int automatic_maximum_db = 54;
 // is ignored; a loudly repeated wake word is one short overload per attempt.
 constexpr int overload_windows = 2;
 constexpr float overload_clip_percent = 0.1f;
+// In a call people speak close to the device. The lower gain keeps loud voices intact;
+// call_level.h raises quiet ones afterwards.
+constexpr int call_db = 36;
 // Return towards initial_db after this time without overload.
 constexpr uint32_t recovery_ms = 10000;
 struct Gain { uint8_t pga, adc; };  // 3 dB/PGA step, 6 dB/ADC step
@@ -157,23 +160,26 @@ class AutoGain {
   int gain_db() const { return applied_db_; }  // -1 until hardware confirmation
   Statistics last_window() const { return last_; }
 
-  // Main-loop only. safe=false while any speaker/audio announcement is active.
+  // Main-loop only. safe=false while any speaker/audio announcement is active. A call
+  // has a fixed gain, which must also be set while its ring tone or speech is played.
   // Never start, stop, replace or mute the microphone to tune the gain.
   template<class Codec>
   Result tick(Codec &codec, uint32_t now, bool automatic, float manual,
-              bool capturing, bool safe) {
+              bool capturing, bool safe, bool call = false) {
     const auto window = meter.take();
-    if (!automatic || automatic != previous_auto_) {
-      desired_db_ = automatic ? initial_db : manual_db(manual);
+    call = call && automatic;
+    if (!automatic || automatic != previous_auto_ || call != previous_call_) {
+      desired_db_ = call ? call_db : automatic ? initial_db : manual_db(manual);
       low_windows_ = 0;
       loud_windows_ = 0;
     }
     previous_auto_ = automatic;
-    if (!safe) { low_windows_ = 0; loud_windows_ = 0; return Result::unchanged; }
+    previous_call_ = call;
+    if (!safe && !call) { low_windows_ = 0; loud_windows_ = 0; return Result::unchanged; }
     if (capturing && window.samples >= 3200) last_ = window;
     else if (!capturing) { low_windows_ = 0; loud_windows_ = 0; last_ = {}; }
 
-    if (applied_db_ >= 0 && automatic && desired_db_ == applied_db_ &&
+    if (applied_db_ >= 0 && automatic && !call && desired_db_ == applied_db_ &&
         capturing && window.samples >= 3200 && now - last_write_ >= 500) {
       // Reduce only on repeated overload. Increase above initial_db only after
       // sustained, varying, low-level but meaningful audio; silence/DC and flat
@@ -237,7 +243,7 @@ class AutoGain {
   }
  private:
   int desired_db_{initial_db}, applied_db_{-1}, low_windows_{0}, loud_windows_{0};
-  bool previous_auto_{true}, failed_{false};
+  bool previous_auto_{true}, previous_call_{false}, failed_{false};
   uint32_t last_write_{0}, last_attempt_{0}, last_quiet_{0}, last_overload_{0};
   Statistics last_;
 };

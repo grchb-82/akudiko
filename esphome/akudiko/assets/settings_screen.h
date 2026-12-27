@@ -17,7 +17,7 @@ class SettingsScreen : public Screen {
     segment_labels("WEITER", level_shown ? "" : "ÄNDERN");
     if (menu_.in_screens()) return screen();
     switch (menu_.item()) {
-      case Item::voice_volume: return level("SPRACHAUSGABE", v_.voice_volume, "TIPPEN ODER ZIEHEN");
+      case Item::voice_volume: return loudness();
       case Item::alarm_volume: return level("WECKER", v_.alarm_volume, "TIPPEN ODER ZIEHEN");
       case Item::brightness: return level("HELLIGKEIT", v_.brightness, "TIPPEN ODER ZIEHEN");
       case Item::cutoff: return level("SCHWELLE COMPUTER", v_.cutoff, "TIPPEN ODER ZIEHEN");
@@ -61,6 +61,26 @@ class SettingsScreen : public Screen {
     big(format("%.0f", percent), "%");
     draw_bar(it_, *color_, static_cast<int>(std::lround(percent / 10.0f)));
     hint(change);
+  }
+  // Volume of speech in dB. The segments above 0 dB, where it may distort, have their own colour.
+  void loudness() {
+    const auto &slider = akudiko_settings::slider;
+    const auto range = akudiko_settings::range_of(akudiko_settings::Item::voice_volume);
+    const float value = slider.active() ? slider.value() : v_.voice_volume;
+    const int shown = static_cast<int>(std::lround(value));
+    const int count = static_cast<int>(std::lround((range.end - range.start) / range.step));
+    const int lit = static_cast<int>(std::lround((value - range.start) / range.step));
+    const int clean = static_cast<int>(std::lround(-range.start / range.step));
+    title("SPRACHAUSGABE");
+    big(shown > 0 ? format("+%d", shown) : std::to_string(shown), "DB");
+    constexpr int space = 3;
+    const auto &bar = level_bar;
+    for (int i = 0; i < count; ++i) {
+      const int from = bar.x + i * (bar.width + space) / count, to = bar.x + (i + 1) * (bar.width + space) / count - space;
+      it_.filled_rectangle(from, bar.y, to - from, bar.height,
+                           i >= lit ? color_->bar_off : i < clean ? color_->bar : offline);
+    }
+    hint(shown > 0 ? "KANN VERZERREN" : "TIPPEN ODER ZIEHEN");
   }
   void screen() {
     const bool shown = !(v_.hidden & (1u << page_order[menu_.screen()]));

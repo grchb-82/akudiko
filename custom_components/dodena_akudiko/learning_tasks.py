@@ -63,13 +63,17 @@ class LearningTasks:
 
     def lists(self) -> dict[str, str]:
         """Name of the child as shown by Home Assistant -> its to-do list."""
+        return {name: profile.get("todo") for name, profile in self.profiles().items()}
+
+    def profiles(self) -> dict[str, dict]:
+        """Name of the child as shown by Home Assistant -> its settings in MATHEMARCH."""
         result, devices = {}, dr.async_get(self.c.hass)
         for entry in self.c.hass.config_entries.async_entries(self.platform):
             profiles = dict(entry.options or entry.data).get("children") or []
             known = {(self.platform, f"{entry.entry_id}_{profile.get('id')}"): profile for profile in profiles}
             for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
                 if profile := next((known[i] for i in device.identifiers if i in known), None):
-                    result[device.name_by_user or device.name or ""] = profile.get("todo")
+                    result[device.name_by_user or device.name or ""] = profile
         return result
 
     async def items(self, entity_id: str | None) -> list | None:

@@ -20,7 +20,8 @@ constexpr const char *page_names[] = {"UHR", "RAUMKLIMA", "WECKER", "ORTUNG", "W
 static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages);
 
 struct Values {
-  float voice_volume{0}, alarm_volume{0}, brightness{0}, cutoff{0}, okay_cutoff{0};  // percent
+  float voice_volume{0};                                                // dB
+  float alarm_volume{0}, brightness{0}, cutoff{0}, okay_cutoff{0};      // percent
   std::string wake_word, language, noise_filter;
   uint32_t hidden{0};  // bit per hidden page
 };
@@ -67,14 +68,14 @@ class Menu {
   uint32_t touched_{0};
 };
 
-// Values that are changed on the level display, in percent.
+// Values that are changed on the level display, in percent or dB; the bar reaches from "start" to "end".
 struct Range {
-  float lowest{0}, highest{0}, step{0};
+  float lowest{0}, highest{0}, step{0}, start{0}, end{100};
   bool valid() const { return step > 0; }
 };
 inline Range range_of(Item item) {
   switch (item) {
-    case Item::voice_volume: return {10, 100, 10};
+    case Item::voice_volume: return {-27, 12, 3, -30, 12};
     case Item::alarm_volume: return {30, 100, 10};
     case Item::brightness: return {10, 100, 10};
     case Item::cutoff:
@@ -97,8 +98,8 @@ class Slider {
   bool move(int x) {
     if (!active_) return false;
     const auto &bar = akudiko_lcars::level_bar;
-    const float share = 100.0f * float(x - bar.x) / float(bar.width);
-    const float value = std::max(range_.lowest, std::min(range_.highest, std::round(share / range_.step) * range_.step));
+    const float touched = range_.start + (range_.end - range_.start) * float(x - bar.x) / float(bar.width);
+    const float value = std::max(range_.lowest, std::min(range_.highest, std::round(touched / range_.step) * range_.step));
     const bool changed = value != value_;
     value_ = value;
     return changed;

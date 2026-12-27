@@ -22,6 +22,9 @@ THE = r"(?:(?:der|die|das|den|unser|unsere|unseren|mein|meine|meinen|nächste|n�
 FIND = re.compile(
     rf"wann (?:ist|sind|kommt|kommen|wird|werden|haben wir|habe ich){STILL}(?: das nächste mal)?(?: wieder)? {THE}(?P<title>.+?)"
     r"(?: (?:wieder|abgeholt|geleert|abgefahren|dran|das nächste mal))*")
+# Agreement to the question whether an appointment shall be entered.
+ENTER = re.compile(r"(?:ja )?(?:(?:den |diesen )?(?:termin )?(?:eintragen|speichern)|"
+                   r"(?:trage?|speichere?) (?:(?:das|es|ihn|den|den termin|diesen termin) )?(?:so )?(?:ein|ab)?)")
 OWN = re.compile(r"\b(?:ich|mein|meine|meinen)\b")
 
 
@@ -44,6 +47,10 @@ def span(day: str | None, today: date) -> tuple[date, int]:
     if "nächste" in day:
         return monday + timedelta(days=7), 7
     return today, 7 - today.weekday()
+
+
+def entered(text: str) -> bool:
+    return ENTER.fullmatch(words(text)) is not None
 
 
 def calendar_question(text: str, today: date) -> tuple | None:

@@ -30,6 +30,7 @@ class Booking:
     action: str
     data: dict
     until: float
+    text: str           # the whole question
 
 
 class Inventory(Source):
@@ -116,16 +117,15 @@ class Inventory(Source):
         if problem:
             return problem
         room = ar.async_get(self.hass).async_get_area(origin)
+        text, where = f"{title}, {self.quantity(count, article['unit'])}", plain(location["name"])
+        question = (f"Entnahme: {text}, aus {where}. {QUESTION}" if action == "consume" else
+                    f"Zugang: {text}, nach {where}. {QUESTION}")
         self.open[pod] = Booking(action, {
             "article_number": article["article_number"], "quantity": str(count), "location_id": location["location_id"],
             # The same key for the whole question: a repeated confirmation never books twice.
             "event_key": uuid4().hex, "note": f"AKUDIKO {room.name if room else ''}".strip(),
-        }, self.clock() + CONFIRM_WITHIN)
-        where = plain(location["name"])
-        text = f"{title}, {self.quantity(count, article['unit'])}"
-        if action == "consume":
-            return f"Entnahme: {text}, aus {where}. {QUESTION}"
-        return f"Zugang: {text}, nach {where}. {QUESTION}"
+        }, self.clock() + CONFIRM_WITHIN, question)
+        return question
 
     @staticmethod
     def count(quantity: object) -> Decimal | None:
@@ -168,6 +168,10 @@ class Inventory(Source):
             del self.open[pod]
             return False
         return booking is not None
+
+    def asked(self, pod: str) -> str | None:
+        """The whole question that waits for an answer."""
+        return self.open[pod].text if self.pending(pod) else None
 
     def discard(self, pod: str) -> None:
         self.open.pop(pod, None)

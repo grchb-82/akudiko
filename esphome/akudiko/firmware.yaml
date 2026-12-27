@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.3.5 — shared firmware package
+# DODENA AKUDIKO Desktop 0.3.8 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -63,7 +63,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.3.5
+    version: 0.3.8
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -91,6 +91,7 @@ esphome:
     - akudiko/assets/night.h
     - akudiko/assets/call.h
     - akudiko/assets/call_packet.h
+    - akudiko/assets/call_level.h
     - akudiko/assets/call_audio.h
     - akudiko/assets/call_link.h
     - akudiko/assets/call_log.h
@@ -149,6 +150,11 @@ esphome:
               call.set_value(akudiko_tone::from_direct_percent(id(readiness_volume).state));
               call.perform();
               id(tone_scale_converted) = true;
+            }
+            // Once per device: speech begins at 0 dB, the former percentage has another meaning.
+            if (!id(speech_scale_converted)) {
+              id(player).make_call().set_volume(akudiko_tone::volume_from_db(0.0f)).perform();
+              id(speech_scale_converted) = true;
             }
             id(assist_volume_sync_ready) = true;
             akudiko_wake::detection.follow(id(computer_detector), id(computer_wake_model), id(computer_wake_model_en),
@@ -331,6 +337,10 @@ globals:
     restore_value: false
     initial_value: 'false'
   - id: tone_scale_converted
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+  - id: speech_scale_converted
     type: bool
     restore_value: true
     initial_value: 'false'
@@ -933,7 +943,7 @@ display:
           akudiko_settings::Values values;
           values.wake_word = id(wake_words).current_option();
           values.okay_cutoff = id(okay_cutoff).state;
-          values.voice_volume = id(player).volume * 100.0f;
+          values.voice_volume = akudiko_tone::db_from_volume(id(player).volume);
           values.alarm_volume = id(wake_volume).state;
           values.brightness = id(backlight).remote_values.get_brightness() * 100.0f;
           values.cutoff = id(computer_cutoff).state;
@@ -1330,7 +1340,10 @@ media_player:
   - platform: speaker
     id: player
     name: Lautsprecher
+    # From -48 to +12 dB, 80 % is 0 dB; see tone_level.h. The same for all three players.
     volume_initial: 80%
+    volume_min: 37.255%
+    volume_max: 84.314%
     on_volume:
       - script.execute: sync_assist_volume
     on_mute:
@@ -1369,6 +1382,8 @@ media_player:
     id: alarm_player
     internal: true
     volume_initial: 80%
+    volume_min: 37.255%
+    volume_max: 84.314%
     announcement_pipeline:
       speaker: alarm_speaker
       format: WAV
@@ -1388,6 +1403,8 @@ media_player:
     internal: true
     buffer_size: 250000
     volume_initial: 80%
+    volume_min: 37.255%
+    volume_max: 84.314%
     announcement_pipeline:
       speaker: assist_reply_speaker
       format: WAV
@@ -1694,7 +1711,8 @@ interval:
           auto &gain = akudiko_mic_level::controller;
           const auto result = gain.tick(*id(codec), millis(), id(mic_auto_gain).state,
                                         id(mic_manual_gain).state,
-                                        id(mic).is_running() && !id(mic).get_mute_state(), safe);
+                                        id(mic).is_running() && !id(mic).get_mute_state(), safe,
+                                        akudiko_call::session.active());
           if (result == akudiko_mic_level::Result::applied) {
             id(mic_actual_gain).publish_state(gain.gain_db());
             ESP_LOGI("akudiko_mic_level", "Mikrofon: %d dB (%s)", gain.gain_db(),
@@ -1842,6 +1860,7 @@ script:
     then:
       - lambda: |-
           id(tone_active) = false;
+          id(ha_audio_speaker).apply_ducking(0, 0);
           if (id(player).state != esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING)
             id(player).set_announcement_volume(NAN);
   - id: set_alarm_tone_volume
@@ -2069,6 +2088,10 @@ script:
                 id(player).set_announcement_volume(tone == 5 ? akudiko_tone::volume(id(warning_volume).state)
                     : akudiko_tone::volume(tone == 0 ? id(denial_volume).state : id(confirm_volume).state,
                                            id(night_mode), id(night_tone_share).state));
+                if (tone != 5)
+                  id(ha_audio_speaker).apply_ducking(akudiko_tone::softening(
+                      tone == 0 ? id(denial_volume).state : id(confirm_volume).state,
+                      id(night_mode), id(night_tone_share).state), 0);
             - if:
                 condition:
                   lambda: return tone == 0;
@@ -2207,6 +2230,8 @@ script:
                       id(tone_active) = true;
                       id(player).set_announcement_volume(akudiko_tone::volume(
                           id(readiness_volume).state, id(night_mode), id(night_tone_share).state));
+                      id(ha_audio_speaker).apply_ducking(akudiko_tone::softening(
+                          id(readiness_volume).state, id(night_mode), id(night_tone_share).state), 0);
                   - media_player.speaker.play_on_device_media_file:
                       id: player
                       media_file: readiness_tone

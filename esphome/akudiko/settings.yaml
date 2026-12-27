@@ -31,33 +31,33 @@ script:
   - id: set_level
     mode: restart
     parameters:
-      percent: float
+      value: float
     then:
       - lambda: |-
           using namespace akudiko_settings;
           switch (menu.item()) {
             case Item::voice_volume:
-              id(player).make_call().set_volume(percent / 100.0f).perform();
+              id(player).make_call().set_volume(akudiko_tone::volume_from_db(value)).perform();
               break;
             case Item::alarm_volume:
-              id(wake_volume).make_call().set_value(percent).perform();
+              id(wake_volume).make_call().set_value(value).perform();
               break;
             case Item::brightness: {
               // Night mode has its own brightness.
               if (id(night_mode)) {
-                id(night_brightness).make_call().set_value(percent).perform();
+                id(night_brightness).make_call().set_value(value).perform();
                 break;
               }
               auto call = id(backlight).make_call();
-              call.set_brightness(percent / 100.0f);
+              call.set_brightness(value / 100.0f);
               call.perform();
               break;
             }
             case Item::cutoff:
-              id(computer_cutoff).make_call().set_value(percent).perform();
+              id(computer_cutoff).make_call().set_value(value).perform();
               break;
             case Item::okay_cutoff:
-              id(okay_cutoff).make_call().set_value(percent).perform();
+              id(okay_cutoff).make_call().set_value(value).perform();
               break;
             default:
               break;

@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import voice_log
-from .calendar_sentences import calendar_question
+from .calendar_sentences import calendar_question, entered
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR
 from .dodena.sentences import confirmed, declined
 from .light_sentences import light_setting
@@ -146,6 +146,9 @@ class AkudikoAgent(conversation.ConversationEntity):
             if pod in management.codes.requested:
                 answer = REQUIRED
                 management.codes.keep(pod, user_input.text)
+            elif asked := management.calendar.asked(pod) or management.dodena.inventory.asked(pod):
+                # Asked in these words, whatever the model made of them: only then a yes has a clear meaning.
+                answer, notice = asked, ""
             if answer == UNCLEAR:
                 notice = NOT_UNDERSTOOD_NOTICE
                 answer = DENIED if await self.show_reason(pod, notice) else NOT_UNDERSTOOD
@@ -234,7 +237,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         waiting = [question for question in self.confirmations() if question.pending(pod)]
         if not waiting:
             return None
-        if not confirmed(text) or len(waiting) > 1:
+        agreed = confirmed(text) or waiting[0] is self.coordinator.management.calendar and entered(text)
+        if not agreed or len(waiting) > 1:
             for question in waiting:
                 question.discard(pod)
             return waiting[0].declined if declined(text) else None

@@ -4,14 +4,35 @@ Grades, levels of knowledge and personal feedback are never read: everybody in t
 """
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
+import logging
+import re
 
+from homeassistant.core import Context
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from ..const import CONFIRMED
+from ..policy import Denied
+from ..refusal import Refusal
 from .source import Source
-from .values import Value, amount, listing, number, plain, same_name, spoken_day
+from .values import Value, amount, facts, installed, listing, number, plain, same_name, spoken_day, words
 
 
+_LOGGER = logging.getLogger(__name__)
+PLAN_ACTION = "plan_now"
+WAIT = 8    # seconds; a longer planning goes on in the background
+RUNNING = "Die Lernplanung läuft. Das dauert etwas länger."
+# Reason given by MATHEMARCH -> what could not be read
+SOURCES = {"timetable_source_failed": "Der Stundenplan", "exam_source_failed": "Der Prüfungskalender",
+           "homework_source_failed": "Die Liste der Hausaufgaben", "personal_todo_source_failed": "Die Aufgabenliste"}
+# Words after which a name follows in a question, and those that name nobody.
+NAMED = re.compile(r"\b(?:bei|für|von|hat|muss|soll) (?:der |die |dem |den )?(\w+)")
+NOBODY = {"uns", "heute", "noch", "es", "allen", "kindern", "kinder", "beiden", "wir", "man", "jeder", "die", "offene", "offenen",
+          "lernaufgaben", "hausaufgaben", "aufgaben", "vokabeln", "denn", "alles", "schule", "mathemarch", "ich", "mir", "mich"}
+MYSELF = re.compile(r"\b(?:ich|meine?n?|(?:bei|für|von) (?:mir|mich))\b")
+NO_CARDS = "MATHEMARCH nennt keine Vokabeln. Bitte dort die Zuordnung zu phase6 prüfen."
 MAX_COLLECTIONS = 3        # named in one spoken answer
 MAX_TASKS = 4
 INCOMPLETE = "Die Vokabeln kann ich gerade nicht vollständig abfragen."
@@ -84,7 +105,7 @@ class Children(Source):
 class Mathemarch(Children):
     key = "mathemarch"
     title = "DODENA MATHEMARCH"
-    topics = ("learning plan of the children: learning time today, open tasks, vocabulary cards still open today, next study "
+    topics = ("learning plan of the children: learning time today, open tasks and vocabulary still open today (answer with still_open_today), next study "
               "session, next exams")
     domain = "dodena_learning_manager"
     keys = ("planned_study", "learning_budget", "completed_study", "open_study_tasks", "homework_effort",
@@ -109,8 +130,10 @@ class Mathemarch(Children):
         return self.m.learning.cards(self.m.learning.children().get(child, {}))
 
     async def read(self, about: str | None = None) -> dict:
-        result = await super().read(about)
+        # The number of open tasks does not contain the vocabulary; the sentences do.
+        result = {"facts": facts([value for value in self.values() if value.key != "open_study_tasks"], about)}
         children = self.children("", None)
+        result["still_open_today"] = await self.still_open("", None)
         result["exams"] = [{"child": plain(child), "subject": subject, "day": spoken_day(day)}
                            for child, rows in children.items() for day, subject in self.exams(rows)]
         # The cards are part of what has to be learned today.
@@ -145,10 +168,71 @@ class Mathemarch(Children):
             parts.append(f"Die nächste Prüfung ist {subject} {spoken_day(day)}.")
         return " ".join(parts) or f"Für {first} liegt heute kein Lernplan vor."
 
+    planning: asyncio.Task | None = None
+
+    async def plan(self, pod: str, name: str | None) -> str:
+        """Let MATHEMARCH plan the learning now, for one child or for all children."""
+        self.c.verify_origin(pod)
+        if not self.hass.services.has_service(self.domain, PLAN_ACTION):
+            raise Denied("learning plan not available")
+        profiles = self.m.learning.tasks.profiles()
+        children = list(self.children(pod, name)) if name else []
+        if name and (len(children) != 1 or children[0] not in profiles):
+            return Refusal("Dieses Kind kennt MATHEMARCH nicht.", "UNBEKANNT")
+        if self.planning and not self.planning.done():
+            return RUNNING
+        # The released integration is the permission; the voice request has no administrator.
+        self.planning = self.hass.async_create_task(self.hass.services.async_call(
+            self.domain, PLAN_ACTION, {"child": profiles[children[0]]["id"]} if name else {},
+            blocking=True, return_response=True, context=Context()))
+        done, _ = await asyncio.wait({self.planning}, timeout=WAIT)
+        if not done:
+            self.planning.add_done_callback(self.planned)
+            return RUNNING
+        return self.planned(self.planning)
+
+    def planned(self, task: asyncio.Task) -> str:
+        """Outcome of a planning; a planning is never aborted halfway."""
+        failed = Refusal("Die Lernplanung ist fehlgeschlagen.", "PLANUNG GESTÖRT")
+        if task.cancelled():
+            return failed
+        if err := task.exception():
+            _LOGGER.warning("MATHEMARCH could not plan: %s", err if isinstance(err, HomeAssistantError) else type(err).__name__)
+            return failed
+        problems = [row for row in (task.result() or {}).get("children", []) if row.get("status") != "ok"]
+        if not problems:
+            return CONFIRMED
+        _LOGGER.warning("MATHEMARCH could not plan for %s children", len(problems))
+        names = {profile["id"]: plain(child).split()[0] for child, profile in self.m.learning.tasks.profiles().items()}
+        parts = []
+        for row in problems:
+            source = SOURCES.get(row.get("reason"))
+            parts.append(f"Die Lernplanung für {names.get(row.get('child'), 'ein Kind')} ist fehlgeschlagen."
+                         + (f" {source} ist nicht erreichbar." if source else ""))
+        return Refusal(" ".join(parts), "PLANUNG GESTÖRT")
+
+    async def about(self, pod: str, question: str, sentence: str) -> str | None:
+        """Answer a freely worded question; None if it is about somebody who is no child."""
+        spoken = set(words(sentence))
+        named = [first for child in self.children(pod, None)
+                 if {first := plain(child).split()[0].casefold(), f"{first}s"} & spoken]
+        if not named and any(name not in NOBODY for name in NAMED.findall(sentence)):
+            return None
+        names = named or (["ich"] if MYSELF.search(sentence) else [None])
+        return " ".join([answer for name in names if (answer := await getattr(self, question)(pod, name))]) or None
+
     async def still_open(self, pod: str, name: str | None) -> str | None:
         """Tasks and vocabulary that one child or every child still has to do."""
-        lists = self.m.learning.tasks.lists()
-        return " ".join([await self.open_work(child, lists.get(child)) for child in self.children(pod, name)]) or None
+        lists, children = self.m.learning.tasks.lists(), self.children(pod, name)
+        answers = [await self.open_work(child, lists.get(child)) for child in children]
+        if answers and self.without_cards():
+            answers.append(NO_CARDS)
+        return " ".join(answers) or None
+
+    def without_cards(self) -> bool:
+        """phase6 is there, but MATHEMARCH says nothing about the vocabulary of any child."""
+        return installed(self.hass, Phase6.domain) and all(
+            self.vocabulary(child).complete is None and not self.vocabulary(child).cards for child in self.names())
 
     async def open_work(self, child: str, to_do: str | None) -> str:
         first, cards = plain(child).split()[0], self.vocabulary(child)

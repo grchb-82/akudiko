@@ -1,14 +1,17 @@
-# DODENA AKUDIKO — Integration 0.3.7
+# DODENA AKUDIKO — Firmware 0.3.8, Integration 0.3.8
 
 ## Fixed
-- **Open vocabulary is always named.** The learning tasks now contain all cards that are still open today, not only those that DODENA MATHEMARCH has assigned to today's plan. This also applies on rest days and when the learning time is used up.
-- **All numbers of cards come from MATHEMARCH.** With a daily limit of 30 and 50 cards in phase6, AKUDIKO names 30. After ten practiced cards it names 20.
-- **Missing data is no longer reported as "nothing open".** AKUDIKO says that it cannot read the vocabulary or the task list.
-- **The MATHEMARCH device itself no longer counts as a child** in the learning plan.
+- **New appointments are entered.** An appointment was lost if the language model changed the words of the question or prepared it twice, or if the answer was "Ja, trag ein" instead of a plain "Ja". AKUDIKO now asks the question itself and understands the usual ways to agree. The same applies to stock bookings.
+- **Open learning tasks always include the vocabulary**, for example for "Gibt es noch offene Lernaufgaben?" or "Welche offenen Aufgaben hat Lukas?". AKUDIKO says so if MATHEMARCH does not provide any vocabulary.
+- **Voices in calls no longer distort.** The microphone starts with a lower gain, quiet voices are raised and peaks are lowered before they are cut off.
 
 ## New
-- "Was ist bei Lukas noch offen?", "Welche Aufgaben sind noch offen?" and "Welche Vokabeln hat Lukas noch offen?" are answered without a language model.
+- **Volume of speech in decibels.** The display offers -27 to +12 dB in steps of 3 dB. 0 dB is the loudest level without distortion and the default. The steps above it are shown in red.
+- **"Führe die Lernplanung durch"** starts the planning of DODENA MATHEMARCH, "Starte die Lernplanung für Lukas" for one child.
+- **Less intrusive alarm clock.** The alarm tone sounds three times with short pauses, followed by a longer pause.
+- **New standard sounds** for calls, confirmation, red alert, private mode, night mode and switching off the display. They are part of the firmware.
 
 ## Upgrade notes
-- Install DODENA MATHEMARCH 0.2.4 together with this version and restart Home Assistant. Devices with firmware 0.3.5 do not need to be flashed.
-- "Wie viele Vokabeln sind fällig?" now also names the open cards of MATHEMARCH.
+- Update the integration, restart Home Assistant and flash all devices.
+- After flashing, the volume of speech is set to 0 dB once on every device.
+- In Home Assistant, 80 % of the speaker is 0 dB and 100 % is +12 dB. Adjust automations that set this volume.

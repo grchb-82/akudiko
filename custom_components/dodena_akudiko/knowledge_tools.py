@@ -4,7 +4,7 @@ from homeassistant.helpers import llm
 
 from .dodena.soma import Soma
 from .dodena_tools import AnswerTool
-from .periods import InvalidPeriod
+from .periods import InvalidPeriod, PastDay
 
 PROMPT_HISTORY = (
     " For questions about the past (yesterday, last week, since when, how long, when was it last) call akudiko_history; "
@@ -18,6 +18,9 @@ PROMPT_CALENDAR = (
 TIME = "local date or time, YYYY-MM-DD or YYYY-MM-DDTHH:MM"
 # The model gets the reason and tries once more; the request is not refused yet.
 CORRECT_PERIOD = {"result": "invalid period", "correct": f"{TIME}; the start is before the end. Call the tool again."}
+CORRECT_APPOINTMENT = {"result": "invalid day or time", "correct": "day as YYYY-MM-DD, time as HH:MM. Call the tool again."}
+PAST_APPOINTMENT = {"result": "the day is in the past", "correct": "If the user named no year, call the tool again with the next such "
+                    "day. Otherwise say that only coming appointments can be entered."}
 
 
 class PeriodTool(AnswerTool):
@@ -91,8 +94,13 @@ class CalendarAddTool(AnswerTool):
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=False, open_world=False)
 
     async def ask(self, pod, args):
-        return {"say": await self.coordinator.management.calendar.propose(
-            pod, args["title"], args["day"], args.get("time"), args.get("minutes"), args.get("place"))}
+        try:
+            return {"say": await self.coordinator.management.calendar.propose(
+                pod, args["title"], str(args["day"]), args.get("time"), args.get("minutes"), args.get("place"))}
+        except PastDay:
+            return PAST_APPOINTMENT
+        except InvalidPeriod:
+            return CORRECT_APPOINTMENT
 
 
 def knowledge(coordinator) -> tuple[list, str]:

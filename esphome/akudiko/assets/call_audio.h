@@ -10,6 +10,7 @@
 #ifdef ESP_PLATFORM
 #include <esp_heap_caps.h>
 #endif
+#include "call_level.h"
 #include "call_packet.h"
 
 // Speech buffers of a call and the handover of the shared I2S bus between
@@ -76,20 +77,25 @@ class Audio {
   void captured(const uint8_t *data, size_t size) {
     if (capturing_.load()) outgoing_.push(data, size);
   }
-  bool next_frame(uint8_t *out) { return outgoing_.pop(out); }
+  bool next_frame(uint8_t *out) {
+    if (!outgoing_.pop(out)) return false;
+    spoken_level_.apply(out);
+    return true;
+  }
   void received(const uint8_t *data, size_t size) {
     if (size == frame_size && !owns_mic_) incoming_.push(data, size);
   }
   bool talking() const { return owns_mic_; }
 
   // Hardware: stop_speaker(), speaker_free(), start_mic(), stop_mic(),
-  // mic_stopped(), detector_running() and play(data, size) -> accepted bytes.
+  // mic_stopped(), detector_running(), speaker_db() and play(data, size) -> accepted bytes.
   template<class Hardware> void tick(bool talk, bool connected, Hardware &hw) {
     if (talk && !owns_mic_) {
       hw.stop_speaker();
       drop_playback();
       if (hw.speaker_free() && !hw.detector_running()) {
         owns_mic_ = true;
+        spoken_level_.pause();
         hw.start_mic();
         capturing_.store(true);
       }
@@ -108,6 +114,7 @@ class Audio {
     tick(false, false, hw);
     hw.stop_speaker();
     outgoing_.clear();
+    spoken_level_.reset();
   }
 
  private:
@@ -118,9 +125,13 @@ class Audio {
       if (offset_ == frame_size) {
         if (!incoming_.pop(chunk_.data())) {
           // Collect again before the next words.
-          if (hw.speaker_free()) playing_ = false;
+          if (hw.speaker_free()) {
+            playing_ = false;
+            heard_level_.reset();
+          }
           return;
         }
+        heard_level_.apply(chunk_.data(), hw.speaker_db());
         offset_ = 0;
       }
       const size_t accepted = hw.play(chunk_.data() + offset_, frame_size - offset_);
@@ -134,8 +145,11 @@ class Audio {
     chunk_.fill(0);
     offset_ = frame_size;
     playing_ = false;
+    heard_level_.reset();
   }
 
+  SpokenLevel spoken_level_;
+  HeardLevel heard_level_;
   FrameQueue<16> outgoing_;
   FrameQueue<25> incoming_;
   std::atomic<bool> capturing_{false};
