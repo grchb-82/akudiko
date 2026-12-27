@@ -15,7 +15,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from .const import (
     BEACON_LIST_NAME, BUSY_TIMEOUT, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME,
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
-    LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
+    LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
 from .policy import Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id
 from .management import Management
@@ -168,6 +168,8 @@ class Coordinator:
             area = ar.async_get(self.hass).async_get_area(target.area or target.device_area)
             items.append({"entity_id": entity_id, "name": state.name,
                           "area": area.name, "state": state.state})
+            if entity_id in self.light_switches:
+                items[-1]["used_as"] = "light"
         return items
 
     def get_state(self, pod_id: str | None, entity_id: str) -> dict:
@@ -210,8 +212,9 @@ class Coordinator:
             domain = state.domain
             data = {"entity_id": entity_id}
             # A heater on a plug must never be taken for a lamp.
-            if operation == "turn_on" and domain in {"switch", "input_boolean"} and pod_id in self.light_requests:
-                raise Denied("a request about light never switches on a switch")
+            if (operation == "turn_on" and domain in {"switch", "input_boolean"} and pod_id in self.light_requests
+                    and entity_id not in self.light_switches):
+                raise Denied("no switch for a light")
             if operation in {"turn_on", "turn_off"} and domain in {"light", "switch", "input_boolean"} and value is None:
                 service = operation
             elif operation in {"turn_on", "turn_off"} and domain == "climate" and value is None:
@@ -253,12 +256,16 @@ class Coordinator:
         if not self.management.scope.room_allowed(pod_id, area):
             raise Denied("not the room of the request")
         async with self.turn(pod_id, wait=True):
-            lights = [entity_id for entity_id in self.lights(area) if self.permitted(pod_id, entity_id)]
-            if lights:
-                # No await between the final permission check and the HA service call.
-                await self.hass.services.async_call("light", operation, {"entity_id": lights},
-                                                    blocking=True, context=context)
-        return len(lights)
+            count = 0
+            for domain in ("light", "switch"):
+                lights = [entity_id for entity_id in self.lights(area)
+                          if entity_id.startswith(f"{domain}.") and self.permitted(pod_id, entity_id)]
+                if lights:
+                    # No await between the final permission check and the HA service call.
+                    await self.hass.services.async_call(domain, operation, {"entity_id": lights},
+                                                        blocking=True, context=context)
+                    count += len(lights)
+        return count
 
     def area_by_name(self, name: str) -> str:
         wanted = name.strip().casefold()
@@ -267,8 +274,15 @@ class Coordinator:
             raise Denied("unknown room")
         return found[0]
 
+    @property
+    def light_switches(self) -> frozenset[str]:
+        """Switches that the administrator has named as light."""
+        return frozenset(self.options.get(LIGHT_SWITCHES_OPTION, []))
+
     def lights(self, area: str) -> list[str]:
-        return self.entities_of("light", area)
+        """Lamps of a room, also those behind a switch."""
+        return self.entities_of("light", area) + [entity_id for entity_id in self.entities_of("switch", area)
+                                                  if entity_id in self.light_switches]
 
     def entities_of(self, domain: str, area: str) -> list[str]:
         """Entities of one type in a room, whether they are released or not."""

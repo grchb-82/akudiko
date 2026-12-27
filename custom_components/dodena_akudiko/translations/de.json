@@ -48,11 +48,12 @@
       },
       "entities": {
         "title": "Entitäten freigeben",
-        "description": "Raumgrenzen gelten immer. Sperren haben Vorrang. Entitäten ohne Gerät, z. B. Helfer, brauchen einen Raum; zum Vorlesen genügt der Gerätetyp, zum Ändern müssen sie hier einzeln freigegeben werden. Gruppen, Skripte, Szenen und Automationen bleiben gesperrt.",
+        "description": "Raumgrenzen gelten immer. Sperren haben Vorrang. Entitäten ohne Gerät, z. B. Helfer, brauchen einen Raum; zum Vorlesen genügt der Gerätetyp, zum Ändern müssen sie hier einzeln freigegeben werden. Gruppen, Skripte, Szenen und Automationen bleiben gesperrt. Schalter, hinter denen eine Lampe hängt, zählen als Licht, wenn sie unten eingetragen sind; freigegeben sein müssen sie trotzdem.",
         "data": {
           "allowed_entities": "Freigegebene Einzelentitäten",
           "automatic_domains": "Automatisch freigegebene Gerätetypen",
-          "blocked_entities": "Gesperrte Entitäten"
+          "blocked_entities": "Gesperrte Entitäten",
+          "light_switches": "Schalter, die Licht schalten"
         }
       },
       "pod": {

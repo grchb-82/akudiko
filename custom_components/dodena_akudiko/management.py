@@ -120,12 +120,11 @@ class Management:
         """Name of an ESPHome action of a pod; None if its firmware does not offer it."""
         from homeassistant.helpers import device_registry as dr
         device=dr.async_get(self.c.hass).async_get(pod)
-        for entry_id in device.config_entries if device else ():
-            entry=self.c.hass.config_entries.async_get_entry(entry_id)
-            if entry and entry.domain=="esphome" and (node:=entry.data.get("device_name")):
-                action=f"{node.replace('-','_')}_{name}"
-                return action if self.c.hass.services.has_service("esphome",action) else None
-        return None
+        entry=self.c.hass.config_entries.async_get_entry(device.config_entry_id) if device else None
+        if not entry or entry.domain!="esphome" or not (node:=entry.data.get("device_name")):
+            return None
+        action=f"{node.replace('-','_')}_{name}"
+        return action if self.c.hass.services.has_service("esphome",action) else None
 
     async def run_pod_action(self,pod,name,**data):
         """Run an ESPHome action of a pod."""
@@ -276,6 +275,7 @@ class Management:
         await self.reminders.update()
         await self.daylight.update()
         await self.wake_word.update()
+        self.filter_comparison.update()
 
     async def _update_summaries(self):
         beacon_list=encode_list(self.c.options.get("beacons",{}))

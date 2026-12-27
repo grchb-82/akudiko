@@ -5,16 +5,19 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "filter_playback.h"
 #include "mic_test.h"
 #include "training.h"
 
 // Page "Filtertest" of the settings: records five sentences and shows how many of them the
 // speech recognition has understood with each level of the noise filter. Drawing and
-// network are elsewhere, the sentences come from the integration.
+// network are elsewhere, the sentences come from the integration. Afterwards each level can
+// be listened to, see filter_playback.h.
 namespace akudiko_comparison {
 constexpr const char *levels[] = {"AUS", "LEICHT", "MITTEL"};
 constexpr int level_count = 3;
 constexpr uint32_t recording_ms = 2600;
+constexpr size_t filter_step = akudiko_mic_test::sample_rate / 100 * 2;
 constexpr size_t recording_size = recording_ms * akudiko_mic_test::sample_rate / 1000 * 2;
 // Fewer additional hits than this can be chance.
 constexpr int clear_advantage = 2;
@@ -24,6 +27,7 @@ enum class Phase { closed, ready, loading, prepare, listen, saving, rejected, wa
 class Session {
  public:
   akudiko_mic_test::Recorder recorder;
+  Playback playback;
 
   Phase phase() const { return phase_; }
   bool active() const { return phase_ != Phase::closed; }
@@ -32,7 +36,10 @@ class Session {
   int sentence_count() const { return int(sentences_.size()); }
   int number() const { return number_; }
   const std::string &sentence() const { return sentences_[number_]; }
+  const std::string &sentence(int number) const { return sentences_[number]; }
   int compared() const { return compared_; }
+  // Bytes of a sentence after the noise filter, which works in steps of 10 ms.
+  size_t filtered_size(int number) const { return sizes_[number] / filter_step * filter_step; }
   int hits(int level) const { return hits_[level]; }
   const char *verdict() const { return akudiko_training::text_of(verdict_); }
   const char *problem() const { return problem_; }
@@ -48,23 +55,31 @@ class Session {
   }
   void close() {
     recorder.clear();
+    playback.reset();
     sentences_.clear();
     phase_ = Phase::closed;
   }
   void fail(const char *problem, uint32_t now) {
     if (!active()) return;
     recorder.clear();
+    playback.reset();
     problem_ = problem;
     set(Phase::failed, now);
   }
   // True if the integration has to be asked for the sentences.
   bool start(uint32_t now) {
     if (phase_ != Phase::ready && phase_ != Phase::finished) return false;
+    playback.reset();
     sentences_.clear();
+    sizes_.clear();
     number_ = compared_ = 0;
     hits_.fill(0);
     set(Phase::loading, now);
     return true;
+  }
+  // Touch on a level in the result; -1 is none.
+  void listen(int level, uint32_t now) {
+    if (phase_ == Phase::finished && level >= 0) playback.choose(level, int(sizes_.size()), now);
   }
   // "sentence;sentence;..."
   void receive(const std::string &list, uint32_t now) {
@@ -150,6 +165,7 @@ class Session {
     // The whole recording: the noise filter needs the time before the sentence, as in a real request.
     const bool accepted = good && hw.send(number_, recorder.data(), size);
     recorder.clear();
+    if (accepted) sizes_.push_back(size);
     if (!good) set(Phase::rejected, now);
     else if (accepted) set(Phase::saving, now);
     else fail("NICHT GESENDET", now);
@@ -166,6 +182,7 @@ class Session {
   Phase phase_{Phase::closed};
   uint32_t started_{0}, wait_{0};
   std::vector<std::string> sentences_;
+  std::vector<size_t> sizes_;        // bytes of the recordings
   int number_{0}, compared_{0};
   std::array<int, level_count> hits_{};
   akudiko_training::Verdict verdict_{akudiko_training::Verdict::good};
@@ -177,5 +194,9 @@ inline Session session;
 // Both pages of the settings that record something.
 namespace akudiko_recording_pages {
 inline bool active() { return akudiko_training::session.active() || akudiko_comparison::session.active(); }
-inline bool recording() { return akudiko_training::session.recording() || akudiko_comparison::session.recording(); }
+// Microphone or speaker belong to the page; the wake word has to wait.
+inline bool recording() {
+  return akudiko_training::session.recording() || akudiko_comparison::session.recording() ||
+         akudiko_comparison::session.playback.active();
+}
 }  // namespace akudiko_recording_pages

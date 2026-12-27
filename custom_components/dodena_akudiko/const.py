@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.3.4"  # as in manifest.json
+VERSION = "0.3.5"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -51,6 +51,7 @@ CALENDARS_OPTION = "calendars"
 NEW_EVENTS_OPTION = "calendar_for_new_events"
 REMINDERS_OPTION = "reminders"              # calendar -> lead time and evening before
 DAYLIGHT_OPTION = "daylight_lux"
+LIGHT_SWITCHES_OPTION = "light_switches"    # switches whose load is a lamp
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
 IP_NAME = "AKUDIKO IP Adresse"

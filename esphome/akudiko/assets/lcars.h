@@ -29,6 +29,7 @@ struct Palette {
 inline const Color black(0, 0, 0);
 // The night mode exchanges these colours, see night.h.
 inline Color white(255, 255, 255), offline(255, 85, 68), inactive(110, 100, 130);
+inline Color clock_minutes(153, 153, 255);  // minutes of the clock if they have an own line
 inline Color orange(255, 153, 102), purple(204, 153, 204), blue(153, 153, 255), peach(255, 204, 153);
 inline Palette standard_palette{orange, purple, blue, peach, purple, peach, orange, blue, peach, Color(61, 51, 80)};
 inline const Palette red_palette{Color(255, 85, 68), Color(255, 170, 153), Color(255, 170, 153), Color(255, 85, 68),

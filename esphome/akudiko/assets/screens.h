@@ -32,7 +32,6 @@ struct State {
 
   int next_alarm{-1};              // minute of the day, -1 = none
   int next_slot{0}, alarm_index{0}, alarm_count{0};  // shown one of the active alarms
-  float stardate{NAN};             // shown instead of the time if finite
   int slot{0}, alarm_minute{0}, alarm_days{0};
   akudiko_alarm::Field alarm_field{akudiko_alarm::Field::none};  // being changed by swiping
   bool alarm_enabled{false}, alarm_beacon{false};
@@ -212,9 +211,8 @@ class Screen {
 
   void home() {
     frame(standard_palette, "AKUDIKO", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "--.--.", s_.status);
-    const bool stardate = s_.time_valid && std::isfinite(s_.stardate);
-    heading(upper(s_.profile), stardate ? "STERNZEIT" : "");
-    big(stardate ? format("%.1f", s_.stardate) : clock());
+    heading(upper(s_.profile));
+    big(clock());
     draw_bar(it_, *color_, s_.time_valid ? s_.second / 6 + 1 : 0);
     row(s_.time_valid ? weekday_name(s_.weekday) : "--",
         s_.next_alarm < 0 ? "KEIN WECKER"

@@ -109,4 +109,11 @@ inline bool send_sentence(int number, const uint8_t *sound, size_t size, uint32_
   akudiko_voice::HighPass().apply(reinterpret_cast<int16_t *>(content.data()), size / 2);
   return begin(comparison_target, akudiko_transfer::comparison, number, content.data(), size, 1, now);
 }
+
+// Fetches a sentence that was sent before, now with a level of the noise filter.
+inline bool fetch_sentence(int number, int level, size_t size, uint32_t now) {
+  const uint8_t content = uint8_t(level);
+  return !comparison_target.host.empty() && !exchange.busy() &&
+         begin(comparison_target, akudiko_transfer::playback, number, &content, 1, size, now);
+}
 }  // namespace akudiko_okay

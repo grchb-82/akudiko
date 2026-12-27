@@ -1,5 +1,8 @@
-# feat: "Hey Akudiko" as built-in default wake word
+# feat: clock views for reading from a distance, light switches and playback in the filter test
 
-- Include the model for "Hey Akudiko" in the firmware
-- Make "Hey Akudiko" the only default wake word and change existing devices once; "Computer" or both can still be selected
-- Let a model in `/config/dodena_akudiko/` replace the built-in one
+- Treat switches that are named in the options as light, so that commands about light can switch them on
+- Show NICHT ALS LICHT if a command about light would switch on any other switch
+- Replace the deprecated device registry property `config_entries` with `config_entry_id`
+- Add three clock views with large digits; swiping up or down on the clock changes the view, the choice is stored on each device
+- Remove the stardate
+- Play the recorded sentences of the filter test with each level of the noise filter

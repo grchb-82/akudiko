@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.3.4**
-- Home Assistant custom integration: **0.3.4**
+- ESPHome desktop firmware: **0.3.5**
+- Home Assistant custom integration: **0.3.5**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -59,7 +59,9 @@ Die Integration stellt den Gesprächsagenten „AKUDIKO“ bereit. Er führt Sä
 1. In den AKUDIKO-Optionen „Sprachassistent und Sprachmodell“ öffnen und das Sprachmodell wählen, z. B. Mistral.
 2. Unter **Einstellungen → Sprachassistenten** beim Assistenten der AKUDIKOs als Konversationsagent „AKUDIKO“ wählen.
 
-Die Einstellungen des Sprachmodells, insbesondere die ausschließlich aktive AKUDIKO-API, bleiben erforderlich. Es gelten dieselben Räume und Freigaben. Hat ein Raum gar kein Licht, sagt AKUDIKO das. Bei Sätzen über Licht („Licht“, „Lampe“, „heller“, „dunkler“) wird nie ein Schalter eingeschaltet, auch nicht durch das Sprachmodell. Lampen an Steckdosen in Home Assistant mit „Als anderen Gerätetyp anzeigen“ als Licht anlegen. Heizgeräte nie als Licht anlegen und in AKUDIKO sperren.
+Die Einstellungen des Sprachmodells, insbesondere die ausschließlich aktive AKUDIKO-API, bleiben erforderlich. Es gelten dieselben Räume und Freigaben. Hat ein Raum gar kein Licht, sagt AKUDIKO das. Bei Sätzen über Licht („Licht“, „Lampe“, „heller“, „dunkler“) wird nur ein Schalter eingeschaltet, der als Licht eingetragen ist, auch nicht durch das Sprachmodell. Sonst zeigt das Display NICHT ALS LICHT.
+
+**Schalter, die Licht schalten:** Wandschalter und Steckdosen, hinter denen eine Lampe hängt, unter „Entitäten freigeben“ in dieses Feld eintragen. AKUDIKO behandelt sie dann in jedem Raum wie Lampen, auch bei „Licht an“ und „Licht aus“. Freigabe, Sperren und Raumgrenzen gelten weiter. Die Entität bleibt in Home Assistant ein Schalter; sie dort mit „Als anderen Gerätetyp anzeigen“ als Licht anzulegen, geht ebenfalls. Heizgeräte nie eintragen oder als Licht anlegen und in AKUDIKO sperren. Schalter, die smarten Lampen den Strom nehmen, ebenfalls nicht eintragen.
 
 Lässt sich kein Licht des Raums schalten, zeigt der AKUDIKO ABGELEHNT mit dem Grund (Abschnitt 6). Die Entity-IDs stehen im Protokoll von Home Assistant.
 
@@ -116,7 +118,7 @@ Ohne Raumangabe gilt immer der Raum des gefragten AKUDIKOs. Das stellt die Integ
 
 Licht, Thermostate, Temperaturen, Steckdosen und Schalter zählen nie als einmalig. Gibt es ein Gerät mehrfach, aber nicht im eigenen Raum, fragt AKUDIKO nach dem Raum. Räume werden an ihrem Namen oder Alias in Home Assistant erkannt. Privatquartiere und nicht freigegebene Geräte bleiben gesperrt. Voraussetzung ist der Gesprächsagent „AKUDIKO“.
 
-„Licht an“ schaltet alle freigegebenen Lichter, „Licht in der Küche aus“ die eines erlaubten anderen Raums. Lampen, die in Home Assistant als Schalter angelegt sind, über ihren Namen ansprechen. Wird ein Befehl nur teilweise ausgeführt, ertönt der Fehlerton.
+„Licht an“ schaltet alle freigegebenen Lichter, „Licht in der Küche aus“ die eines erlaubten anderen Raums. Lampen, die in Home Assistant als Schalter angelegt sind, gehören dazu, wenn sie als Licht eingetragen sind (siehe oben). Wird ein Befehl nur teilweise ausgeführt, ertönt der Fehlerton.
 
 ### Bestätigung mit einem Signalton
 
@@ -156,9 +158,13 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.3.4
+## 5. Update auf 0.3.5
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und die AKUDIKOs flashen. Eigene Töne und Modelle erneut darüberkopieren, falls sie dabei ersetzt wurden.
+
+Schalter, hinter denen eine Lampe hängt, unter „Entitäten freigeben“ als **Schalter, die Licht schalten** eintragen (Abschnitt 4). Die Datei `akudiko/assets/stardate.h` wird nicht mehr gebraucht und kann gelöscht werden.
+
+Beim Update von einer Version vor 0.3.4 außerdem beachten:
 
 - Das Aktivierungswort ist nach dem Update auf jedem Gerät „Hey Akudiko“. „Computer“ oder beide lassen sich danach wieder auswählen (Abschnitt 6).
 - Das Modell für „Hey Akudiko“ ist jetzt in der Firmware. Ein Modell in `/config/dodena_akudiko/` hat weiter Vorrang; wer das eingebaute verwenden will, löscht dort `hey_akudiko.json`, `okay_akudiko.json` und die zugehörige `.tflite`-Datei und startet die AKUDIKOs neu. Die Aufnahmen können bleiben.
@@ -189,7 +195,7 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 
 | Ansicht | Anzeige und Bedienung |
 |---|---|
-| Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; sind mehrere Wecker aktiv, zeigt das Feld unter WLAN z. B. 1/3 und wechselt beim Antippen zum nächsten, nach 30 Sekunden erscheint wieder der nächste fällige; sonst tippen für Assist, nach oben oder unten wischen wechselt zwischen Uhrzeit und Sternzeit |
+| Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; sind mehrere Wecker aktiv, zeigt das Feld unter WLAN z. B. 1/3 und wechselt beim Antippen zum nächsten, nach 30 Sekunden erscheint wieder der nächste fällige; sonst tippen für Assist, nach oben oder unten wischen wechselt die Uhr-Ansicht, siehe unten |
 | Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat; MODUS wählt die Voreinstellung; das Feld unten links zeigt AN oder AUS und schaltet das Thermostat |
 | Wecker | Titel oben wechselt den Wecker; HIER/BLE wählt den Modus; TAGE wechselt das Tagesmuster; auf den Stunden oder Minuten nach oben oder unten wischen stellt sie, −5/+5 ändert die Zeit um fünf Minuten; Feld unten rechts schaltet AN/AUS |
 | Ortung | Drehender 3D-Würfel oder Deckliste, Karte und Zoom; siehe unten |
@@ -312,9 +318,18 @@ Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an 
 
 Das blaue Feld links zeigt, wie viele Anker den Beacon empfangen, z. B. 4/6. Gefüllte Sterne sind empfangende Anker, leere empfangen den Beacon gerade nicht. Ein Ziel mit weißem Punkt ist eine gemessene Position, ein leerer Ring nur eine Näherung. Nach zwei Minuten ohne Berührung kehrt die Anzeige zur Uhr zurück. Die Einrichtung beschreibt Abschnitt 9.
 
-### Sternzeit
+### Uhr-Ansichten
 
-Die ersten beiden Ziffern sind das Jahr, der Rest ist der vergangene Anteil des Jahres von 0 bis 999,9. Beispiel: 24.12.2026, 14:46 Uhr = 26979.8. Der AKUDIKO merkt sich die Auswahl.
+Nach oben oder unten wischen wechselt auf der Uhr zwischen vier Ansichten. Jeder AKUDIKO merkt sich seine Auswahl, auch nach einem Neustart.
+
+| Ansicht | Ziffern | Nächster Wecker bei mehreren aktiven |
+|---|---|---|
+| Standard | Mit Profilname, Wochentag und Wecker | Feld unter WLAN antippen |
+| Schlanker Winkel | 1,6-mal so hoch | Weckzeit antippen |
+| Volle Breite | Doppelt so hoch, eine Zeile | Weckzeit antippen |
+| Stunden über Minuten | Doppelt so hoch und breiter, am weitesten lesbar | Weckzeit antippen |
+
+In den drei großen Ansichten steht der Profilname nicht. Fehlt die Verbindung zu Home Assistant, wird ein sonst blaues Feld rot, und es erscheint OFFLINE.
 
 ### Lautstärke der Signaltöne
 
@@ -380,8 +395,9 @@ Der **Filtertest** zeigt, was in diesem Raum besser ist: Ansicht „Über“ →
 1. Das Geräusch einschalten, das sonst stört, und **START** antippen.
 2. Fünf Sätze sprechen, jeweils sobald das Feld mit dem Satz rot wird. Die Befehle werden nicht ausgeführt.
 3. Das Display zeigt je Stufe, wie viele Sätze richtig erkannt wurden. Ist eine Stufe um mindestens zwei Sätze besser als die eingestellte, übernimmt **ÄNDERN** sie. Weniger kann Zufall sein; **NEU** wiederholt den Test.
+4. Zum **Anhören** AUS, LEICHT oder MITTEL antippen: Das Gerät spielt den ersten Satz so, wie ihn die Spracherkennung mit dieser Stufe bekommen hat. Eine andere Stufe spielt denselben Satz zum Vergleich, dieselbe Stufe noch einmal den nächsten. Leise Aufnahmen werden dafür lauter wiedergegeben.
 
-Jeder Satz geht dreimal an die Spracherkennung des Assistenten, der für das Gerät eingestellt ist, bei einem Clouddienst also 15 Anfragen je Durchgang. Die Aufnahmen werden nicht gespeichert. Mit eingeschaltetem Sprachprotokoll steht im Protokoll von Home Assistant, was bei jeder Stufe verstanden wurde.
+Jeder Satz geht dreimal an die Spracherkennung des Assistenten, der für das Gerät eingestellt ist, bei einem Clouddienst also 15 Anfragen je Durchgang. Die Aufnahmen liegen nur im Arbeitsspeicher von Home Assistant, bis die Seite verlassen wird, höchstens 15 Minuten; danach ist kein Anhören mehr möglich (NICHT GELADEN). Mit eingeschaltetem Sprachprotokoll steht im Protokoll von Home Assistant, was bei jeder Stufe verstanden wurde.
 
 ## 7. Wecker
 

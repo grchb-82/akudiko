@@ -37,7 +37,7 @@ RETRY, REREAD = 60.0, 60.0              # seconds until a model is offered again
 SESSION, TICKET = 900.0, 30.0           # seconds a device may send recordings, or fetch a model
 PATIENCE = 10
 # Layout of a transfer, see transfer.h.
-MODEL, SAMPLE, COMPARISON = ord("M"), ord("S"), ord("C")
+MODEL, SAMPLE, COMPARISON, PLAYBACK = ord("M"), ord("S"), ord("C"), ord("P")
 HEADER, NONCE, TAG = 8, 12, 16
 SITUATIONS = ("nah", "entfernt", "leise", "geraeusch")
 RATE, SHORTEST, LONGEST = 16000, 0.4, 3.0        # samples per second, seconds of a recording
@@ -69,6 +69,7 @@ class Ticket:
     until: float
     receive: Callable[[int, bytes], Awaitable[bool]] | None = None      # gets number and content of a recording
     model: Model | None = None
+    play: Callable[[int, bytes], Awaitable[bytes]] | None = None        # returns a recording to listen to
     used: set[bytes] = field(default_factory=set)      # numbers of the requests, each is accepted once
 
 
@@ -202,7 +203,8 @@ class WakeWord:
     # Connection
 
     async def invite(self, pod: str, kind: int, duration: float, info: str,
-                     receive: Callable[[int, bytes], Awaitable[bool]] | None = None) -> None:
+                     receive: Callable[[int, bytes], Awaitable[bool]] | None = None,
+                     play: Callable[[int, bytes], Awaitable[bytes]] | None = None) -> None:
         """Tell a device where it may connect to, with a key that only this device gets."""
         address = self.m.calls.address(pod)
         if address is None or self.m.pod_action(pod, TRANSFER_ACTION) is None:
@@ -212,7 +214,7 @@ class WakeWord:
             host = await self.own_address(address)
             key = secrets.token_bytes(16)
             self.tickets[address] = Ticket(pod, kind, AESGCM(key), self.clock() + duration, receive,
-                                          self.model if kind == MODEL else None)
+                                          self.model if kind == MODEL else None, play)
             await self.m.run_pod_action(pod, TRANSFER_ACTION, kind=chr(kind), host=host, port=port, key=key.hex(), info=info)
         except (Denied, HomeAssistantError, OSError, TimeoutError) as err:
             self.tickets.pop(address, None)
@@ -255,15 +257,19 @@ class WakeWord:
         """One transfer. Header and content are authenticated before anything is done with them."""
         header = await reader.readexactly(HEADER)
         kind, person, size = header[2], header[3], int.from_bytes(header[4:8])
-        limit = int(LONGEST * RATE) * 2 + 1 if kind != MODEL else 0
-        if header[:2] != b"AK" or kind != ticket.kind or size > limit or ticket.until <= self.clock():
+        limit = {MODEL: 0, PLAYBACK: 1}.get(kind, int(LONGEST * RATE) * 2 + 1)
+        permitted = ticket.play is not None if kind == PLAYBACK else kind == ticket.kind
+        if header[:2] != b"AK" or not permitted or size > limit or ticket.until <= self.clock():
             raise ValueError("unexpected header")
         nonce = await reader.readexactly(NONCE)
         content = ticket.cipher.decrypt(nonce, await reader.readexactly(size + TAG), header)
         if nonce in ticket.used:
             raise ValueError("repeated request")
         ticket.used.add(nonce)
-        answer = ticket.model.data if ticket.model else bytes((await ticket.receive(person, content),))
+        if kind == PLAYBACK:
+            answer = await ticket.play(person, content)
+        else:
+            answer = ticket.model.data if ticket.model else bytes((await ticket.receive(person, content),))
         reply = secrets.token_bytes(NONCE)
         # The nonce of the request belongs to the answer, so that no older answer can be repeated.
         writer.write(reply + ticket.cipher.encrypt(reply, answer, nonce[:HEADER]))

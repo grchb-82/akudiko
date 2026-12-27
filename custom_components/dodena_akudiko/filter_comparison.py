@@ -3,7 +3,8 @@
 The page "Filtertest" of a device records five known sentences. Each recording goes to
 the speech recognition of the device's own assistant once per level, with the same filter
 that Home Assistant applies to real commands. The sentences are only compared and never
-carried out, and no recording is stored.
+carried out. Until the page is left, the device can play each recording as it sounds with
+one level. The recordings are only in memory and never stored.
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 SENTENCES = ("Roter Alarm", "Schilde hoch", "Licht an", "Heizung aus", "Wie wird das Wetter")
 # Options of the setting "Rauschfilter" and their levels in Home Assistant, as in voice_filter.yaml.
 LEVELS = {"Aus": 0, "Leicht": 1, "Mittel": 2}
-DURATION = 120.0            # seconds a device may send the sentences
+DURATION = 900.0            # seconds a device may send the sentences and listen to them
 PATIENCE = 20               # seconds for one answer of the speech recognition
 RESULT = "R"
 FAILED = "error"
@@ -36,7 +37,8 @@ FAILED = "error"
 @dataclass
 class Run:
     """One pass of a device through all sentences."""
-    received: set[int] = field(default_factory=set)
+    until: float
+    sounds: dict[int, bytes] = field(default_factory=dict)        # number of a sentence -> recording
     done: int = 0
     answered: bool = False
     hits: dict[str, int] = field(default_factory=lambda: dict.fromkeys(LEVELS, 0))
@@ -64,21 +66,35 @@ class FilterComparison:
             self.c.verify_origin(pod)
         except Denied:
             return
-        run = self.runs[pod] = Run()
-        await self.m.wake_word.invite(pod, COMPARISON, DURATION, ";".join(SENTENCES), partial(self.receive, pod, run))
+        wake_word = self.m.wake_word
+        run = self.runs[pod] = Run(wake_word.clock() + DURATION)
+        await wake_word.invite(pod, COMPARISON, DURATION, ";".join(SENTENCES), partial(self.receive, pod, run),
+                               partial(self.play, pod, run))
 
     def end(self, pod: str) -> None:
-        """The page was left; sentences that wait are dropped."""
+        """The page was left; all recordings are dropped."""
         self.runs.pop(pod, None)
+
+    def update(self) -> None:
+        """Drop recordings of devices that did not report the end, for example after a restart."""
+        now = self.m.wake_word.clock()
+        self.runs = {pod: run for pod, run in self.runs.items() if run.until > now}
 
     async def receive(self, pod: str, run: Run, number: int, sound: bytes) -> bool:
         """Accept one recording. The device goes on while the sentence is being recognised."""
-        if (self.runs.get(pod) is not run or number >= len(SENTENCES) or number in run.received or len(sound) % 2
+        if (self.runs.get(pod) is not run or number >= len(SENTENCES) or number in run.sounds or len(sound) % 2
                 or not SHORTEST * RATE * 2 <= len(sound) <= LONGEST * RATE * 2):
             return False
-        run.received.add(number)
+        run.sounds[number] = sound
         self.c.hass.async_create_task(self.compare(pod, run, SENTENCES[number], sound))
         return True
+
+    async def play(self, pod: str, run: Run, number: int, content: bytes) -> bytes:
+        """Recording with the level that the device names, as the speech recognition has got it."""
+        level, sound = content[0] if content else None, run.sounds.get(number)
+        if self.runs.get(pod) is not run or sound is None or level not in LEVELS.values():
+            raise ValueError("unknown recording")
+        return await self.c.hass.async_add_executor_job(reduce_noise, sound, level)
 
     async def compare(self, pod: str, run: Run, sentence: str, sound: bytes) -> None:
         """Recognise one recording with every level and tell the device the hits so far."""

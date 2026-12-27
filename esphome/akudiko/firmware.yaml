@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.3.4 — shared firmware package
+# DODENA AKUDIKO Desktop 0.3.5 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -30,6 +30,8 @@ substitutions:
   room_thermostat_entity: ""
   # Condensed display typeface, downloaded once while compiling.
   display_font: gfonts://Antonio@700
+  # Wider digits for the clock with hours above minutes.
+  clock_font: gfonts://Oswald@700
   # Maximum wait for network services before showing the offline start page.
   boot_timeout_ms: '60000'
 
@@ -61,7 +63,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.3.4
+    version: 0.3.5
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -73,10 +75,10 @@ esphome:
     - akudiko/assets/tone_level.h
     - akudiko/assets/alarm_schedule.h
     - akudiko/assets/alarm_editor.h
-    - akudiko/assets/stardate.h
     - akudiko/assets/beacon_scan.h
     - akudiko/assets/lcars.h
     - akudiko/assets/screens.h
+    - akudiko/assets/clock_screen.h
     - akudiko/assets/location.h
     - akudiko/assets/location_screens.h
     - akudiko/assets/weather.h
@@ -113,6 +115,7 @@ esphome:
     - akudiko/assets/transfer.h
     - akudiko/assets/training.h
     - akudiko/assets/training_screen.h
+    - akudiko/assets/filter_playback.h
     - akudiko/assets/filter_comparison.h
     - akudiko/assets/filter_comparison_screen.h
     - akudiko/assets/okay_akudiko.h
@@ -276,10 +279,11 @@ globals:
     type: int
     restore_value: true
     initial_value: '0'
-  - id: stardate_shown
-    type: bool
+  # View of the clock, see clock_screen.h.
+  - id: clock_view
+    type: int
     restore_value: true
-    initial_value: 'false'
+    initial_value: '0'
   - id: alarm_slot
     type: int
     restore_value: false
@@ -767,6 +771,22 @@ font:
     size: 49
     bpp: 4
     glyphs: "0123456789:,.-+ROTGELB"
+  # Large views of the clock.
+  - file: ${display_font}
+    id: clock_angle_font
+    size: 78
+    bpp: 4
+    glyphs: &clock_glyphs "0123456789:-"
+  - file: ${display_font}
+    id: clock_wide_font
+    size: 98
+    bpp: 4
+    glyphs: *clock_glyphs
+  - file: ${clock_font}
+    id: clock_stacked_font
+    size: 104
+    bpp: 4
+    glyphs: *clock_glyphs
 
 image:
   - platform: file
@@ -824,8 +844,6 @@ display:
         state.hour = now.hour; state.minute = now.minute; state.second = now.second;
         state.weekday = (now.day_of_week + 5) % 7;
         state.day = now.day_of_month; state.month = now.month;
-        if (id(stardate_shown))
-          state.stardate = akudiko_screens::stardate(now.year, now.day_of_year, now.hour, now.minute);
       }
       // Alarm schedules
       const akudiko_alarm::Schedule schedules[] = {
@@ -930,6 +948,9 @@ display:
         akudiko_screens::WarningsScreen(view_target, fonts, state, akudiko_warnings::page).draw();
       } else if (active == View::home && akudiko_reminder::note.shown(ms)) {
         akudiko_screens::ReminderScreen(view_target, fonts, state, akudiko_reminder::note).draw();
+      } else if (active == View::home) {
+        const akudiko_screens::ClockFonts digits{id(clock_angle_font), id(clock_wide_font), id(clock_stacked_font)};
+        akudiko_screens::ClockScreen(view_target, fonts, state, digits).draw(akudiko_screens::ClockView(id(clock_view)));
       } else if (active == View::calendar) {
         akudiko_calendar::pages.tick(ms);
         akudiko_screens::CalendarScreen(view_target, fonts, state, akudiko_calendar::pages).draw();
@@ -1089,7 +1110,8 @@ touchscreen:
             return;
           }
           if (id(screen_page) == 0 && dy >= 50 && dy * 4 >= dx * 5) {
-            id(stardate_shown) = !id(stardate_shown);
+            if (!akudiko_reminder::note.shown(millis()))
+              id(clock_view) = akudiko_screens::next_clock_view(id(clock_view), id(touch_signed_dy) < 0 ? 1 : -1);
             return;
           }
           if (id(screen_page) == 5 && dy >= 50 && dy * 4 >= dx * 5) {
@@ -1121,7 +1143,7 @@ touchscreen:
             return;
           }
           if (id(screen_page)==0) {
-            if (!alarm_switch.contains(x, y) || !akudiko_alarm::rotation.next(millis())) id(toggle_assist).execute();
+            if (!akudiko_screens::alarm_field(id(clock_view)).contains(x, y) || !akudiko_alarm::rotation.next(millis())) id(toggle_assist).execute();
             return;
           }
           if (id(screen_page)==2) {
@@ -1147,6 +1169,7 @@ touchscreen:
               if (action_button.contains(x,y)) id(press_comparison).execute(2);
               else if (menu_next.contains(x,y)) id(press_comparison).execute(0);
               else if (footer_button.contains(x,y)) id(press_comparison).execute(1);
+              else akudiko_comparison::session.listen(akudiko_screens::filter_level_at(x, y), millis());
               return;
             }
             if (!menu.open()) {

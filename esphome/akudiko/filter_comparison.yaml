@@ -1,6 +1,7 @@
 # Page "Filtertest" of the settings, loaded by firmware.yaml.
 # The integration names the sentences, gets the recordings through the connection of
 # okay_akudiko.yaml and lets the speech recognition compare the levels of the noise filter.
+# Afterwards a sentence can be fetched with each level and played.
 
 script:
   # Buttons of the page: 0 left, 1 bottom left, 2 bottom right.
@@ -17,6 +18,8 @@ script:
           } else if (session.phase() == Phase::finished && button == 1) {
             const int current = id(noise_filter).active_index().value_or(0);
             id(noise_filter).make_call().set_index(session.suggestion(current)).perform();
+          } else if (session.playback.active()) {
+            return;                    // a sentence takes less than three seconds
           } else if (button == (session.phase() == Phase::finished ? 0 : 1) && session.start(millis())) {
             id(training_request).trigger("compare");
           }
@@ -30,7 +33,7 @@ interval:
           using akudiko_transfer::State;
           auto &session = akudiko_comparison::session;
           const uint32_t ms = millis();
-          static bool open = false, own_mic = false;
+          static bool open = false, own_mic = false, own_sound = false;
           // Alarms, calls, private mode and a changed page end the test.
           if (session.active()) {
             akudiko_settings::menu.touched(ms);
@@ -47,14 +50,20 @@ interval:
             }
             id(screen).update();
           }
-          if (session.recording() && id(computer_detector).is_running()) id(computer_detector).stop();
+          if (akudiko_recording_pages::recording() && id(computer_detector).is_running()) id(computer_detector).stop();
           if (!session.recording() && own_mic) {
             own_mic = false;
             id(mic).stop();
           }
+          // The sound is wiped as soon as it has been played or the page is left.
+          if (!session.playback.active() && own_sound) {
+            own_sound = false;
+            if (!id(mic_test_speaker).is_stopped()) id(mic_test_speaker).stop();
+            exchange.close();
+          }
           struct Hardware {
             uint32_t now;
-            bool &own;
+            bool &own, &own_sound;
             bool mic_running() { return own && id(mic).is_running(); }
             void start_mic() {
               if (own || id(computer_detector).is_running() || !id(mic).is_stopped() || !id(local_speaker).is_stopped()) return;
@@ -70,5 +79,28 @@ interval:
               exchange.close();
               return accepted ? 1 : -1;
             }
-          } hardware{ms, own_mic};
+
+            bool request(int level, int number) {
+              own_sound = akudiko_okay::fetch_sentence(number, level, akudiko_comparison::session.filtered_size(number), now);
+              return own_sound;
+            }
+            int received() { return exchange.busy() ? 0 : exchange.state() == State::done ? 1 : -1; }
+            const uint8_t *sound() { return exchange.answer(); }
+            size_t sound_size() { return exchange.answer_size(); }
+            bool muted() { return id(player).is_muted() || !(id(player).volume > 0.0f); }
+            bool audio_taken() {
+              return id(va).is_running() || id(start_assist_with_cue).is_running() ||
+                     id(player).state == esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+            }
+            bool audio_free() {
+              return !audio_taken() && !id(computer_detector).is_running() && id(mic).is_stopped() &&
+                     id(mic_test_speaker).is_stopped() && id(ha_audio_speaker).is_stopped() &&
+                     id(assist_reply_speaker).is_stopped() && id(local_speaker).is_stopped();
+            }
+            void begin_sound() { id(mic_test_speaker).set_audio_stream_info(id(mic).get_audio_stream_info()); }
+            size_t play(const uint8_t *data, size_t size) { return id(mic_test_speaker).play(data, size); }
+            void finish_sound() { id(mic_test_speaker).finish(); }
+            bool sound_ended() { return id(mic_test_speaker).is_stopped(); }
+          } hardware{ms, own_mic, own_sound};
           if (session.tick(ms, hardware)) id(screen).update();
+          if (session.playback.tick(ms, hardware)) id(screen).update();

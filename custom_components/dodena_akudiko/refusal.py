@@ -19,6 +19,7 @@ REASONS = {
     "restricted to certain persons": ("ist nur für bestimmte Personen", "NICHT BERECHTIGT"),
     "unknown entity": ("gibt es in Home Assistant nicht", "UNBEKANNT"),
     "unknown room": ("gibt es nicht", "RAUM UNBEKANNT"),
+    "no switch for a light": ("ist in AKUDIKO nicht als Licht eingetragen", "NICHT ALS LICHT"),
     "unavailable": ("ist nicht erreichbar", "NICHT ERREICHBAR"),
     "not the room of the request": ("ist nicht in diesem Raum. Nenne bitte den Raum", "ANDERER RAUM"),
     "thermostat is off": ("ist ausgeschaltet", "AUSGESCHALTET"),

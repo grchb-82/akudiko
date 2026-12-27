@@ -27,6 +27,7 @@ inline void use(bool night) {
   blue = night ? Color(145, 0, 0) : Color(153, 153, 255);
   peach = night ? Color(85, 0, 0) : Color(255, 204, 153);
   const Color bright(255, 25, 0), medium(195, 0, 0);
+  clock_minutes = night ? bright : blue;
   standard_palette = night ? Palette{orange, purple, blue, peach, medium, bright, medium, medium, medium, Color(55, 0, 0)}
                            : Palette{orange, purple, blue, peach, purple, peach, orange, blue, peach, Color(61, 51, 80)};
 }

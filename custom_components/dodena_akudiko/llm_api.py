@@ -40,7 +40,7 @@ PROMPT = (
     "For the alarm clocks of the pod use akudiko_alarm without akudiko_list. "
     "To call or phone a person or a room use akudiko_call without akudiko_list. "
     "If a tool returns say, answer with exactly that text. "
-    "Never switch on a switch to fulfil a request about light. "
+    "Never switch on a switch to fulfil a request about light, unless akudiko_list says used_as light. "
     "In answers never use the word pod; the device is called AKUDIKO. "
     "General non-device questions can be answered normally."
 )

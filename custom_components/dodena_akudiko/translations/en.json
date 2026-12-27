@@ -48,11 +48,12 @@
       },
       "entities": {
         "title": "Release entities",
-        "description": "Room boundaries always apply. Blocks take precedence. Entities without a device, e.g. helpers, need an area; their type is enough to read them, to change them they must be released individually here. Groups, scripts, scenes and automations remain blocked.",
+        "description": "Room boundaries always apply. Blocks take precedence. Entities without a device, e.g. helpers, need an area; their type is enough to read them, to change them they must be released individually here. Groups, scripts, scenes and automations remain blocked. Switches with a lamp behind them count as light if they are listed below; they need their release as well.",
         "data": {
           "allowed_entities": "Approved individual entities",
           "automatic_domains": "Automatically approved domains",
-          "blocked_entities": "Blocked entities"
+          "blocked_entities": "Blocked entities",
+          "light_switches": "Switches that control lights"
         }
       },
       "pod": {

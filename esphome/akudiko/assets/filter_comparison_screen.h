@@ -4,6 +4,13 @@
 
 // Page "Filtertest" of the settings. Only drawing.
 namespace akudiko_screens {
+// Rows of the result, one for each level of the noise filter.
+constexpr int filter_row_top = 78, filter_row_height = 28;
+inline int filter_level_at(int x, int y) {
+  constexpr Box rows{54, filter_row_top, 160, akudiko_comparison::level_count * filter_row_height};
+  return rows.contains(x, y) ? (y - rows.y) / filter_row_height : -1;
+}
+
 class FilterComparisonScreen : public Screen {
  public:
   FilterComparisonScreen(Display &it, const Fonts &fonts, const State &state,
@@ -67,23 +74,34 @@ class FilterComparisonScreen : public Screen {
     if (!listening) hint("WARTE AUF ROT");
   }
 
-  // One row of blocks for each level; the level in use has a bright name.
+  // One row of blocks for each level. The name is a button that plays a sentence. It is bright
+  // for the level in use, and red for the one being played.
   void result() {
+    const auto &playback = p_.playback;
     const int better = p_.suggestion(current_);
     segment_labels("NEU", better != current_ ? "ÄNDERN" : "");
-    heading("ERKANNT", format("VON %d", p_.sentence_count()));
-    constexpr int blocks = 108, row_height = 28, space = 3;
+    if (playback.active()) heading(playback.sounding() ? "WIEDERGABE" : "LADE", note(playback.number() + 1));
+    else heading("ERKANNT", format("VON %d", p_.sentence_count()));
+    constexpr int blocks = 112, space = 3;
     const int block = (right - blocks - 14 + space) / p_.sentence_count() - space;
     for (int level = 0; level < akudiko_comparison::level_count; ++level) {
-      const int y = 82 + level * row_height;
+      const int y = filter_row_top + 4 + level * filter_row_height;
       const Color color = level == better ? color_->accent : color_->secondary;
-      text(left, y + 14, font_.label, level == current_ ? color_->value : color_->label, TextAlign::BASELINE_LEFT,
-           akudiko_comparison::levels[level]);
+      const Color name = playback.active() ? (level == playback.level() ? offline : color_->label)
+                         : level == current_ ? color_->value : color_->label;
+      const Box button{left, y - 2, 46, 20};
+      button.draw(it_, name);
+      text(button.x + button.width / 2, y + 14, font_.label, black, TextAlign::BASELINE_CENTER,
+           akudiko_comparison::levels[level], name);
       for (int i = 0; i < p_.sentence_count(); ++i)
         it_.filled_rectangle(blocks + i * (block + space), y, block, 16, i < p_.hits(level) ? color : color_->bar_off);
       text(right, y + 14, font_.value, color_->value, TextAlign::BASELINE_RIGHT, std::to_string(p_.hits(level)));
     }
-    hint(std::string(better != current_ ? "BESSER: " : "PASST: ") + akudiko_comparison::levels[better]);
+    if (playback.active()) return hint(upper(p_.sentence(playback.number())));
+    if (*playback.problem()) return hint(playback.problem());
+    text(left, 172, font_.label, color_->detail, TextAlign::BASELINE_LEFT,
+         std::string(better != current_ ? "BESSER: " : "PASST: ") + akudiko_comparison::levels[better]);
+    text(left, 189, font_.label, color_->label, TextAlign::BASELINE_LEFT, "STUFE ANTIPPEN: HÖREN");
   }
 
   const akudiko_comparison::Session &p_;

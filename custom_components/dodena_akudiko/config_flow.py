@@ -12,7 +12,8 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
 from .beacons import IBEACON, MAX_BEACONS, identity
-from .const import AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, LOCATION_USERS_OPTION, READ_DOMAINS, SOURCES_OPTION, VOICE_LOG_OPTION
+from .const import (AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, LIGHT_SWITCHES_OPTION, LOCATION_USERS_OPTION, READ_DOMAINS,
+                    SOURCES_OPTION, VOICE_LOG_OPTION)
 from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
 from .crew import CAPTAIN, FIRST_OFFICER
@@ -116,12 +117,15 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, config_entries.OptionsFlow)
             ids = user_input.get("allowed_entities", [])
             blocked = user_input.get("blocked_entities", [])
             domains = user_input.get("automatic_domains", [])
+            switches = user_input.get(LIGHT_SWITCHES_OPTION, [])
             registry = er.async_get(self.hass)
             invalid = [i for i in ids + blocked if not (e := registry.async_get(i)) or e.domain not in READ_DOMAINS]
+            invalid += [i for i in switches if not (e := registry.async_get(i)) or e.domain != "switch"]
             if not invalid and set(domains) <= READ_DOMAINS:
                 options["allowed_entities"] = sorted(set(ids))
                 options["blocked_entities"] = sorted(set(blocked))
                 options["automatic_domains"] = sorted(set(domains))
+                options[LIGHT_SWITCHES_OPTION] = sorted(set(switches))
                 return self.async_create_entry(title="", data=options)
             errors = {"base": "invalid_entity"}
         else:
@@ -134,6 +138,8 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, config_entries.OptionsFlow)
                 entity_selector(sorted(READ_DOMAINS), multiple=True),
             vol.Optional("allowed_entities", default=options.get("allowed_entities", [])):
                 entity_selector(sorted(READ_DOMAINS), multiple=True),
+            vol.Optional(LIGHT_SWITCHES_OPTION, default=options.get(LIGHT_SWITCHES_OPTION, [])):
+                entity_selector(["switch"], multiple=True),
         }))
 
     async def async_step_pod(self, user_input=None):
