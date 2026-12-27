@@ -26,17 +26,15 @@ class LocationScreen : public Screen {
   }
 
  private:
-  static inline const Color plane{61, 51, 80}, net{79, 67, 112}, edge{138, 111, 156}, front{204, 153, 204};
-  static inline const Color muted{183, 148, 196};
+  const Color plane{reduced ? inactive : Color(61, 51, 80)}, net{reduced ? inactive : Color(79, 67, 112)};
+  const Color edge{reduced ? purple : Color(138, 111, 156)}, front{reduced ? blue : Color(204, 153, 204)};
+  const Color muted{reduced ? blue : Color(183, 148, 196)};
 
   // ---- Common parts -------------------------------------------------------------
   void location_frame(const std::string &side, const std::string &action) {
     const std::string heard = format("%d/%d", pos_.heard, pos_.total);
     frame(standard_palette, "ORTUNG", clock(), action, heard.c_str(), pos_.heard > 0);
-    text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, side, color_->highlight);
-    if (pos_.count > 1)
-      text(112, 214, font_.label, black, TextAlign::BASELINE_RIGHT, format("ZIEL %d/%d", pos_.index, pos_.count),
-           color_->secondary);
+    segment_labels(side.c_str(), pos_.count > 1 ? format("ZIEL %d/%d", pos_.index, pos_.count).c_str() : "");
   }
   void unavailable() {
     location_frame("-", "");
@@ -45,6 +43,12 @@ class LocationScreen : public Screen {
   }
   std::string deck_name(int index) const {
     return index < 0 ? "DECK ?" : format("DECK %d", index + akudiko_location::lowest_deck);
+  }
+  // Without a frame the number is enough; a disc marks the deck.
+  void plain_deck(int x, int y, int index, bool active, bool marked) {
+    if (marked) disc(x, y, 9, color_->value);
+    text(x, y + 5, font_.label, marked ? ground : active ? color_->value : muted, TextAlign::BASELINE_CENTER,
+         std::to_string(index + akudiko_location::lowest_deck), marked ? color_->value : ground);
   }
   std::string age() const {
     const unsigned seconds = pos_.age + (s_.now_ms - page_.received_ms) / 1000U;
@@ -74,8 +78,9 @@ class LocationScreen : public Screen {
   // A measured position is a target with a white centre; a position derived
   // from the nearest pod is only a ring.
   void target(Pixel p, int radius) {
-    it_.circle(p.x, p.y, radius, color_->primary);
-    it_.circle(p.x, p.y, radius - 1, color_->primary);
+    const Color mark = reduced ? signal : color_->primary;
+    it_.circle(p.x, p.y, radius, mark);
+    it_.circle(p.x, p.y, radius - 1, mark);
     if (pos_.fix == Fix::measured) it_.filled_circle(p.x, p.y, 2, white);
   }
   // Name of the beacon or its person above the target.
@@ -86,7 +91,7 @@ class LocationScreen : public Screen {
     const int x = std::max(lowest_x, std::min(highest_x - wide, p.x - wide / 2));
     const int y = std::max(75, p.y - 10 - height);
     it_.filled_rectangle(x, y, wide, height, color_->primary);
-    text(x + 4, y + 14, font_.label, black, TextAlign::BASELINE_LEFT, name, color_->primary);
+    text(x + 4, y + 14, font_.label, ground, TextAlign::BASELINE_LEFT, name, color_->primary);
   }
   bool received(size_t anchor) const { return page_.consistent() && std::isfinite(pos_.ranges[anchor]); }
 
@@ -172,9 +177,13 @@ class LocationScreen : public Screen {
     for (int i = 0; i < decks; ++i) {
       const int y = 87 + (decks - 1 - i) * 18;
       const bool active = known && i == pos_.deck;
+      if (reduced) {
+        plain_deck(208, y - 5, i, active, active);
+        continue;
+      }
       if (active) it_.filled_rectangle(183, y - 14, 42, 17, color_->value);
-      text(187, y, font_.label, active ? black : muted, TextAlign::BASELINE_LEFT, deck_name(i),
-           active ? color_->value : black);
+      text(187, y, font_.label, active ? ground : muted, TextAlign::BASELINE_LEFT, deck_name(i),
+           active ? color_->value : ground);
     }
     place();
   }
@@ -207,9 +216,13 @@ class LocationScreen : public Screen {
       }
       if (active && pos_.fix != Fix::none) target(on_plane(0.1f + pos_.x * 0.8f, 0.25f + pos_.y * 0.5f), 5);
       const bool chosen = i == page_.deck;
-      if (chosen) it_.filled_rectangle(158, y - 1, 43, 17, color_->value);
-      text(161, y + 13, font_.label, chosen ? black : active ? color_->value : muted, TextAlign::BASELINE_LEFT,
-           deck_name(i), chosen ? color_->value : black);
+      if (reduced) {
+        plain_deck(178, y + 8, i, active, chosen);
+      } else {
+        if (chosen) it_.filled_rectangle(158, y - 1, 43, 17, color_->value);
+        text(161, y + 13, font_.label, chosen ? ground : active ? color_->value : muted, TextAlign::BASELINE_LEFT,
+             deck_name(i), chosen ? color_->value : ground);
+      }
       for (int bar = 0; bar < 5; ++bar)
         it_.filled_rectangle(204 + bar * 5, y + 3, 4, 9,
                              bar < pos_.levels[i] ? (active ? color_->bar : color_->accent) : color_->bar_off);

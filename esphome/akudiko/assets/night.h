@@ -16,9 +16,10 @@ inline uint8_t red_of(uint8_t r, uint8_t g, uint8_t b) {
   return static_cast<uint8_t>(red * level / 100);
 }
 
-// Exchanges the colours of the frames. Called before each frame is drawn.
+// Exchanges the colours of the frames.
 inline void use(bool night) {
   using namespace akudiko_lcars;
+  ground = Color(0, 0, 0);
   white = night ? Color(255, 20, 0) : Color(255, 255, 255);
   offline = night ? Color(255, 20, 0) : Color(255, 85, 68);
   inactive = night ? Color(55, 0, 0) : Color(110, 100, 130);

@@ -61,7 +61,7 @@ class FilterComparisonScreen : public Screen {
     const std::string sentence = upper(p_.sentence());
     const size_t gap = sentence.find(' ', sentence.size() / 2 - 1);
     const auto line = [&](int y, const std::string &value) {
-      text(field.x + field.width / 2, field.y + y, font_.value, listening ? black : color_->detail,
+      text(field.x + field.width / 2, field.y + y, font_.value, listening ? ground : color_->detail,
            TextAlign::BASELINE_CENTER, value, color);
     };
     if (width(font_.value, sentence) <= field.width - 12 || gap == std::string::npos) {
@@ -91,7 +91,7 @@ class FilterComparisonScreen : public Screen {
                          : level == current_ ? color_->value : color_->label;
       const Box button{left, y - 2, 46, 20};
       button.draw(it_, name);
-      text(button.x + button.width / 2, y + 14, font_.label, black, TextAlign::BASELINE_CENTER,
+      text(button.x + button.width / 2, y + 14, font_.label, ground, TextAlign::BASELINE_CENTER,
            akudiko_comparison::levels[level], name);
       for (int i = 0; i < p_.sentence_count(); ++i)
         it_.filled_rectangle(blocks + i * (block + space), y, block, 16, i < p_.hits(level) ? color : color_->bar_off);

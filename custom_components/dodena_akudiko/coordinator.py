@@ -13,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    BEACON_LIST_NAME, BUSY_TIMEOUT, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME,
+    BEACON_LIST_NAME, BUSY_TIMEOUT, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME,
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
@@ -24,6 +24,12 @@ from .private_talk import RESTRICTED
 from .refusal import Refusal, refusal
 
 _LOGGER = logging.getLogger(__name__)
+ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
+# Events of a device that are handled, with their types
+EVENTS = {
+    REQUEST_NAME: CLIMATE_REQUESTS, ALARM_REQUEST_NAME: {"ring"}, DOORBELL_NAME: {"ring", "test"},
+    TRAINING_NAME: {"begin", "end", "compare", "phone"},
+}
 # Why no lamp of a room was changed
 ROOM_LIGHT_REASONS = {
     "light is off": Refusal("Das Licht ist aus.", "AUSGESCHALTET"),
@@ -518,17 +524,16 @@ class Coordinator:
         if new.domain == "sensor" and original_name == LOCATION_VIEW_NAME:
             self.hass.async_create_task(self.management.location.update())
             return
-        beacon_request = original_name == "AKUDIKO Beacon Weckanforderung"
+        beacon_request = original_name == ALARM_REQUEST_NAME
         training_request = original_name == TRAINING_NAME
-        if (new.domain != "event" or original_name not in {REQUEST_NAME, "AKUDIKO Beacon Weckanforderung", TRAINING_NAME}
-                or old.state == new.state):
+        if new.domain != "event" or original_name not in EVENTS or old.state == new.state:
             return
         if pod_entity(self.hass, pod_id, "event", original_name) != new.entity_id:
             return
         if old.state == "unavailable":
             return
         event_type = new.attributes.get("event_type")
-        if event_type not in ({"ring"} if beacon_request else {"begin", "end", "compare", "phone"} if training_request else CLIMATE_REQUESTS):
+        if event_type not in EVENTS[original_name]:
             return
         try:
             stamp = datetime.fromisoformat(new.state.replace("Z", "+00:00"))
@@ -542,6 +547,8 @@ class Coordinator:
         self.last_event[key] = stamp
         if beacon_request:
             self.hass.async_create_task(self.management.route_alarm(pod_id, stamp))
+        elif original_name == DOORBELL_NAME:
+            self.hass.async_create_task(self.management.doorbell.ring(pod_id, event_type == "test"))
         elif training_request and event_type == "compare":
             self.hass.async_create_task(self.management.filter_comparison.begin(pod_id))
         elif training_request and event_type == "phone":

@@ -19,12 +19,14 @@ script:
             id(hidden_pages) ^= 1u << akudiko_lcars::page_order[menu.screen()];
             return;
           }
+          if (menu.item() == Item::design) id(design).make_call().select_next(true).perform();
           if (menu.item() == Item::language) id(computer_language).make_call().select_next(true).perform();
           if (menu.item() == Item::wake_word) id(wake_words).make_call().select_next(true).perform();
           if (menu.item() == Item::training) akudiko_training::session.open(millis());
           if (menu.item() == Item::noise_filter) id(noise_filter).make_call().select_next(true).perform();
           if (menu.item() == Item::comparison) akudiko_comparison::session.open(millis());
           if (menu.item() == Item::phone) akudiko_phone::session.open(millis());
+          if (menu.item() == Item::doorbell) akudiko_doorbell::session.open();
           if (menu.item() == Item::screens) menu.enter_screens();
       - component.update: screen
 

@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.4.0 — shared firmware package
+# DODENA AKUDIKO Desktop 0.5.0 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -32,6 +32,10 @@ substitutions:
   display_font: gfonts://Antonio@700
   # Wider digits for the clock with hours above minutes.
   clock_font: gfonts://Oswald@700
+  # Typeface of the designs without a frame; the thin one is for large numbers.
+  plain_font: gfonts://Inter@500
+  plain_bold_font: gfonts://Inter@600
+  plain_thin_font: gfonts://Inter@300
   # Maximum wait for network services before showing the offline start page.
   boot_timeout_ms: '60000'
 
@@ -47,6 +51,7 @@ packages:
   call: !include call.yaml
   alert_talk: !include alert_talk.yaml
   settings: !include settings.yaml
+  design: !include design.yaml
   warnings: !include warnings.yaml
   learning: !include learning.yaml
   climate: !include climate.yaml
@@ -56,6 +61,7 @@ packages:
   voice_filter: !include voice_filter.yaml
   filter_comparison: !include filter_comparison.yaml
   phone: !include phone.yaml
+  doorbell: !include doorbell.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -64,7 +70,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.4.0
+    version: 0.5.0
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -77,8 +83,12 @@ esphome:
     - akudiko/assets/alarm_schedule.h
     - akudiko/assets/alarm_editor.h
     - akudiko/assets/beacon_scan.h
+    - akudiko/assets/smooth.h
     - akudiko/assets/lcars.h
+    - akudiko/assets/skin.h
+    - akudiko/assets/spelling.h
     - akudiko/assets/screens.h
+    - akudiko/assets/plain_screens.h
     - akudiko/assets/clock_screen.h
     - akudiko/assets/location.h
     - akudiko/assets/location_screens.h
@@ -122,6 +132,9 @@ esphome:
     - akudiko/assets/phone_enrolling.h
     - akudiko/assets/phone_pairing.h
     - akudiko/assets/phone_screen.h
+    - akudiko/assets/doorbell_sound.h
+    - akudiko/assets/doorbell.h
+    - akudiko/assets/doorbell_screen.h
     - akudiko/assets/filter_playback.h
     - akudiko/assets/filter_comparison.h
     - akudiko/assets/filter_comparison_screen.h
@@ -803,6 +816,35 @@ font:
     size: 104
     bpp: 4
     glyphs: *clock_glyphs
+  # Designs without a frame
+  - file: ${plain_font}
+    id: plain_label_font
+    size: 13
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: &plain_glyphs ["°", "–", "−", "Ä", "Ö", "Ü", "ä", "ö", "ü", "ß", "±"]
+  - file: ${plain_font}
+    id: plain_value_font
+    size: 17
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: *plain_glyphs
+  - file: ${plain_bold_font}
+    id: plain_title_font
+    size: 24
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: *plain_glyphs
+  - file: ${plain_thin_font}
+    id: plain_big_font
+    size: 48
+    bpp: 4
+    glyphs: "0123456789:,.-+"
+  - file: ${plain_thin_font}
+    id: plain_clock_font
+    size: 78
+    bpp: 4
+    glyphs: *clock_glyphs
 
 image:
   - platform: file
@@ -842,8 +884,8 @@ display:
             })) return;
         id(boot_animation_active) = false;
       }
-      // Night mode draws the same views in dark red.
-      akudiko_night::use(id(night_mode));
+      // Night mode draws the views of the chosen design in dark red.
+      akudiko_skin::use(static_cast<akudiko_skin::Skin>(id(design).active_index().value_or(0)), id(night_mode));
       akudiko_night::Display red(it);
       esphome::display::Display &view_target = id(night_mode) ? red : it;
       akudiko_screens::State state;
@@ -925,11 +967,23 @@ display:
       state.refusal = akudiko_feedback::shown_reason;
       state.authorization = id(authorization_status).state;
 
-      const akudiko_screens::Fonts fonts{id(label_font), id(value_font), id(title_font), id(big_font)};
+      const akudiko_screens::Fonts lcars_fonts{id(label_font), id(value_font), id(title_font), id(big_font)};
+      const akudiko_screens::Fonts plain_fonts{id(plain_label_font), id(plain_value_font), id(plain_title_font), id(plain_big_font)};
+      const auto &fonts = reduced ? plain_fonts : lcars_fonts;
+      const bool visitor_shown = akudiko_doorbell::visitor.shown() && active < View::voice;
       // A call covers the pages, but never an alarm.
       if (akudiko_call::session.shown(ms) && alert == 0 && !alarm.ringing) {
         akudiko_screens::CallScreen(view_target, fonts, state, akudiko_call::session,
                                      akudiko_call::speech.talking()).draw();
+      } else if (visitor_shown) {
+        akudiko_screens::DoorbellScreen screen(view_target, fonts, state);
+        if (auto *picture = akudiko_doorbell::visitor.picture()) {
+          constexpr int width = akudiko_doorbell::picture_width;
+          view_target.draw_pixels_at(0, 0, width, width, picture, esphome::display::COLOR_BITNESS_565, true);
+          screen.picture_label();
+        } else {
+          screen.ringing(akudiko_doorbell::visitor.has_camera());
+        }
       } else if (active == View::location) {
         akudiko_location::page.drawn(ms);
         akudiko_screens::LocationScreen(view_target, fonts, state, akudiko_location::page, id(location_cube)).draw();
@@ -947,6 +1001,9 @@ display:
                                                   id(noise_filter).active_index().value_or(0)).draw();
         } else if (akudiko_phone::session.active()) {
           akudiko_screens::PhoneScreen(view_target, fonts, state, akudiko_phone::session).draw();
+        } else if (akudiko_doorbell::session.active()) {
+          akudiko_screens::DoorbellScreen(view_target, fonts, state)
+              .draw(akudiko_doorbell::session, akudiko_doorbell::hearing && akudiko_doorbell::hearing->listener.ready());
         } else if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
           values.wake_word = id(wake_words).current_option();
@@ -958,6 +1015,7 @@ display:
           values.language = id(computer_language).current_option();
           values.noise_filter = id(noise_filter).current_option();
           values.hidden = id(hidden_pages);
+          values.design = id(design).active_index().value_or(0);
           akudiko_screens::SettingsScreen(view_target, fonts, state, akudiko_settings::menu, values).draw();
         } else {
           akudiko_screens::AboutScreen(view_target, fonts, state, id(lettering)).draw(ESPHOME_PROJECT_VERSION, ESPHOME_VERSION);
@@ -966,6 +1024,8 @@ display:
         akudiko_screens::WarningsScreen(view_target, fonts, state, akudiko_warnings::page).draw();
       } else if (active == View::home && akudiko_reminder::note.shown(ms)) {
         akudiko_screens::ReminderScreen(view_target, fonts, state, akudiko_reminder::note).draw();
+      } else if (active == View::home && reduced) {
+        akudiko_screens::PlainScreen(view_target, fonts, state).clock(id(plain_clock_view), id(plain_clock_font));
       } else if (active == View::home) {
         const akudiko_screens::ClockFonts digits{id(clock_angle_font), id(clock_wide_font), id(clock_stacked_font)};
         akudiko_screens::ClockScreen(view_target, fonts, state, digits).draw(akudiko_screens::ClockView(id(clock_view)));
@@ -978,11 +1038,13 @@ display:
           akudiko_screens::TasksScreen(view_target, fonts, state).draw(page, akudiko_learning::tasks);
         else
           akudiko_screens::LearningScreen(view_target, fonts, state, page).draw();
+      } else if (reduced) {
+        akudiko_screens::PlainScreen(view_target, fonts, state).draw(active);
       } else {
         akudiko_screens::render(view_target, fonts, state, active);
       }
       if (id(private_mode))
-        akudiko_screens::private_badge(view_target, fonts, id(night_mode) ? akudiko_lcars::black : akudiko_lcars::white);
+        akudiko_screens::private_badge(view_target, fonts, id(night_mode) ? Color::BLACK : Color::WHITE);
 
 touchscreen:
   - platform: cst816
@@ -1098,6 +1160,8 @@ touchscreen:
           if(id(ha_api).is_connected_with_state_subscription() && !id(authorization_status).state.empty() && millis()-id(authorization_at)<5000U) return;
           if(id(voice_phase)) {if(tap) id(toggle_assist).execute(); return;}
           if(id(denied_until) && int32_t(id(denied_until)-millis())>0) return;
+          // Any touch closes the picture of the door.
+          if(akudiko_doorbell::visitor.shown()) {id(dismiss_visitor).execute(); return;}
           if(tap && id(screen_page)==0 && id(connection_changed_ms) && millis()-id(connection_changed_ms)<4000U) return;
           const auto set_alarm_minute = [](int minute) {
             const int slot = id(alarm_slot);
@@ -1128,8 +1192,9 @@ touchscreen:
             return;
           }
           if (id(screen_page) == 0 && dy >= 50 && dy * 4 >= dx * 5) {
-            if (!akudiko_reminder::note.shown(millis()))
-              id(clock_view) = akudiko_screens::next_clock_view(id(clock_view), id(touch_signed_dy) < 0 ? 1 : -1);
+            if (akudiko_reminder::note.shown(millis())) return;
+            if (reduced) id(plain_clock_view) = (id(plain_clock_view) + 1) % akudiko_screens::plain_clock_views;
+            else id(clock_view) = akudiko_screens::next_clock_view(id(clock_view), id(touch_signed_dy) < 0 ? 1 : -1);
             return;
           }
           if (id(screen_page) == 5 && dy >= 50 && dy * 4 >= dx * 5) {
@@ -1161,7 +1226,8 @@ touchscreen:
             return;
           }
           if (id(screen_page)==0) {
-            if (!akudiko_screens::alarm_field(id(clock_view)).contains(x, y) || !akudiko_alarm::rotation.next(millis())) id(toggle_assist).execute();
+            const auto &alarm_field = reduced ? akudiko_screens::plain_alarm_field : akudiko_screens::alarm_field(id(clock_view));
+            if (!alarm_field.contains(x, y) || !akudiko_alarm::rotation.next(millis())) id(toggle_assist).execute();
             return;
           }
           if (id(screen_page)==2) {
@@ -1194,6 +1260,12 @@ touchscreen:
               if (action_button.contains(x,y)) id(press_phone).execute(2);
               else if (footer_button.contains(x,y)) id(press_phone).execute(1);
               else akudiko_phone::session.next_person(millis());
+              return;
+            }
+            if (akudiko_doorbell::session.active()) {
+              if (action_button.contains(x,y)) id(press_doorbell).execute(2);
+              else if (menu_next.contains(x,y)) id(press_doorbell).execute(0);
+              else if (footer_button.contains(x,y)) id(press_doorbell).execute(1);
               return;
             }
             if (!menu.open()) {
@@ -1317,6 +1389,7 @@ microphone:
           akudiko_training::session.recorder.append(x.data(), x.size());
           akudiko_comparison::session.recorder.append(x.data(), x.size());
           akudiko_mic_level::controller.meter.append(x.data(), x.size());
+          if (akudiko_doorbell::hearing != nullptr) akudiko_doorbell::hearing->ear.append(x.data(), x.size());
           akudiko_call::speech.captured(x.data(), x.size());
 
 speaker:

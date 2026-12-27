@@ -1,0 +1,21 @@
+# Design of the views, loaded by firmware.yaml: LCARS, or "Reduktion" on a light or dark ground.
+# It is chosen in the settings of the display or in Home Assistant, see skin.h.
+
+globals:
+  # Clock of the designs without a frame: 0 hands, 1 large digits.
+  - id: plain_clock_view
+    type: int
+    restore_value: true
+    initial_value: '0'
+
+select:
+  - platform: template
+    id: design
+    name: AKUDIKO Design
+    icon: mdi:palette-swatch
+    entity_category: config
+    # The device stores the position: append new options at the end only.
+    options: ["LCARS", "Reduktion hell", "Reduktion dunkel"]
+    initial_option: "LCARS"
+    restore_value: true
+    optimistic: true

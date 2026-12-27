@@ -25,7 +25,7 @@ class ClockScreen : public Screen {
 
   void draw(ClockView view) {
     if (view == ClockView::standard) return home();
-    it_.fill(black);
+    it_.fill(ground);
     // One field turns red while the connection to Home Assistant is missing.
     connection_ = s_.online ? color_->accent : offline;
     if (view == ClockView::angle) slim_angle();
@@ -47,7 +47,7 @@ class ClockScreen : public Screen {
 
   void field(const Box &box, Color color) { box.draw(it_, color); }
   void label(int x, int y, Font *font, TextAlign align, const std::string &value, Color background) {
-    text(x, y, font, black, align, value, background);
+    text(x, y, font, ground, align, value, background);
   }
   // Bar of the seconds, from left to right or from bottom to top.
   void seconds(const Box &area, int count, bool upwards) {
@@ -70,10 +70,10 @@ class ClockScreen : public Screen {
     field({0, 127, 30, 36}, color_->highlight);
     field({0, 167, 112, 73}, color_->secondary);
     field({116, 197, 124, 43}, color_->primary);
-    it_.filled_rectangle(panel.x + radius, panel.y, panel.width - radius, panel.height, black);
-    it_.filled_rectangle(panel.x, panel.y + radius, radius, panel.height - 2 * radius, black);
-    it_.filled_circle(panel.x + radius, panel.y + radius, radius, black);
-    it_.filled_circle(panel.x + radius, panel.y + panel.height - radius - 1, radius, black);
+    it_.filled_rectangle(panel.x + radius, panel.y, panel.width - radius, panel.height, ground);
+    it_.filled_rectangle(panel.x, panel.y + radius, radius, panel.height - 2 * radius, ground);
+    it_.filled_circle(panel.x + radius, panel.y + radius, radius, ground);
+    it_.filled_circle(panel.x + radius, panel.y + panel.height - radius - 1, radius, ground);
 
     label(145, 40, font_.label, TextAlign::BASELINE_RIGHT, weekday(), color_->primary);
     label(159, 40, font_.label, TextAlign::BASELINE_LEFT, date(), color_->secondary);

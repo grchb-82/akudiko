@@ -13,22 +13,30 @@ class AboutScreen : public Screen {
     frame(standard_palette, "ÜBER", clock(), "SYSTEM");
     segment_labels("", "MENÜ");
     heading("FIRMWARE");
-    symbol(84, 103);
+    symbol(reduced ? 82 : 84, 103);
     text(118, 113, font_.title, color_->value, TextAlign::BASELINE_LEFT, std::string("V ") + firmware);
-    // The image starts with a small copy of the symbol; show only its letters.
-    constexpr int symbol_width = 26, top = 136;
-    it_.start_clipping(left, top, size, top + lettering_->get_height());
-    it_.image(left - symbol_width, top, lettering_);
-    it_.end_clipping();
+    if (reduced) {
+      text(left, 158, font_.title, color_->value, TextAlign::BASELINE_LEFT, "DODENA");
+    } else {
+      lettering();
+    }
     text(left, 184, font_.label, color_->detail, TextAlign::BASELINE_LEFT, std::string("ESPHOME ") + esphome_version);
   }
 
  private:
+  // The image starts with a small copy of the symbol; show only its letters.
+  void lettering() {
+    constexpr int symbol_width = 26, top = 136;
+    it_.start_clipping(left, top, size, top + lettering_->get_height());
+    it_.image(left - symbol_width, top, lettering_);
+    it_.end_clipping();
+  }
   // Four circles, the lower one filled.
   void symbol(int x, int y) {
     constexpr int distance = 15, radius = 9;
     const Color red(230, 0, 18);
     const auto ring = [&](int cx, int cy) {
+      if (reduced) return akudiko_smooth::ring(it_, cx, cy, radius - 1, 2, red, ground);
       it_.circle(cx, cy, radius, red);
       it_.circle(cx, cy, radius - 1, red);
     };
@@ -36,7 +44,8 @@ class AboutScreen : public Screen {
     ring(x - distance, y);
     ring(x + distance, y);
     ring(x, y + distance);
-    it_.filled_circle(x, y + distance, radius - 4, red);
+    if (reduced) disc(x, y + distance, radius - 4, red);
+    else it_.filled_circle(x, y + distance, radius - 4, red);
   }
 
   esphome::image::Image *lettering_;

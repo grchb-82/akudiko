@@ -72,7 +72,7 @@ class TrainingScreen : public Screen {
   void prompt(bool listening, int level, const std::string &note) {
     const Color color = listening ? offline : color_->bar_off;
     button_shape({left, 82, 147, 48}, color);
-    text(left + 73, 117, font_.title, listening ? black : color_->detail, TextAlign::BASELINE_CENTER,
+    text(left + 73, 117, font_.title, listening ? ground : color_->detail, TextAlign::BASELINE_CENTER,
          listening ? "SPRICH" : "MOMENT", color);
     draw_bar(it_, *color_, level);
     hint(note);

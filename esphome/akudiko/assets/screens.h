@@ -9,7 +9,8 @@
 #include "esphome/components/font/font.h"
 #include "alarm_schedule.h"
 #include "alarm_editor.h"
-#include "lcars.h"
+#include "skin.h"
+#include "spelling.h"
 
 // Contents of all views. The firmware fills State from its entities; this file
 // only draws and never reads or changes device state.
@@ -68,7 +69,9 @@ inline std::string format(const char *pattern, ...) {
 }
 
 // Upper case for ASCII and the German umlauts (UTF-8, second byte after 0xC3).
+// Views without a frame keep the spelling, see spelling.h.
 inline std::string upper(std::string text) {
+  if (reduced) return text;
   for (size_t i = 0; i < text.size(); ++i) {
     const auto c = static_cast<uint8_t>(text[i]);
     const bool umlaut = i > 0 && static_cast<uint8_t>(text[i - 1]) == 0xC3 && c >= 0xA0 && c <= 0xBE && c != 0xB7;
@@ -126,15 +129,17 @@ class Screen {
 
   // The background colour is needed to smooth the glyph edges.
   void text(int x, int y, Font *font, Color color, TextAlign align, const std::string &value,
-            Color background = black) {
-    it_.print(x, y, font, color, align, value.c_str(), background);
+            Color background = ground) {
+    it_.print(x, y, font, color, align, spelled(value).c_str(), background);
   }
+  static std::string spelled(const std::string &value) { return reduced ? akudiko_spelling::normal(value) : value; }
   int width(Font *font, const std::string &value) {
     int x, y, w, h;
-    it_.get_text_bounds(0, 0, value.c_str(), font, TextAlign::TOP_LEFT, &x, &y, &w, &h);
+    it_.get_text_bounds(0, 0, spelled(value).c_str(), font, TextAlign::TOP_LEFT, &x, &y, &w, &h);
     return w;
   }
   std::string cut(Font *font, std::string value, int available) {
+    value = spelled(value);
     while (value.size() > 1 && width(font, value) > available) {
       // Never leave half of a two-byte umlaut behind.
       while ((static_cast<uint8_t>(value.back()) & 0xC0) == 0x80) value.pop_back();
@@ -153,22 +158,30 @@ class Screen {
       side = s_.wifi && !s_.online ? "HA" : "WLAN";
       side_active = s_.online;
     }
+    if (reduced) return plain_frame(title, corner, action, side, side_active, connection, &color == &red_palette);
     const Color side_color = side_active ? color.accent : connection ? offline : inactive;
     draw_angle(it_, color, side_color);
-    text(154, 42, font_.label, black, TextAlign::BASELINE_RIGHT, title, color.primary);
-    text(166, 42, font_.label, black, TextAlign::BASELINE_LEFT, corner, color.secondary);
-    text(42, 115, font_.label, black, TextAlign::BASELINE_RIGHT, side, side_color);
-    text(130, 214, font_.label, black, TextAlign::BASELINE_LEFT, action, color.primary);
+    text(154, 42, font_.label, ground, TextAlign::BASELINE_RIGHT, title, color.primary);
+    text(166, 42, font_.label, ground, TextAlign::BASELINE_LEFT, corner, color.secondary);
+    text(42, 115, font_.label, ground, TextAlign::BASELINE_RIGHT, side, side_color);
+    text(130, 214, font_.label, ground, TextAlign::BASELINE_LEFT, action, color.primary);
   }
   // Labels of the two lower segments on the left when they are buttons.
   void segment_labels(const char *highlight, const char *footer) {
-    text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, highlight, color_->highlight);
-    text(112, 214, font_.label, black, TextAlign::BASELINE_RIGHT, footer, color_->secondary);
+    if (reduced) {
+      side_key(148, highlight, color_->value);
+      return bottom_key(54, footer);
+    }
+    text(42, 149, font_.label, ground, TextAlign::BASELINE_RIGHT, highlight, color_->highlight);
+    text(112, 214, font_.label, ground, TextAlign::BASELINE_RIGHT, footer, color_->secondary);
   }
   void heading(const std::string &value, const std::string &note = "") {
-    const int available = right - left - (note.empty() ? 0 : width(font_.label, note) + 8);
-    text(left, 70, font_.label, color_->label, TextAlign::BASELINE_LEFT, cut(font_.label, value, available));
-    if (!note.empty()) text(right, 70, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, note);
+    // Without a frame there is more space on the right.
+    const int end = reduced ? 216 : right;
+    const int available = end - left - (note.empty() ? 0 : width(font_.label, note) + 6);
+    const Color color = !reduced ? color_->label : fault_ ? signal : color_->value;
+    text(left, 70, font_.label, color, TextAlign::BASELINE_LEFT, cut(font_.label, value, available));
+    if (!note.empty()) text(end, 70, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, note);
   }
   void big(const std::string &value, const std::string &unit = "") {
     text(left, 123, font_.big, color_->value, TextAlign::BASELINE_LEFT, value);
@@ -178,16 +191,51 @@ class Screen {
   // Words instead of a number; long texts use the smaller font.
   void words(const std::string &value) {
     Font *font = width(font_.title, value) <= 162 ? font_.title : font_.value;
-    text(left, 114, font, color_->value, TextAlign::BASELINE_LEFT, value);
+    text(left, 114, font, color_->value, TextAlign::BASELINE_LEFT, reduced ? cut(font, value, 158) : value);
   }
   void row(const std::string &first, const std::string &second = "") {
     // A long first text switches to the small font and is cut at the second text.
-    const int available = right - left - (second.empty() ? 0 : width(font_.value, second) + 8);
+    Font *small = reduced ? font_.label : font_.value;
+    const int available = right - left - (second.empty() ? 0 : width(small, second) + 8);
     Font *font = width(font_.value, first) <= available ? font_.value : font_.label;
     text(left, 184, font, color_->value, TextAlign::BASELINE_LEFT, cut(font, first, available));
-    text(right, 184, font_.value, color_->detail, TextAlign::BASELINE_RIGHT, second);
+    text(right, 184, small, color_->detail, TextAlign::BASELINE_RIGHT, second);
   }
+  // ---- Without a frame -------------------------------------------------------------
+  // The buttons have the same places as the segments of the frame. A disc marks a button;
+  // a label without a disc only informs.
+  static bool informs(const std::string &label) {
+    for (const char *state : {"", "-", "--", "BEREIT", "WARTEN", "OFFLINE", "PAUSE", "WECKER", "ALARM", "HA", "NINA", "SYSTEM",
+                              "LERNEN", "FEHLER", "SCAN"})
+      if (label == state) return true;
+    return label.find_first_of("0123456789:%") != std::string::npos || label.find("°") != std::string::npos;
+  }
+  void disc(float x, float y, float radius, Color color) { akudiko_smooth::disc(it_, x, y, radius, color, ground); }
+  void bottom_key(int x, const std::string &label, bool button = true) {
+    if (label.empty()) return;
+    if (button) disc(x, 205, 7, color_->value);
+    text(button ? x + 11 : x, 210, font_.label, button ? color_->value : color_->detail, TextAlign::BASELINE_LEFT, label);
+  }
+  // Buttons at the left edge: the disc is above its label.
+  void side_key(int y, const std::string &label, Color color) {
+    if (label.empty()) return;
+    if (!informs(label)) disc(32, y - 6, 5, color);
+    text(32, informs(label) ? y + 5 : y + 14, font_.label, color, TextAlign::BASELINE_CENTER, label);
+  }
+  void plain_frame(const std::string &title, const std::string &corner, const std::string &action, const char *side,
+                   bool side_active, bool connection, bool fault) {
+    color_ = &standard_palette;
+    fault_ = fault;
+    it_.fill(ground);
+    text(left, 44, font_.label, color_->detail, TextAlign::BASELINE_LEFT, title);
+    text(198, 44, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, corner);
+    if (!connection) side_key(104, side, side_active ? color_->value : color_->detail);
+    else if (!side_active) text(32, 109, font_.label, signal, TextAlign::BASELINE_CENTER, side);
+    bottom_key(131, action, !informs(action));
+  }
+
   void button_shape(const Box &box, Color color) {
+    if (reduced) return akudiko_smooth::box(it_, box.x, box.y, box.width, box.height, 14, color, ground);
     constexpr int radius = 7;
     it_.filled_rectangle(box.x + radius, box.y, box.width - 2 * radius, box.height, color);
     it_.filled_rectangle(box.x, box.y + radius, box.width, box.height - 2 * radius, color);
@@ -195,18 +243,21 @@ class Screen {
       for (const int y : {box.y + radius, box.y + box.height - radius - 1})
         it_.filled_circle(x, y, radius, color);
   }
+  // Pale buttons of the views without a frame have a dark label.
+  Color label_on(Color field) const { return reduced && field == inactive ? color_->value : ground; }
   void button(const Box &box, Color color, const std::string &value) {
     button_shape(box, color);
-    text(box.x + box.width / 2, box.y + (box.height + font_.value->get_capheight()) / 2, font_.value, black,
+    text(box.x + box.width / 2, box.y + (box.height + font_.value->get_capheight()) / 2, font_.value, label_on(color),
          TextAlign::BASELINE_CENTER, value, color);
   }
   // Large minus or plus sign, independent of the typeface.
   void sign_button(const Box &box, Color color, bool plus) {
     constexpr int length = 18, thickness = 4;
-    button_shape(box, color);
     const int x = box.x + box.width / 2, y = box.y + box.height / 2;
-    it_.filled_rectangle(x - length / 2, y - thickness / 2, length, thickness, black);
-    if (plus) it_.filled_rectangle(x - thickness / 2, y - length / 2, thickness, length, black);
+    if (reduced) disc(x, y, 15, color);
+    else button_shape(box, color);
+    it_.filled_rectangle(x - length / 2, y - thickness / 2, length, thickness, label_on(color));
+    if (plus) it_.filled_rectangle(x - thickness / 2, y - length / 2, thickness, length, label_on(color));
   }
 
   void home() {
@@ -219,8 +270,7 @@ class Screen {
                           : format("WECKER %d %02d:%02d", s_.next_slot + 1, s_.next_alarm / 60, s_.next_alarm % 60));
     // Tapping the segment below shows the other active alarms.
     if (s_.alarm_count > 1)
-      text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, format("%d/%d", s_.alarm_index + 1, s_.alarm_count),
-           color_->highlight);
+      segment_labels(format("%d/%d", s_.alarm_index + 1, s_.alarm_count).c_str(), "");
   }
 
   void climate() {
@@ -237,7 +287,7 @@ class Screen {
     if (!s_.climate_preset.empty()) {
       const std::string preset = cut(font_.label, upper(s_.climate_preset), 60);
       text(188, 37, font_.label, color.highlight, TextAlign::BASELINE_RIGHT, preset);
-      text(44, 152, font_.label, black, TextAlign::BASELINE_RIGHT, "MODUS", color.secondary);
+      text(44, 152, font_.label, ground, TextAlign::BASELINE_RIGHT, "MODUS", color.secondary);
     }
     if (!s_.climate_notice.empty()) {
       Font *font = width(font_.value, s_.climate_notice) <= 138 ? font_.value : font_.label;
@@ -253,7 +303,7 @@ class Screen {
     if (s_.climate_switchable) {
       const Color power = s_.climate_on ? color.highlight : inactive;
       double_angle::bottom.draw(it_, power);
-      text(46, 191, font_.label, black, TextAlign::BASELINE_RIGHT, s_.climate_on ? "AN" : "AUS", power);
+      text(46, 191, font_.label, ground, TextAlign::BASELINE_RIGHT, s_.climate_on ? "AN" : "AUS", power);
     }
     text(130, 222, font_.label, color.accent, TextAlign::BASELINE_CENTER, clock());
   }
@@ -284,15 +334,22 @@ class Screen {
     const int days = s_.alarm_days;
     frame(standard_palette, format("WECKER %d/3", s_.slot + 1), clock(), s_.alarm_enabled ? "AN" : "AUS",
           s_.alarm_beacon ? "BLE" : "HIER");
-    if (!s_.alarm_enabled) {
+    if (!s_.alarm_enabled && !reduced) {
       action_button.draw(it_, inactive);
-      text(130, 214, font_.label, black, TextAlign::BASELINE_LEFT, "AUS", inactive);
+      text(130, 214, font_.label, ground, TextAlign::BASELINE_LEFT, "AUS", inactive);
     }
-    text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, "TAGE", color_->highlight);
+    segment_labels("TAGE", "");
     heading(days == 0 ? "EINMALIG" : days == 127 ? "TÄGLICH" : days == 31 ? "MO–FR" : days == 96 ? "SA–SO" : "WOCHENTAGE");
     alarm_time();
     // Seven weekday segments, Monday first.
-    for (int day = 0; day < 7; ++day)
+    for (int day = 0; day < 7 && reduced; ++day) {
+      const bool on = days & (1 << day);
+      const char letter[] = {weekday_name(day)[0], 0};
+      it_.print(left + day * 21 + 9, 144, font_.label, on ? color_->value : color_->detail, TextAlign::BASELINE_CENTER,
+                letter, ground);
+      if (on) disc(left + day * 21 + 9, 152, 2.5f, signal);
+    }
+    for (int day = 0; day < 7 && !reduced; ++day)
       it_.filled_rectangle(left + day * 21, 137, 18, 12, days & (1 << day) ? color_->bar : color_->bar_off);
     button(minus_button, color_->accent, "−5");
     button(plus_button, color_->primary, "+5");
@@ -304,7 +361,7 @@ class Screen {
     const std::string summary = s_.online ? s_.anchor_summary : "";
     const std::string distance = field(summary, 2), count = field(summary, 3);
     const bool measured = std::isfinite(s_.rssi);
-    text(42, 149, font_.label, black, TextAlign::BASELINE_RIGHT, count.empty() ? "-" : count, color_->highlight);
+    segment_labels(count.empty() ? "-" : count.c_str(), "");
     heading(!s_.online ? "HA OFFLINE" : summary.empty() ? "WARTE AUF HA" : upper(field(summary, 0)),
             measured ? format("%u S", static_cast<unsigned>(s_.rssi_age_ms / 1000)) : "");
     if (!measured) big("--", "DBM");
@@ -372,6 +429,7 @@ class Screen {
   const Fonts &font_;
   const State &s_;
   const Palette *color_{&standard_palette};
+  bool fault_{false};
 };
 
 inline void render(Display &it, const Fonts &fonts, const State &state, View view) {
@@ -383,7 +441,7 @@ inline void private_badge(Display &it, const Fonts &fonts, Color label) {
   using namespace akudiko_lcars;
   const Color red(225, 0, 0);
   constexpr Box box{86, 5, 68, 20};
-  Box{box.x - 2, box.y - 2, box.width + 4, box.height + 4}.draw(it, black);
+  Box{box.x - 2, box.y - 2, box.width + 4, box.height + 4}.draw(it, ground);
   box.draw(it, red);
   it.print(box.x + box.width / 2, box.y + (box.height + fonts.label->get_capheight()) / 2, fonts.label, label,
            TextAlign::BASELINE_CENTER, "PRIVAT", red);

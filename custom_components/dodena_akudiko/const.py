@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.4.0"  # as in manifest.json
+VERSION = "0.5.0"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -51,6 +51,7 @@ CALENDARS_OPTION = "calendars"
 NEW_EVENTS_OPTION = "calendar_for_new_events"
 REMINDERS_OPTION = "reminders"              # calendar -> lead time and evening before
 DAYLIGHT_OPTION = "daylight_lux"
+DOORBELL_OPTION = "doorbell"
 LIGHT_SWITCHES_OPTION = "light_switches"    # switches whose load is a lamp
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
@@ -61,6 +62,7 @@ TRANSFER_ACTION = "akudiko_transfer"
 TRAINING_NAME = "AKUDIKO Anlernen"
 MODEL_NAME = "AKUDIKO Aktivierungswort Modell"
 PHONE_KEYS_NAME = "AKUDIKO iPhone Schluessel"
+DOORBELL_NAME = "AKUDIKO Klingel"
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts,
 # scenes, groups, device/area targets, configuration or administrative APIs.

@@ -56,15 +56,26 @@ class CalendarScreen : public Screen {
   }
   void entry(int y, const akudiko_calendar::Event &event, bool running, Color color) {
     constexpr int height = 33, text_left = 119, available = 95;
+    if (reduced) return plain_entry(y, event, running, color == color_->primary);
     block(58, y, 50, height, 7, color);
     it_.filled_rectangle(111, y, 3, height, color);
-    text(104, y + 26, font_.value, black, TextAlign::BASELINE_RIGHT, event.whole_day() ? "TAG" : time(event.from), color);
-    const std::string note = running ? "LÄUFT BIS " + time(event.to) : !event.place.empty() ? upper(event.place)
-                             : event.whole_day() ? "GANZTÄGIG"
-                             : event.from == event.to ? "UM " + time(event.from) : "BIS " + time(event.to);
+    text(104, y + 26, font_.value, ground, TextAlign::BASELINE_RIGHT, event.whole_day() ? "TAG" : time(event.from), color);
     text(text_left, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(upper(event.title), available));
     text(text_left, y + 31, font_.label, running ? offline : color_->detail, TextAlign::BASELINE_LEFT,
-         shorten(note, available));
+         shorten(note(event, running), available));
+  }
+  static std::string note(const akudiko_calendar::Event &event, bool running) {
+    return running ? "LÄUFT BIS " + time(event.to) : !event.place.empty() ? upper(event.place)
+           : event.whole_day() ? "GANZTÄGIG"
+           : event.from == event.to ? "UM " + time(event.from) : "BIS " + time(event.to);
+  }
+  // Without a frame the time of the running or next appointment stands out.
+  void plain_entry(int y, const akudiko_calendar::Event &event, bool running, bool next) {
+    constexpr int text_left = 108, available = 104;
+    text(58, y + 15, font_.value, running || next ? signal : color_->value, TextAlign::BASELINE_LEFT,
+         event.whole_day() ? "TAG" : time(event.from));
+    text(text_left, y + 14, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(event.title, available));
+    text(text_left, y + 29, font_.label, color_->detail, TextAlign::BASELINE_LEFT, shorten(note(event, running), available));
   }
   static std::string time(int minute) { return format("%02d:%02d", minute / 60 % 24, minute % 60); }
 
@@ -81,16 +92,28 @@ class CalendarScreen : public Screen {
       const int x = akudiko_calendar::column_left + i * akudiko_calendar::column_step;
       const Color color = i == 0 ? color_->primary : day.weekday >= 5 ? color_->secondary : color_->accent;
       const int shown = std::min(most, day.total);
+      if (reduced) {
+        plain_day(x + 9, day, shown, i == 0);
+        continue;
+      }
       if (!shown) it_.filled_rectangle(x, base - 3, width, 3, color_->bar_off);
       for (int k = 0; k < shown; ++k)
         it_.filled_rectangle(x, base - 11 - k * 13, width, 11,
                              k < int(day.events.size()) && day.events[k].whole_day() ? color_->highlight : color);
       block(x, 151, width, 22, 5, color);
-      text(x + 9, 168, font_.label, black, TextAlign::BASELINE_CENTER,
+      text(x + 9, 168, font_.label, ground, TextAlign::BASELINE_CENTER,
            std::to_string(akudiko_calendar::number(day.date.substr(0, 2), 1, 31, 0)), color);
       text(x + 9, 190, font_.label, i == 0 ? color_->value : color_->detail, TextAlign::BASELINE_CENTER,
            weekday_name(day.weekday));
     }
+  }
+
+  // One dot for each appointment above the date.
+  void plain_day(int x, const akudiko_calendar::Day &day, int count, bool today) {
+    for (int k = 0; k < count; ++k) disc(x, 138 - k * 13, 4.5f, today ? signal : color_->value);
+    text(x, 168, font_.label, today ? signal : color_->value, TextAlign::BASELINE_CENTER,
+         std::to_string(akudiko_calendar::number(day.date.substr(0, 2), 1, 31, 0)));
+    text(x, 188, font_.label, color_->detail, TextAlign::BASELINE_CENTER, weekday_name(day.weekday));
   }
 
   // Rounded on the left.

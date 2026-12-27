@@ -35,6 +35,7 @@
           "calendar": "Family calendar",
           "reminder": "Calendar reminders",
           "wake_word": "Wake word \"Hey Akudiko\"",
+          "doorbell": "Doorbell",
           "night": "End night mode by daylight"
         }
       },
@@ -281,6 +282,24 @@
         "description": "Folder: {folder}. Own model: {model} (–: none, the built-in one is used; ✗: not usable, see the Home Assistant log). Recordings: {recordings}. An own model consists of hey_akudiko.json and the file named in it. AKUDIKO transfers it to all devices, where it replaces the built-in one. Recordings contain the voice of the person; record only with their consent.",
         "data": {
           "delete": "Delete recordings"
+        }
+      },
+      "doorbell": {
+        "title": "Doorbell",
+        "description": "When an AKUDIKO recognizes the doorbell, all AKUDIKOs show this camera. Teach the sound on the device (Über → Menü → Klingel anlernen); “Bild” shows the section there as a test. The display is round, so a square section of the picture is visible.",
+        "data": {
+          "camera": "Camera",
+          "seconds": "Duration",
+          "x": "Horizontal section",
+          "y": "Vertical section",
+          "zoom": "Magnification",
+          "keep_open": "Keep the video stream open"
+        },
+        "data_description": {
+          "camera": "Without a camera only a note appears that somebody rings.",
+          "x": "0 % is the left edge, 100 % the right one.",
+          "y": "0 % is the top, 100 % the bottom.",
+          "keep_open": "The picture appears at once. This is a permanent load for Home Assistant and the camera."
         }
       }
     },

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "doorbell.h"
 #include "filter_playback.h"
 #include "mic_test.h"
 #include "phone_enrolling.h"
@@ -195,11 +196,13 @@ inline Session session;
 // Pages of the settings that record something or pair an iPhone.
 namespace akudiko_recording_pages {
 inline bool active() {
-  return akudiko_training::session.active() || akudiko_comparison::session.active() || akudiko_phone::session.active();
+  return akudiko_training::session.active() || akudiko_comparison::session.active() || akudiko_phone::session.active() ||
+         akudiko_doorbell::session.active();
 }
 // Microphone, speaker or antenna belong to the page; the wake word has to wait.
 inline bool recording() {
   return akudiko_training::session.recording() || akudiko_comparison::session.recording() ||
-         akudiko_comparison::session.playback.active() || akudiko_phone::session.uses_bluetooth();
+         akudiko_comparison::session.playback.active() || akudiko_phone::session.uses_bluetooth() ||
+         akudiko_doorbell::session.recording();
 }
 }  // namespace akudiko_recording_pages

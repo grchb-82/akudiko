@@ -16,6 +16,7 @@ from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .crew import Crew
 from .daylight import Daylight
 from .dodena import Dodena
+from .doorbell import Doorbell
 from .forecast import WeatherReport
 from .family_calendar import FamilyCalendar
 from .filter_comparison import FilterComparison
@@ -77,6 +78,7 @@ class Management:
         self.wake_word = WakeWord(self)
         self.filter_comparison = FilterComparison(self)
         self.phones = Phones(self)
+        self.doorbell = Doorbell(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -91,6 +93,7 @@ class Management:
         self.auth.clear()
         self.codes.clear()
         self.wake_word.clear()
+        self.doorbell.clear()
         self.filter_comparison.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()
@@ -293,6 +296,7 @@ class Management:
         await self.daylight.update()
         await self.phones.update()
         await self.wake_word.update()
+        await self.doorbell.update()
         self.filter_comparison.update()
 
     async def _update_summaries(self):

@@ -16,15 +16,16 @@
 #include "call_packet.h"
 
 // One encrypted exchange with the integration: a recording or the key of a phone is sent and
-// answered with one byte, or the model of the wake word, a filtered recording or the keys of
-// the registered phones are fetched. Home Assistant passes address and key through the
+// answered with one byte, or the model of the wake word, a filtered recording, the keys of
+// the registered phones or a picture of the door are fetched. Home Assistant passes address and key through the
 // encrypted ESPHome connection. The main loop never waits for the network.
 //
 // Request: 'A','K', kind, person, size (4 bytes) | nonce | encrypted content | tag
 // Answer:  nonce | encrypted content | tag, bound to the nonce of the request
 namespace akudiko_transfer {
 using akudiko_call::header_size, akudiko_call::nonce_size, akudiko_call::tag_size;
-constexpr uint8_t model = 'M', sample = 'S', comparison = 'C', playback = 'P', phone = 'I', phone_keys = 'K';
+constexpr uint8_t model = 'M', sample = 'S', comparison = 'C', playback = 'P', phone = 'I', phone_keys = 'K',
+                  picture = 'B';
 constexpr uint32_t patience_ms = 10000;
 
 // Large buffers belong into the external memory.
@@ -131,12 +132,16 @@ template<class Cipher> class Exchange {
       else if (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK) give_up();
       return;
     }
-    const int count = ::recv(socket_, in_.data() + received_, std::min<size_t>(in_.size() - received_, 4096), 0);
-    if (count == 0 || (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
-      give_up();
-      return;
+    // Take what has arrived; a picture needs many parts.
+    for (int part = 0; part < 8 && received_ < in_.size(); ++part) {
+      const int count = ::recv(socket_, in_.data() + received_, std::min<size_t>(in_.size() - received_, 4096), 0);
+      if (count == 0 || (count < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+        give_up();
+        return;
+      }
+      if (count < 0) break;
+      received_ += count;
     }
-    if (count > 0) received_ += count;
     if (received_ < in_.size()) return;
     const bool genuine = cipher_.open(in_.data(), binding_, in_.data() + nonce_size, in_.size() - nonce_size, plain_.data());
     disconnect();

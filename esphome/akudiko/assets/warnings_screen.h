@@ -24,7 +24,8 @@ class WarningsScreen : public Screen {
     const Palette &color = severity <= Severity::severe ? red_palette
                            : severity == Severity::moderate ? yellow_palette : standard_palette;
     const int shown = int(warnings.list.size());
-    frame(color, "WARNUNG", shown > 1 ? format("%d/%d", int(p_.index) + 1, warnings.total) : clock(),
+    if (reduced && !akudiko_skin::is_night && severity <= Severity::moderate) akudiko_skin::fill_with(akudiko_skin::yellow);
+    frame(reduced ? standard_palette : color, "WARNUNG", shown > 1 ? format("%d/%d", int(p_.index) + 1, warnings.total) : clock(),
           p_.popup ? "OK" : "NINA");
     if (shown > 1) segment_labels("", "WEITER");
     static constexpr const char *levels[] = {"EXTREM", "SCHWER", "MITTEL", "GERING", "WARNUNG"};

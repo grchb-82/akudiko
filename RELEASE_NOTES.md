@@ -1,13 +1,17 @@
-# DODENA AKUDIKO — Firmware 0.4.0, Integration 0.4.0
+# DODENA AKUDIKO — Firmware 0.5.0, Integration 0.5.0
 
 ## New
-- **Your iPhone is your beacon.** On any AKUDIKO, open "Über" → MENÜ, go to IPHONE ANLERNEN and press ÄNDERN, choose the person and press START. On the iPhone, open Settings → Bluetooth, tap the name shown on the display and confirm the pairing. No app is needed.
-- **Register once, recognized everywhere.** One AKUDIKO is enough. Home Assistant passes the key on to all others, and to the Raspberry Pi anchor.
-- **Protected registration.** If a person has an authorization code, it has to be spoken at the device first. Only then does the iPhone take over the rank of captain or Number One. Home Assistant shows a notification for every new iPhone.
-- **Private by design.** The key of the iPhone is transferred encrypted and appears neither on the display nor in logs, entities or diagnostics. Withdrawing the consent deletes it from Home Assistant and all devices.
-- **Key entry by hand.** The beacon dialog accepts an existing identity key (IRK) in hexadecimal or Base64 notation.
+- **A second design.** "Reduktion" does without the LCARS frame: grey tones, a strict grid and one signal color that marks what applies right now. It comes in a light and a dark version. Choose it under "Über" → MENÜ → DESIGN or with the entity "AKUDIKO Design", separately for each device.
+- **Two clocks for the new design.** Swipe up or down to change between hands and large digits.
+- **Your doorbell shows who is there.** An AKUDIKO learns the sound of your doorbell: open KLINGEL ANLERNEN in the settings, press START and ring three times. From then on all devices show the picture of a camera from Home Assistant as soon as one of them hears the bell.
+- **Adjustable to your camera.** Choose camera, duration, section and magnification in the options under "Haustürklingel". BILD on the device shows the section as a test.
+- **Private by design.** Recognition runs on the device and nothing is recorded. Pictures are transferred encrypted and not stored.
+- **Ready for automations.** The event "AKUDIKO Klingel" can start your own automations, for example a message to your phone.
+
+## Fixed
+- If a transfer to a device could not start, for example due to a lack of memory, the keys of registered iPhones are now sent again.
 
 ## Upgrade notes
-- Update the integration, restart Home Assistant and flash all devices. Devices with older firmware do not recognize iPhones.
-- If the captain or Number One registers an iPhone without an authorization code, add the new beacon under "Captain und Nummer 1" in the options.
-- Other ESPHome devices used as anchors do not measure iPhones.
+- Update the integration, restart Home Assistant and flash all devices. LCARS stays selected until you choose another design.
+- ESPHome downloads the typeface Inter while compiling.
+- The doorbell is only recognized while the microphone is running, which means that the wake word has to be switched on. It is not recognized in private mode.

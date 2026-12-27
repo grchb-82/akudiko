@@ -22,6 +22,7 @@ class SettingsScreen : public Screen {
       case Item::brightness: return level("HELLIGKEIT", v_.brightness, "TIPPEN ODER ZIEHEN");
       case Item::cutoff: return level("SCHWELLE COMPUTER", v_.cutoff, "TIPPEN ODER ZIEHEN");
       case Item::okay_cutoff: return level("SCHWELLE AKUDIKO", v_.okay_cutoff, "TIPPEN ODER ZIEHEN");
+      case Item::design: return design();
       case Item::wake_word:
         title("AKTIVIERUNGSWORT");
         return words(v_.wake_word == "Computer" ? "COMPUTER" : v_.wake_word == "Hey Akudiko" ? "HEY AKUDIKO" : "BEIDE");
@@ -43,6 +44,10 @@ class SettingsScreen : public Screen {
         return hint("ÄNDERN: ÖFFNEN");
       case Item::phone:
         title("IPHONE");
+        words("ANLERNEN");
+        return hint("ÄNDERN: ÖFFNEN");
+      case Item::doorbell:
+        title("KLINGEL");
         words("ANLERNEN");
         return hint("ÄNDERN: ÖFFNEN");
       case Item::screens:
@@ -79,12 +84,30 @@ class SettingsScreen : public Screen {
     big(shown > 0 ? format("+%d", shown) : std::to_string(shown), "DB");
     constexpr int space = 3;
     const auto &bar = level_bar;
+    if (reduced) {
+      draw_dots(it_, *color_, lit, count);
+      return hint(shown > 0 ? "KANN VERZERREN" : "TIPPEN ODER ZIEHEN");
+    }
     for (int i = 0; i < count; ++i) {
       const int from = bar.x + i * (bar.width + space) / count, to = bar.x + (i + 1) * (bar.width + space) / count - space;
       it_.filled_rectangle(from, bar.y, to - from, bar.height,
                            i >= lit ? color_->bar_off : i < clean ? color_->bar : offline);
     }
     hint(shown > 0 ? "KANN VERZERREN" : "TIPPEN ODER ZIEHEN");
+  }
+  void design() {
+    title("DESIGN");
+    if (!reduced) {
+      words(akudiko_settings::design_names[v_.design]);
+      return hint("REDUKTION: HELL, DUNKEL");
+    }
+    int y = 98;
+    for (const char *name : akudiko_settings::design_names) {
+      const bool chosen = name == akudiko_settings::design_names[v_.design];
+      disc(left + 8, y - 6, chosen ? 6.5f : 3.5f, chosen ? signal : color_->bar_off);
+      text(left + 26, y, font_.value, chosen ? color_->value : color_->detail, TextAlign::BASELINE_LEFT, name);
+      y += 30;
+    }
   }
   void screen() {
     const bool shown = !(v_.hidden & (1u << page_order[menu_.screen()]));

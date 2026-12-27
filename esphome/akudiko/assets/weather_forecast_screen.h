@@ -14,7 +14,7 @@ class ForecastScreen : public WeatherScreen {
     if (p_.shown() == akudiko_weather::Page::now) return WeatherScreen::draw();
     const bool hours = p_.shown() == akudiko_weather::Page::hours;
     frame(standard_palette, "WETTER", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "", clock());
-    segment_labels(hours ? "24 H" : "°C", hours ? "SCAN" : "TAGE");
+    segment_labels(reduced ? "" : hours ? "24 H" : "°C", hours ? "SCAN" : "TAGE");
     if (!s_.online || (hours ? h_.empty() : d_.empty())) {
       heading(hours ? "24 STUNDEN" : "VORSCHAU");
       return words(!s_.online ? "HA OFFLINE" : w_.message.empty() ? "KEINE DATEN" : upper(w_.message));
@@ -44,6 +44,7 @@ class ForecastScreen : public WeatherScreen {
     return total < 0.05f ? "KEIN REGEN" : (total < 9.95f ? decimal(total) : number(total)) + " MM";
   }
   Color tone(float value) const {
+    if (reduced) return color_->value;
     return value < 0 ? color_->accent : value < 8 ? color_->label : value < 18 ? color_->value
            : value < 27 ? color_->primary : offline;
   }
@@ -111,14 +112,18 @@ class ForecastScreen : public WeatherScreen {
       const int height = std::max(2, int(std::lround(std::min(1.0f, h_[i].rain / full_rain) * 17)));
       it_.filled_rectangle(x - 2, floor - 2 - height, akudiko_weather::scan_step - 1, height, water);
     }
-    for (size_t i = 0; i + 1 < h_.size(); ++i)
+    for (size_t i = 0; i + 1 < h_.size() && reduced; ++i)
+      akudiko_smooth::line(it_, scan_column(i), level(h_[i].temperature), scan_column(i + 1), level(h_[i + 1].temperature),
+                           2.5f, color_->bar, ground);
+    for (size_t i = 0; i + 1 < h_.size() && !reduced; ++i)
       for (int offset = -1; offset <= 1; ++offset)
         it_.line(scan_column(i), level(h_[i].temperature) + offset, scan_column(i + 1),
                  level(h_[i + 1].temperature) + offset, color_->bar);
   }
   void dot(size_t index, Color color) {
     const int x = akudiko_weather::scan_column(index), y = level(h_[index].temperature);
-    it_.filled_circle(x, y, 4, black);
+    if (reduced) return disc(x, y, 4.5f, signal);
+    it_.filled_circle(x, y, 4, ground);
     it_.filled_circle(x, y, 3, color);
   }
   void readout(int y, const char *name, const std::string &value, Color color) {
@@ -137,7 +142,7 @@ class ForecastScreen : public WeatherScreen {
     icon(hour.condition, 201, 112, 11);
     text(188, 149, font_.value, color_->value, TextAlign::BASELINE_LEFT, degrees_text(hour.temperature));
     if (std::isfinite(hour.rain))
-      text(188, 170, font_.label, water, TextAlign::BASELINE_LEFT,
+      text(reduced ? 186 : 188, 170, font_.label, water, TextAlign::BASELINE_LEFT,
            !wet(hour.rain) ? "0 MM" : (hour.rain < 9.95f ? decimal(hour.rain) : number(hour.rain)) + " MM");
   }
 
@@ -157,7 +162,7 @@ class ForecastScreen : public WeatherScreen {
       const int x = 60 + int(i) * column, height = 20 + int(std::lround((day.high - from) / span * 30));
       const Color color = tone(day.high);
       block(x, base - height, 22, height, color);
-      text(x + 19, base - 3, font_.label, black, TextAlign::BASELINE_RIGHT, number(day.high), color);
+      text(x + 19, base - 3, font_.label, ground, TextAlign::BASELINE_RIGHT, number(day.high), color);
       icon(day.condition, x + 11, base - height - 11, 8);
       text(x + 19, 163, font_.label, color_->accent, TextAlign::BASELINE_RIGHT, number(day.low));
       const int lit = !wet(day.rain) ? 0 : day.rain < 1 ? 1 : day.rain < 5 ? 2 : day.rain < 15 ? 3 : 4;
@@ -168,6 +173,7 @@ class ForecastScreen : public WeatherScreen {
   }
   // Rounded at the top.
   void block(int x, int y, int width, int height, Color color) {
+    if (reduced) return it_.filled_rectangle(x, y, width, height, color);
     constexpr int radius = 5;
     it_.filled_rectangle(x, y + radius, width, height - radius, color);
     it_.filled_rectangle(x + radius, y, width - 2 * radius, radius, color);

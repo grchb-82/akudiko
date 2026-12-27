@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdint>
 #include "esphome/components/display/display.h"
+#include "smooth.h"
 
 // Shared geometry of the round 240 x 240 display. Drawing and touch use the
 // same rectangles, so a visible button is always the active button.
@@ -26,7 +27,11 @@ struct Palette {
   Color label, value, unit, detail;             // text on black
   Color bar, bar_off;
 };
-inline const Color black(0, 0, 0);
+// Background of the views and the text on coloured fields.
+inline Color ground(0, 0, 0);
+// Views without a frame, and the only colour that stands out in them, see skin.h.
+inline bool reduced{false};
+inline Color signal(255, 153, 102);
 // The night mode exchanges these colours, see night.h.
 inline Color white(255, 255, 255), offline(255, 85, 68), inactive(110, 100, 130);
 inline Color clock_minutes(153, 153, 255);  // minutes of the clock if they have an own line
@@ -95,7 +100,7 @@ constexpr Box level_bar{60, 141, 147, 12};        // settings: tap or drag to ch
 
 inline void draw_angle(Display &it, const Palette &color, Color accent) {
   using namespace angle;
-  it.fill(black);
+  it.fill(ground);
   header.draw(it, color.primary);
   corner.draw(it, color.secondary);
   angle::accent.draw(it, accent);
@@ -104,15 +109,15 @@ inline void draw_angle(Display &it, const Palette &color, Color accent) {
   action.draw(it, color.primary);
   // Black panel with two rounded corners on the left.
   const int bottom = panel.y + panel.height;
-  it.filled_rectangle(panel.x + radius, panel.y, panel.width - radius, panel.height, black);
-  it.filled_rectangle(panel.x, panel.y + radius, radius, panel.height - 2 * radius, black);
-  it.filled_circle(panel.x + radius, panel.y + radius, radius, black);
-  it.filled_circle(panel.x + radius, bottom - radius - 1, radius, black);
+  it.filled_rectangle(panel.x + radius, panel.y, panel.width - radius, panel.height, ground);
+  it.filled_rectangle(panel.x, panel.y + radius, radius, panel.height - 2 * radius, ground);
+  it.filled_circle(panel.x + radius, panel.y + radius, radius, ground);
+  it.filled_circle(panel.x + radius, bottom - radius - 1, radius, ground);
 }
 
 inline void draw_double_angle(Display &it, const Palette &color) {
   using namespace double_angle;
-  it.fill(black);
+  it.fill(ground);
   top_accent.draw(it, color.accent);
   upper.draw(it, color.primary);
   upper_bar.draw(it, color.primary);
@@ -125,20 +130,30 @@ inline void draw_double_angle(Display &it, const Palette &color) {
   bottom.draw(it, color.highlight);
   // Outer corners where both angles meet at the left edge.
   const int upper_end_y = upper.y + upper.height;
-  it.filled_rectangle(0, upper_end_y - outer_radius, outer_radius, outer_radius, black);
+  it.filled_rectangle(0, upper_end_y - outer_radius, outer_radius, outer_radius, ground);
   it.filled_circle(outer_radius, upper_end_y - outer_radius - 1, outer_radius, color.primary);
-  it.filled_rectangle(0, lower.y, outer_radius, outer_radius, black);
+  it.filled_rectangle(0, lower.y, outer_radius, outer_radius, ground);
   it.filled_circle(outer_radius, lower.y + outer_radius, outer_radius, color.secondary);
   // Inner corners between band and centre bar.
   it.filled_rectangle(band, upper_bar.y - inner_radius, inner_radius, inner_radius, color.primary);
-  it.filled_circle(band + inner_radius, upper_bar.y - inner_radius - 1, inner_radius, black);
+  it.filled_circle(band + inner_radius, upper_bar.y - inner_radius - 1, inner_radius, ground);
   const int lower_bar_end = lower_bar.y + lower_bar.height;
   it.filled_rectangle(band, lower_bar_end, inner_radius, inner_radius, color.secondary);
-  it.filled_circle(band + inner_radius, lower_bar_end + inner_radius, inner_radius, black);
+  it.filled_circle(band + inner_radius, lower_bar_end + inner_radius, inner_radius, ground);
 }
 
+// Level display without a frame: a row of dots, the one that applies stands out.
+inline void draw_dots(Display &it, const Palette &color, int lit, int count) {
+  const float step = float(level_bar.width) / count, y = level_bar.y + level_bar.height / 2.0f;
+  for (int i = 0; i < count; ++i) {
+    const bool current = i == lit - 1;
+    akudiko_smooth::disc(it, level_bar.x + (i + 0.5f) * step, y, current ? 5.5f : 3.0f,
+                         current ? signal : i < lit ? color.bar : color.bar_off, ground);
+  }
+}
 // Level display; `lit` segments of `count` are active.
 inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10) {
+  if (reduced) return draw_dots(it, color, lit, count);
   constexpr int left = level_bar.x, top = level_bar.y, width = level_bar.width, height = level_bar.height, space = 3;
   const int segment = (width - (count - 1) * space) / count;
   for (int i = 0; i < count; ++i)

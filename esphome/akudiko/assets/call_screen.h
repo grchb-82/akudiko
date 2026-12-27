@@ -23,7 +23,7 @@ class CallScreen : public Screen {
     const bool connected = call_.phase() == Phase::connected;
     frame(standard_palette, "ANRUF", clock(), connected ? "BEENDEN" : "");
     heading(caption());
-    words(cut(font_.title, upper(call_.name()), right - left));
+    words(reduced ? call_.name() : cut(font_.title, upper(call_.name()), right - left));
     if (call_.phase() == Phase::ringing) {
       button(akudiko_call::accept_button, akudiko_lcars::orange, "JA");
       button(akudiko_call::decline_button, akudiko_lcars::purple, "NEIN");

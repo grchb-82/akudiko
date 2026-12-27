@@ -12,7 +12,7 @@ class TasksScreen : public Screen {
     const int child = page.index(), shown = pages.shown(child), count = pages.count(child);
     const auto &tasks = pages.children[child];
     const bool several = page.plan.children.size() > 1, open = !tasks.list.empty();
-    frame(standard_palette, "LERNPLAN", clock(), open ? format("%d/%d", shown, count) : tasks.message.empty() ? "FERTIG" : "--");
+    frame(standard_palette, "LERNPLAN", clock(), open ? format("%d/%d", shown, count) : reduced ? "" : tasks.message.empty() ? "FERTIG" : "--");
     segment_labels(tasks.message.empty() ? std::to_string(tasks.total).c_str() : "", several ? "WEITER" : "");
     heading(upper(page.plan.children[child].name), open ? "OFFEN" : "HEUTE");
     if (!s_.online) return words("HA OFFLINE");
@@ -30,6 +30,13 @@ class TasksScreen : public Screen {
   void task(int y, const akudiko_learning::Task &task) {
     constexpr int height = 33, radius = 7, text_left = 102, available = 112;
     const bool overdue = task.kind == 'o';
+    if (reduced) {
+      // The minutes stand out if the task is overdue.
+      text(60, y + 20, font_.value, overdue ? signal : color_->value, TextAlign::BASELINE_LEFT,
+           task.minutes.empty() ? "HA" : task.minutes);
+      text(94, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(task.subject, available));
+      return text(94, y + 29, font_.label, color_->detail, TextAlign::BASELINE_LEFT, shorten(task.activity, available));
+    }
     const Color color = overdue ? offline : task.kind == 'l' ? color_->primary : color_->accent;
     // Block rounded on the left, followed by a narrow bar
     it_.filled_rectangle(left + radius, y, 31 - radius, height, color);
@@ -37,7 +44,7 @@ class TasksScreen : public Screen {
     it_.filled_circle(left + radius, y + radius, radius, color);
     it_.filled_circle(left + radius, y + height - radius - 1, radius, color);
     it_.filled_rectangle(94, y, 3, height, color);
-    text(88, y + 28, font_.value, black, TextAlign::BASELINE_RIGHT, task.minutes.empty() ? "HA" : task.minutes, color);
+    text(88, y + 28, font_.value, ground, TextAlign::BASELINE_RIGHT, task.minutes.empty() ? "HA" : task.minutes, color);
     text(text_left, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(upper(task.subject), available));
     text(text_left, y + 31, font_.label, overdue ? offline : color_->detail, TextAlign::BASELINE_LEFT,
          shorten(upper(task.activity), available));

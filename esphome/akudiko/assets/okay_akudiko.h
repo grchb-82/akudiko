@@ -48,7 +48,10 @@ inline bool begin(const akudiko_transfer::Target &target, uint8_t kind, int numb
                   size_t expected_size, uint32_t now) {
   const auto random = [](uint8_t *data, size_t count) { esphome::random_bytes(data, count); };
   const bool begun = exchange.begin(target, kind, uint8_t(number), content, size, expected_size, now, random);
-  if (!begun) log_problem();
+  if (!begun) {
+    log_problem();
+    exchange.close();
+  }
   return begun;
 }
 // Called regularly by the main loop.

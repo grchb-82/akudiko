@@ -1,9 +1,8 @@
-# feat: register an iPhone as a beacon by pairing it with an AKUDIKO
+# feat: second design without a frame, and the camera picture when the doorbell rings
 
-- Add the page "iPhone anlernen" to the settings: choose the person, pair the phone, done
-- Recognize registered iPhones by their identity key although they keep changing their Bluetooth address
-- Hand the key over to the integration, which distributes it to all devices through encrypted transfers
-- Require the authorization code of a person who has one, and take over the rank of captain or Number One only then
-- Report every newly registered iPhone in Home Assistant
-- Accept the key of an iPhone in the beacon dialog as an alternative
-- Follow registered iPhones at the Raspberry Pi anchor as well
+- Add the design "Reduktion" on a light or dark ground with a single signal color, chosen in the settings of the display or in Home Assistant
+- Offer two clocks for it, with hands and with large digits
+- Learn the sound of the doorbell on the device and recognize it there, without any recording
+- Show a camera of Home Assistant on all devices when it rings, with adjustable duration and section
+- Provide an event for own automations, a switch and a sensitivity for the recognition
+- Fetch pending wake word models and iPhone keys again after a transfer that could not start

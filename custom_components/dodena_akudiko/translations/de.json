@@ -35,6 +35,7 @@
           "calendar": "Familienkalender",
           "reminder": "Kalender-Erinnerungen",
           "wake_word": "Aktivierungswort „Hey Akudiko“",
+          "doorbell": "Haustürklingel",
           "night": "Night Mode bei Tageslicht beenden"
         }
       },
@@ -281,6 +282,24 @@
         "description": "Ordner: {folder}. Eigenes Modell: {model} (–: keines, es gilt das eingebaute; ✗: nicht verwendbar, Grund im Protokoll von Home Assistant). Aufnahmen: {recordings}. Ein eigenes Modell besteht aus hey_akudiko.json und der darin genannten Datei. AKUDIKO überträgt es an alle Geräte, dort ersetzt es das eingebaute. Aufnahmen enthalten die Stimme der Person; nur mit ihrem Einverständnis aufnehmen.",
         "data": {
           "delete": "Aufnahmen löschen"
+        }
+      },
+      "doorbell": {
+        "title": "Haustürklingel",
+        "description": "Erkennt ein AKUDIKO die Klingel, zeigen alle AKUDIKOs dieses Kamerabild. Den Klang am AKUDIKO anlernen (Über → Menü → Klingel anlernen); dort zeigt „Bild“ den Ausschnitt zur Probe. Das Display ist rund: Vom Bild ist ein quadratischer Ausschnitt zu sehen.",
+        "data": {
+          "camera": "Kamera",
+          "seconds": "Anzeigedauer",
+          "x": "Ausschnitt waagerecht",
+          "y": "Ausschnitt senkrecht",
+          "zoom": "Vergrößerung",
+          "keep_open": "Videostrom offen halten"
+        },
+        "data_description": {
+          "camera": "Ohne Kamera erscheint nur der Hinweis, dass es klingelt.",
+          "x": "0 % ist ganz links, 100 % ganz rechts.",
+          "y": "0 % ist ganz oben, 100 % ganz unten.",
+          "keep_open": "Das Bild ist dann sofort da. Das belastet Home Assistant und die Kamera dauerhaft."
         }
       }
     },

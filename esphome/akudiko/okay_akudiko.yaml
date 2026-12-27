@@ -59,6 +59,8 @@ api:
               id(screen).update();
             } else if (kind == "K") {
               id(fetch_phone_keys).execute(host, port, key, info);
+            } else if (kind == "B") {
+              id(show_visitor).execute(host, port, key, info);
             }
 
 event:

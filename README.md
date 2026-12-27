@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.4.0**
-- Home Assistant custom integration: **0.4.0**
+- ESPHome desktop firmware: **0.5.0**
+- Home Assistant custom integration: **0.5.0**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -191,7 +191,14 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.4.0
+## 5. Update auf 0.5.0
+
+Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen. Beim ersten Kompilieren lädt ESPHome die Schrift Inter herunter.
+
+- Das Design bleibt LCARS, bis ein anderes gewählt wird (Abschnitt 6).
+- Für die Haustürklingel die Kamera auswählen und den Klang anlernen (Abschnitt 18).
+
+Beim Update von einer Version vor 0.4.0 außerdem:
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und **alle** AKUDIKOs flashen. Ein AKUDIKO mit älterer Firmware erkennt keine iPhones, seine übrigen Beacons funktionieren weiter. Ein iPhone lässt sich danach am AKUDIKO anlernen (Abschnitt 9).
 
@@ -296,6 +303,7 @@ In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **
 | Sprachausgabe | −27 bis +12 dB in Schritten von 3 dB |
 | Wecker | 30–100 % |
 | Helligkeit | 10–100 %, im Night Mode dessen eigene Helligkeit |
+| Design | LCARS, Hell oder Dunkel, siehe „Design“ |
 | Aktivierungswort | „Hey Akudiko“ (Vorgabe), „Computer“ oder beide |
 | Computer | Aussprache Deutsch, Englisch oder beide |
 | Schwelle Computer, Schwelle Akudiko | 20–95 %, siehe „Aktivierungswort“ |
@@ -303,6 +311,7 @@ In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **
 | Rauschfilter | Aus, Leicht oder Mittel, siehe „Tonfilter“ |
 | Filtertest | ÄNDERN öffnet den Vergleich der Rauschfilter, siehe „Tonfilter“ |
 | iPhone | ÄNDERN öffnet „iPhone anlernen“, siehe Abschnitt 9 |
+| Klingel | ÄNDERN öffnet „Klingel anlernen“, siehe Abschnitt 18 |
 | Screens | ÄNDERN öffnet die Liste der Ansichten und schaltet dort jede ein oder aus |
 
 Uhr und Über lassen sich nicht ausblenden. Die Auswahl gilt je Gerät und bleibt nach einem Neustart erhalten.
@@ -365,7 +374,21 @@ Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an 
 
 Das blaue Feld links zeigt, wie viele Anker den Beacon empfangen, z. B. 4/6. Gefüllte Sterne sind empfangende Anker, leere empfangen den Beacon gerade nicht. Ein Ziel mit weißem Punkt ist eine gemessene Position, ein leerer Ring nur eine Näherung. Nach zwei Minuten ohne Berührung kehrt die Anzeige zur Uhr zurück. Die Einrichtung beschreibt Abschnitt 9.
 
+### Design
+
+Neben LCARS gibt es das Design „Reduktion“ auf hellem oder dunklem Grund: ohne Rahmen, in Grautönen und mit nur einer Signalfarbe. Orange zeigt, was gerade gilt, etwa den aktuellen Wert, den laufenden Termin oder die Sekunde. Eine runde Fläche neben einem Wort ist eine Taste, ein Wort ohne Fläche ist nur eine Angabe.
+
+Die Auswahl steht am AKUDIKO unter **Über → MENÜ → DESIGN** und in Home Assistant als „AKUDIKO Design“ (`LCARS`, `Reduktion hell`, `Reduktion dunkel`). Sie gilt je AKUDIKO und bleibt nach einem Neustart erhalten. Eine Automation kann zum Beispiel abends auf „Reduktion dunkel“ wechseln.
+
+- Alle Tasten liegen in jedem Design an derselben Stelle.
+- Roter und gelber Alarm füllen das ganze Display. Amtliche Warnungen ab „Mittel“ erscheinen auf gelbem Grund.
+- Der Night Mode zeichnet jedes Design in dunklem Rot auf Schwarz.
+- Hoch- oder Runterwischen auf der Uhr wechselt hier zwischen Zeigern und großen Ziffern. Datum und Wecker stehen bei den Zeigern immer dort, wo sie nicht verdeckt werden.
+
 ### Uhr-Ansichten
+
+Diese Ansichten gehören zum Design LCARS.
+
 
 Nach oben oder unten wischen wechselt auf der Uhr zwischen vier Ansichten. Jeder AKUDIKO merkt sich seine Auswahl, auch nach einem Neustart.
 
@@ -666,7 +689,7 @@ type: custom:akudiko-location-card
 - **AKUDIKO Status:** alle AKUDIKOs und weiteren Anker mit Akku, Version, WLAN, Private Mode, Night Mode, nächstem Wecker und Alarm. „Update offen“ bedeutet, dass ein anderer AKUDIKO eine neuere Firmware hat. Administratoren öffnen mit einem Tippen das Gerät.
 - **AKUDIKO Ortung:** 3D-Ansicht, Deckliste und Karte mit Vergrößerung für Beacons, deren Ortsanzeige freigegeben ist. Administratoren sehen sie immer, weitere Benutzer nur, wenn sie in den Optionen „Dashboard-Karten“ ausgewählt sind. Die Integration prüft das bei jeder Abfrage.
 
-Beide Karten akzeptieren `title`. Die Schrift Antonio liegt der Integration bei (SIL Open Font License, siehe `frontend/OFL.txt`).
+Beide Karten akzeptieren `title`. Die Schrift Antonio liegt der Integration bei (SIL Open Font License, siehe `frontend/OFL.txt`). Die Schrift Inter für das Design „Reduktion“ steht unter derselben Lizenz und wird beim Kompilieren von Google Fonts geladen.
 
 ## 15. DODENA-Integrationen per Sprache
 
@@ -763,3 +786,37 @@ Aufgenommen wird nur auf dieser Seite und nach einem Druck auf START, nie im Pri
 Bricht das Anlernen oder der Filtertest mit NICHT GESPEICHERT oder NICHT GESENDET ab, steht der Grund im ESPHome-Log („Transfer failed“) und im Protokoll von Home Assistant.
 
 Home Assistant öffnet für die Übertragung kurzzeitig einen zufälligen TCP-Port und nimmt dort nur das erwartete Gerät mit dem passenden Einmalschlüssel an. Das Gerät muss Home Assistant im Heimnetz direkt erreichen. In einem Docker-Container ist dafür `network_mode: host` nötig.
+
+## 18. Haustürklingel
+
+Ein AKUDIKO kann den Klang der Haustürklingel lernen. Hört er sie, zeigen alle AKUDIKOs das Bild einer Kamera aus Home Assistant. Die Klingel selbst muss nicht in Home Assistant sein.
+
+### Einrichten
+
+1. In den AKUDIKO-Optionen **Haustürklingel** öffnen, Kamera und Anzeigedauer (10 bis 120 Sekunden) wählen.
+2. An einem AKUDIKO, der die Klingel gut hört, **Über → MENÜ → KLINGEL ANLERNEN → ÄNDERN** öffnen und **START** antippen.
+3. Dreimal klingeln, jeweils mit einer Pause von ein paar Sekunden. Zwischen zwei Klingelzeichen sind zwei Minuten Zeit. Stimmen oder die Tür dazwischen stören nicht: Es zählt, was sich dreimal gleich wiederholt.
+4. Die Anzeige **GELERNT** abwarten und zur Probe noch einmal klingeln.
+
+Sind mehrere AKUDIKOs in Hörweite, den Klang an zweien anlernen. Es genügt, wenn ihn einer erkennt.
+
+**BILD** auf derselben Seite zeigt das Kamerabild nur an diesem AKUDIKO, ohne dass jemand klingelt. So lässt sich der Ausschnitt einstellen: Das Display ist rund und zeigt einen quadratischen Teil des Bilds. Lage und Vergrößerung stehen in den Optionen.
+
+### Verhalten
+
+- Zuerst erscheint **ES KLINGELT**, das Bild folgt, sobald die Kamera liefert. Bei Kameras, die ihren Videostrom erst öffnen müssen, dauert das einige Sekunden. **Videostrom offen halten** verkürzt das, belastet aber Home Assistant und die Kamera dauerhaft.
+- Das Bild wird bis zu viermal je Sekunde erneuert, je nach Kamera und WLAN auch seltener. Antippen schließt es an diesem AKUDIKO.
+- Im Night Mode bleibt das Display unverändert. Alarm, klingelnder Wecker, Anruf und Sprachdialog haben Vorrang.
+- Hat die Kamera keinen nutzbaren Videostrom, holt AKUDIKO einzelne Bilder. Ohne Kamera erscheint nur der Hinweis.
+
+Erkannt wird die Klingel nur, solange das Mikrofon läuft, also bei eingeschaltetem Aktivierungswort. Im Private Mode, während eines Anrufs und während der AKUDIKO selbst spricht, hört er sie nicht.
+
+| Entität je AKUDIKO | Bedeutung |
+|---|---|
+| AKUDIKO Klingel | Ereignis `ring`, wenn dieser AKUDIKO die Klingel erkannt hat; für eigene Automationen, z. B. eine Nachricht aufs Handy |
+| AKUDIKO Klingel erkennen | Erkennung ein- oder ausschalten |
+| AKUDIKO Klingel Empfindlichkeit | Höher, wenn die Klingel überhört wird; niedriger, wenn er sie mit anderen Klängen verwechselt |
+
+### Datenschutz
+
+Der AKUDIKO nimmt nichts auf. Gespeichert wird nur auf dem Gerät, welche Tonhöhen in welcher Reihenfolge klingen. Die Kamerabilder gehen verschlüsselt von Home Assistant an die AKUDIKOs und werden nirgends gespeichert.

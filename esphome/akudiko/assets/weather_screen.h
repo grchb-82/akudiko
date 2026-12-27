@@ -29,7 +29,9 @@ class WeatherScreen : public Screen {
   }
 
  protected:
-  static inline const Color sun{255, 204, 102}, cloud{190, 190, 205}, water{120, 160, 255}, bolt{255, 230, 60};
+  // Without a frame the symbols are drawn in ink.
+  const Color sun{reduced ? white : Color(255, 204, 102)}, cloud{reduced ? purple : Color(190, 190, 205)};
+  const Color water{reduced ? white : Color(120, 160, 255)}, bolt{reduced ? white : Color(255, 230, 60)};
 
   static std::string degrees(const Temperature &temperature) {
     if (!temperature.valid) return "--°";
@@ -91,7 +93,7 @@ class WeatherScreen : public Screen {
   }
   void draw_moon(int x, int y, int r) {
     it_.filled_circle(x, y, r * 4 / 5, sun);
-    it_.filled_circle(x + r / 2, y - r / 3, r * 2 / 3, black);
+    it_.filled_circle(x + r / 2, y - r / 3, r * 2 / 3, ground);
   }
   void draw_cloud(int x, int y, int r) {
     const int small = std::max(2, r * 2 / 5), large = std::max(3, r * 3 / 5);

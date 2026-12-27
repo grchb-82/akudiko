@@ -1,0 +1,178 @@
+# Doorbell, loaded by firmware.yaml.
+# The device recognises the sound of the doorbell that it has learnt on the page "Klingel anlernen"
+# of the settings, and tells the integration. This shows the picture of a camera on all devices.
+# See doorbell_sound.h and doorbell.h. Nothing is recorded.
+
+esphome:
+  on_boot:
+    # After the stored settings are restored.
+    - priority: -100
+      then:
+        - lambda: |-
+            using namespace akudiko_doorbell;
+            Pattern pattern;
+            if (id(doorbell_store).load(&pattern) && pattern.valid() && prepare()) hearing->listener.use(pattern);
+
+globals:
+  # The display was dark when somebody rang.
+  - id: visitor_found_dark
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  # The learnt sound; stored under a name of its own because of its size.
+  - id: doorbell_store
+    type: esphome::ESPPreferenceObject
+    restore_value: false
+    initial_value: 'esphome::global_preferences->make_preference<akudiko_doorbell::Pattern>(0x4B4C4E47)'
+
+event:
+  # "ring" for the learnt sound, "test" for the button on the page.
+  - platform: template
+    id: doorbell_event
+    name: AKUDIKO Klingel
+    icon: mdi:doorbell
+    device_class: doorbell
+    event_types: [ring, test]
+
+switch:
+  - platform: template
+    id: doorbell_enabled
+    name: AKUDIKO Klingel erkennen
+    icon: mdi:ear-hearing
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+number:
+  # 50 is neutral. Higher values forgive more differences.
+  - platform: template
+    id: doorbell_sensitivity
+    name: AKUDIKO Klingel Empfindlichkeit
+    icon: mdi:tune
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 10
+    initial_value: 50
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+
+script:
+  # Buttons of the page: 0 left, 1 bottom left, 2 bottom right.
+  - id: press_doorbell
+    mode: restart
+    parameters:
+      button: int
+    then:
+      - lambda: |-
+          using akudiko_doorbell::Phase;
+          auto &session = akudiko_doorbell::session;
+          if (button == 2) session.close();
+          else if (session.phase() == Phase::start && button == 1) session.start(millis());
+          else if (session.phase() == Phase::start && button == 0) id(doorbell_event).trigger("test");
+      - component.update: screen
+
+  # Somebody rings, announced by the integration.
+  - id: show_visitor
+    mode: restart
+    parameters:
+      host: string
+      port: int
+      key: string
+      info: string
+    then:
+      - lambda: |-
+          using namespace akudiko_doorbell;
+          // At night the display stays as it is.
+          if (id(night_mode) || id(boot_animation_active)) return;
+          target = {host, key, static_cast<uint16_t>(port)};
+          visitor.begin(info, millis());
+          if (!visitor.shown()) return;
+          id(visitor_found_dark) = !id(backlight).remote_values.is_on();
+          if (id(visitor_found_dark)) id(backlight).turn_on().perform();
+          id(screen).update();
+          ESP_LOGI("akudiko", "The doorbell rings");
+
+  - id: dismiss_visitor
+    mode: restart
+    then:
+      - lambda: |-
+          akudiko_doorbell::visitor.end();
+          id(visitor_found_dark) = false;
+      - component.update: screen
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using namespace akudiko_doorbell;
+          using akudiko_okay::exchange;
+          using akudiko_transfer::State;
+          const uint32_t ms = millis();
+          static bool own_mic = false, was_shown = false;
+
+          // Page of the settings. Alarms, calls, private mode and a changed page end it.
+          if (session.active()) {
+            akudiko_settings::menu.touched(ms);
+            if (id(screen_page) != 7 || akudiko_call::session.active() || akudiko_alarm::runtime.ringing ||
+                id(alert_level).current_option() != "Normal")
+              session.close();
+            else if (id(private_mode)) session.fail("PRIVATE MODE");
+          }
+          if (session.recording()) {
+            if (id(computer_detector).is_running()) {
+              id(computer_detector).stop();
+            } else if (!own_mic && id(mic).is_stopped() && id(local_speaker).is_stopped()) {
+              own_mic = true;
+              id(mic).start();
+            }
+          } else if (own_mic) {
+            own_mic = false;
+            id(mic).stop();
+          }
+
+          // The own sounds of the device never count.
+          const bool listening = hearing != nullptr && !id(private_mode) && !akudiko_call::session.active() &&
+              id(local_speaker).is_stopped() &&
+              (session.recording() || (id(doorbell_enabled).state && hearing->listener.ready()));
+          if (hearing != nullptr) {
+            hearing->ear.open = listening;
+            Step step;
+            while (hearing->ear.next(step)) {
+              if (!listening) continue;
+              if (session.recording()) {
+                session.feed(step, ms);
+                if (session.phase() != Phase::finished) continue;
+                const Pattern pattern = hearing->learner.pattern();
+                hearing->listener.use(pattern);
+                if (!id(doorbell_store).save(&pattern) || !esphome::global_preferences->sync())
+                  ESP_LOGW("akudiko", "The sound of the doorbell could not be stored");
+              } else if (hearing->listener.feed(step, id(doorbell_sensitivity).state)) {
+                ESP_LOGI("akudiko", "Doorbell recognised");
+                id(doorbell_event).trigger("ring");
+              }
+            }
+          }
+          if (session.tick(ms)) id(screen).update();
+
+          // Picture of the camera
+          struct Hardware {
+            uint32_t now;
+            bool request(uint8_t number) {
+              return !exchange.busy() && !akudiko_okay::fetching() && akudiko_phone::expected_version.empty() &&
+                     !akudiko_call::session.active() &&
+                     akudiko_okay::begin(target, akudiko_transfer::picture, number, nullptr, 0, answer_size, now);
+            }
+            int answer() { return exchange.busy() ? 0 : exchange.state() == State::done ? 1 : -1; }
+            const uint8_t *received() { return exchange.answer(); }
+            void release() { exchange.close(); }
+          } hardware{ms};
+          if (visitor.tick(ms, hardware)) id(screen).update();
+          if (visitor.shown() != was_shown) {
+            was_shown = visitor.shown();
+            // A display that was dark becomes dark again unless somebody has touched it.
+            if (!was_shown && id(visitor_found_dark) && !akudiko_alarm::runtime.ringing &&
+                id(alert_level).current_option() == "Normal" && !akudiko_call::session.active())
+              id(backlight).turn_off().perform();
+          }
