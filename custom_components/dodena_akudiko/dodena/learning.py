@@ -13,14 +13,18 @@ from .values import Value, amount, listing, number, plain, same_name, spoken_day
 
 
 MAX_COLLECTIONS = 3        # named in one spoken answer
+MAX_TASKS = 4
+INCOMPLETE = "Die Vokabeln kann ich gerade nicht vollständig abfragen."
 
 
 @dataclass(frozen=True)
 class Vocabulary:
-    """Cards of phase6 that MATHEMARCH has assigned for today."""
+    """Cards that MATHEMARCH reports as open today, within the daily limit of every collection."""
     collections: tuple[tuple[str, int, int], ...] = ()       # title, cards and minutes, most cards first
-    minutes: int = 0
+    minutes: int = 0             # for all open cards
+    planned: int = 0             # for the part assigned to today's plan
     done: int = 0                # minutes practiced today
+    complete: bool | None = None       # None if MATHEMARCH says nothing about it
 
     @property
     def cards(self) -> int:
@@ -33,25 +37,39 @@ class Vocabulary:
             named.append(f"{others} weitere")
         return listing(named)
 
+    def sentence(self, child: str = "") -> str:
+        """The open cards; without a name it continues a sentence about the same child."""
+        size = "eine Vokabel" if self.cards == 1 else f"{self.cards} Vokabeln"
+        length = f", etwa {amount(self.minutes, 'min', 0)}" if self.minutes else ""
+        return (f"{f'Bei {child}' if child else 'Dazu'} {'ist' if self.cards == 1 else 'sind'} noch {size} offen{length}: "
+                f"{self.spoken()}.")
+
 
 def vocabulary(attributes) -> Vocabulary:
-    """Read from the sensor of the planned study time; older versions of MATHEMARCH do not name the cards."""
+    """Read from the sensor of the planned study time; older versions of MATHEMARCH do not name the open cards."""
     def count(value) -> int:
         return max(0, round(number(value) or 0))
 
     rows = attributes.get("vocabulary")
-    found = [(plain(row.get("title") or "Vokabeln", 40), count(row.get("cards")), count(row.get("minutes")))
+    found = [(plain(row.get("title") or "Vokabeln", 40), count(row.get("open", row.get("cards"))),
+              count(row.get("open_minutes", row.get("minutes"))))
              for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)]
     return Vocabulary(tuple(sorted((row for row in found if row[1]), key=lambda row: -row[1])),
-                      count(attributes.get("vocabulary_minutes")), count(attributes.get("vocabulary_completed_minutes")))
+                      count(attributes.get("vocabulary_open_minutes", attributes.get("vocabulary_minutes"))),
+                      count(attributes.get("vocabulary_minutes")), count(attributes.get("vocabulary_completed_minutes")),
+                      attributes.get("vocabulary_complete"))
 
 
 class Children(Source):
     """Every device of these integrations stands for one child."""
 
+    def names(self) -> list[str]:
+        """Children to be known even if they have no values."""
+        return []
+
     def children(self, pod: str, name: str | None) -> dict[str, list[Value]]:
         """Values of all children, or of the named one; "ich" is the person with the closest beacon."""
-        found: dict[str, list[Value]] = {}
+        found: dict[str, list[Value]] = {child: [] for child in self.names()}
         for value in self.values():
             if plain(value.device):
                 found.setdefault(value.device, []).append(value)
@@ -66,7 +84,7 @@ class Children(Source):
 class Mathemarch(Children):
     key = "mathemarch"
     title = "DODENA MATHEMARCH"
-    topics = ("learning plan of the children: learning time today, open tasks, vocabulary cards for today, next study "
+    topics = ("learning plan of the children: learning time today, open tasks, vocabulary cards still open today, next study "
               "session, next exams")
     domain = "dodena_learning_manager"
     keys = ("planned_study", "learning_budget", "completed_study", "open_study_tasks", "homework_effort",
@@ -83,9 +101,12 @@ class Mathemarch(Children):
                         found.add((day, plain(exam.get("subject") or "Prüfung", 40)))
         return sorted(found)
 
-    @staticmethod
-    def vocabulary(rows: list[Value]) -> Vocabulary:
-        return next((vocabulary(value.state.attributes) for value in rows if value.key == "planned_study"), Vocabulary())
+    def names(self) -> list[str]:
+        """Also children without a plan so far: their vocabulary is already known."""
+        return list(self.m.learning.children())
+
+    def vocabulary(self, child: str) -> Vocabulary:
+        return self.m.learning.cards(self.m.learning.children().get(child, {}))
 
     async def read(self, about: str | None = None) -> dict:
         result = await super().read(about)
@@ -93,9 +114,8 @@ class Mathemarch(Children):
         result["exams"] = [{"child": plain(child), "subject": subject, "day": spoken_day(day)}
                            for child, rows in children.items() for day, subject in self.exams(rows)]
         # The cards are part of what has to be learned today.
-        result["vocabulary_today"] = [{"child": plain(child), "collection": title, "cards": cards, "minutes": minutes}
-                                      for child, rows in children.items()
-                                      for title, cards, minutes in self.vocabulary(rows).collections]
+        result["open_vocabulary"] = [{"child": plain(child), "collection": title, "cards": cards, "minutes": minutes}
+                                     for child in children for title, cards, minutes in self.vocabulary(child).collections]
         return result
 
     async def study(self, pod: str, name: str) -> str | None:
@@ -109,7 +129,7 @@ class Mathemarch(Children):
         planned, done, tasks = known.get("planned_study"), known.get("completed_study"), known.get("open_study_tasks")
         if planned is None:
             planned = known.get("learning_budget")
-        cards = self.vocabulary(rows)
+        cards = self.vocabulary(child)
         parts = []
         if planned or planned is not None and not cards.cards:
             parts.append(f"{first} soll heute {amount(planned, 'min', 0)} lernen"
@@ -117,37 +137,54 @@ class Mathemarch(Children):
         if tasks:
             parts.append("Eine Aufgabe ist noch offen." if tasks == 1 else f"{amount(tasks, None, 0)} Aufgaben sind noch offen.")
         if cards.cards:
-            size = "eine Vokabel" if cards.cards == 1 else f"{cards.cards} Vokabeln"
-            work = (f"{first} soll heute noch {size} wiederholen" if not parts else
-                    f"Dazu {'kommt' if cards.cards == 1 else 'kommen'} {size}")
-            length = f", etwa {amount(cards.minutes, 'min', 0)}" if cards.minutes else ""
-            parts.append(f"{work}{length}: {cards.spoken()}.")
+            parts.append(cards.sentence("" if parts else first))
+        elif cards.complete is False:
+            parts.append(INCOMPLETE)
         if exams := self.exams(rows):
             day, subject = exams[0]
             parts.append(f"Die nächste Prüfung ist {subject} {spoken_day(day)}.")
         return " ".join(parts) or f"Für {first} liegt heute kein Lernplan vor."
 
+    async def still_open(self, pod: str, name: str | None) -> str | None:
+        """Tasks and vocabulary that one child or every child still has to do."""
+        lists = self.m.learning.tasks.lists()
+        return " ".join([await self.open_work(child, lists.get(child)) for child in self.children(pod, name)]) or None
+
+    async def open_work(self, child: str, to_do: str | None) -> str:
+        first, cards = plain(child).split()[0], self.vocabulary(child)
+        tasks = await self.m.learning.tasks.spoken(to_do)
+        parts = []
+        if tasks:
+            named = tasks[:MAX_TASKS] + ([f"{len(tasks) - MAX_TASKS} weitere"] if len(tasks) > MAX_TASKS else [])
+            parts.append(f"Bei {first} ist noch eine Aufgabe offen: {tasks[0]}." if len(tasks) == 1 else
+                         f"Bei {first} sind noch {len(tasks)} Aufgaben offen: {listing(named)}.")
+        elif tasks is None:
+            parts.append(f"Die Aufgabenliste von {first} kann ich gerade nicht lesen.")
+        if cards.cards:
+            parts.append(cards.sentence("" if tasks else first))
+        if cards.complete is False:
+            parts.append(INCOMPLETE)
+        return " ".join(parts) or f"Bei {first} ist nichts mehr offen."
+
+    async def open_cards(self, pod: str, name: str | None) -> str | None:
+        """Open vocabulary of one child or of every child; None if MATHEMARCH knows nothing about it."""
+        parts = []
+        for child in self.children(pod, name):
+            first, cards = plain(child).split()[0], self.vocabulary(child)
+            if cards.cards:
+                parts.append(cards.sentence(first))
+            elif cards.complete:
+                parts.append(f"Bei {first} sind heute keine Vokabeln mehr offen.")
+            elif cards.complete is False:
+                parts.append(f"Die Vokabeln von {first} kann ich gerade nicht vollständig abfragen.")
+        return " ".join(parts) or None
+
 
 class Phase6(Children):
+    """Only what was practiced: the goals of the children are in MATHEMARCH, so numbers of cards come from there."""
     key = "phase6"
     title = "DODENA phase6"
-    topics = "vocabulary cards of the children: due, open and recommended cards, learning time"
+    topics = ("vocabulary practice of the children: minutes, practice days, last practice; how many cards are open or due "
+              "is answered by mathemarch")
     domain = "dodena_phase6"
-    keys = ("due", "open", "recommended_today", "recommended_tomorrow", "regular_today", "learned_share_today",
-            "minutes_today", "last_practiced", "practice_days", "weekly_minutes")
-
-    async def due(self, pod: str, name: str | None) -> str | None:
-        """Due cards of one child or of all children."""
-        counts = {}
-        for child, rows in self.children(pod, name).items():
-            cards = [number(value.state.state) for value in rows if value.key == "due"]
-            if cards:
-                counts[plain(child).split()[0]] = sum(card or 0 for card in cards)
-        if not counts:
-            return None
-        parts = [f"{amount(count, None, 0)} bei {child}" for child, count in counts.items()]
-        if len(counts) == 1:
-            (child, count), = counts.items()
-            return (f"Bei {child} ist eine Vokabel fällig." if count == 1 else
-                    f"Bei {child} sind {amount(count, None, 0) if count else 'keine'} Vokabeln fällig.")
-        return f"Fällige Vokabeln: {listing(parts)}."
+    keys = ("regular_today", "minutes_today", "last_practiced", "practice_days", "weekly_minutes")

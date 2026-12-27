@@ -1,4 +1,4 @@
-"""Open tasks of the children for the display: the to-do list that MATHEMARCH fills, and the vocabulary for today.
+"""Open tasks of the children for the display: the to-do list that MATHEMARCH fills, and the open vocabulary.
 
 Only titles and dates are read. Descriptions contain personal hints and stay unread.
 """
@@ -20,8 +20,10 @@ MAX_CHILDREN = 5
 MAX_TEXT = 250       # bytes; an ESPHome text accepts 255
 MAX_SUBJECT, MAX_ACTIVITY = 20, 30
 MAX_COLLECTION = 19  # letters of a collection that fit on the display
-NO_LIST = "!Keine Aufgabenliste"
+NO_LIST, NO_CARDS = "!Keine Aufgabenliste", "!Keine Vokabeldaten"
+NOTHING = "0"
 LEARNING, HOMEWORK, OVERDUE = "l", "h", "o"
+NO_SUBJECT = "Aufgabe"
 # Titles of MATHEMARCH, e.g. "Lernen: Mathematik – Wissen abrufen (25 min)"
 STUDY = re.compile(r"Lernen: (?P<subject>.+?) – (?P<activity>.+?)(?: \((?P<minutes>\d{1,3}) min\))?")
 OTHER = re.compile(r"(?:Hausaufgabe: )?(?P<subject>[^:–]{2,20}?)(?:: | – | - )(?P<activity>.+)")
@@ -52,7 +54,9 @@ class LearningTasks:
                 name = names[number - 1]
                 items = await self.items(lists.get(name))
                 cards = children[name]
-                text = NO_LIST if items is None and not cards.cards else self.text(items or [], cards)
+                text = self.text(items or [], cards)
+                if text == NOTHING and (items is None or cards.complete is False):
+                    text = NO_LIST if items is None else NO_CARDS
             for pod in self.c.options.get("pods", {}):
                 if self.m.offers(pod, "text", TASKS_NAME.format(number)):
                     await self.m.sync_text(pod, TASKS_NAME.format(number), text)
@@ -87,6 +91,19 @@ class LearningTasks:
         self.read[entity_id] = state.last_updated, now, items
         return items
 
+    async def spoken(self, entity_id: str | None) -> list[str] | None:
+        """Open tasks of one child in the order of the display, or None if its list cannot be read."""
+        if (items := await self.items(entity_id)) is None:
+            return None
+        today = dt_util.now().date()
+        result = []
+        for _, (kind, minutes, subject, activity) in sorted(
+                task for item in items if isinstance(item, dict) and (task := self.task(item, today))):
+            name = activity if subject == NO_SUBJECT else f"{subject} {activity}"
+            length = f" mit {minutes} Minuten" if minutes else ""
+            result.append(f"{name}{length}{' (überfällig)' if kind == OVERDUE else ''}")
+        return result
+
     @staticmethod
     def task(item: dict, today) -> tuple | None:
         """Sort key and fields of an open task; study sessions of later days are not part of the plan."""
@@ -97,7 +114,7 @@ class LearningTasks:
             return None
         overdue = due is not None and due < today
         found = study or OTHER.fullmatch(title)
-        subject, activity = (found["subject"], found["activity"]) if found else ("Aufgabe", title)
+        subject, activity = (found["subject"], found["activity"]) if found else (NO_SUBJECT, title)
         minutes = (study["minutes"] or "") if study else ""
         kind = OVERDUE if overdue else LEARNING if study else HOMEWORK
         # A homework keeps its mark by the missing minutes, also if it is overdue.

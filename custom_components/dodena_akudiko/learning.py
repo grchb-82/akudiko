@@ -8,11 +8,12 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import LEARNING_NAME
-from .dodena.learning import vocabulary
+from .dodena.learning import Vocabulary, vocabulary
 from .learning_tasks import LearningTasks
 from .location import clean
 
 PLATFORM = "dodena_learning_manager"
+FAMILY = "last_family_notification"      # belongs to the integration, not to a child
 NO_SOURCE = "!Nicht eingerichtet"
 MAX_CHILDREN = 5
 MAX_TEXT = 250     # bytes; an ESPHome text accepts 255
@@ -39,8 +40,12 @@ class LearningPlan:
 
     @staticmethod
     def cards(sensors: dict):
-        """Vocabulary cards assigned for today."""
-        return vocabulary(sensors["planned_study"].attributes if "planned_study" in sensors else {})
+        """Vocabulary cards still open today."""
+        state = sensors.get("planned_study")
+        if state and state.state == "unavailable":
+            return Vocabulary(complete=False)
+        # Before the first plan of the day the state is unknown, but the cards are there.
+        return vocabulary(state.attributes if state else {})
 
     def children(self) -> dict[str, dict]:
         """Name of every child with its sensors, by their stable translation keys."""
@@ -50,7 +55,7 @@ class LearningPlan:
                 continue
             device = devices.async_get(entity.device_id)
             state = self.c.hass.states.get(entity.entity_id)
-            if device and state and entity.translation_key:
+            if device and state and entity.translation_key and entity.translation_key != FAMILY:
                 name = device.name_by_user or device.name or ""
                 found.setdefault(name, {})[entity.translation_key] = state
         return {name: found[name] for name in sorted(found, key=str.casefold) if clean(name, 12)}
@@ -92,7 +97,7 @@ class LearningPlan:
         day, subject = exams[0] if exams else (None, "")
         return ";".join((
             # The planned minutes of MATHEMARCH do not contain the vocabulary, its completed ones do.
-            clean(name, 12), number("planned_study", "learning_budget", extra=cards.minutes + cards.done),
+            clean(name, 12), number("planned_study", "learning_budget", extra=cards.planned + cards.done),
             number("completed_study"), number("open_study_tasks", extra=len(cards.collections)), spoken_day(session, today) if session and session >= today else "",
             clean(subject, 12), str((day - today).days) if day else ""))
 

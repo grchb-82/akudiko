@@ -21,9 +21,21 @@ STOCK = tuple(re.compile(pattern) for pattern in (
     rf"haben wir{STILL} (?P<name>.+?)(?: (?:da|übrig|vorrätig|auf lager|im haus))?",
 ))
 STUDY = re.compile(r"was (?:muss|soll) (?P<child>\S+(?: \S+)??)(?: heute)?(?: noch)? lernen")
-VOCABULARY = tuple(re.compile(pattern) for pattern in (
-    r"wie ?viele? vokabeln sind(?: heute| noch)*(?: (?:bei|für) (?P<child>\S+))?(?: heute| noch)* fällig",
-    r"wie ?viele? vokabeln (?:hat|habe) (?P<child>\S+)(?: heute| noch)* fällig",
+CHILD = r"(?P<child>\S+(?: \S+)??)"
+NOW = r"(?: heute| noch)*"
+TASKS = r"(?:lern|haus|schul)?aufgaben"
+OPEN_WORK = tuple(re.compile(pattern) for pattern in (
+    rf"was ist{NOW} (?:bei|für|von) {CHILD}{NOW} offen",
+    rf"was (?:hat|habe) {CHILD}{NOW} (?:offen|zu tun|zu lernen|zu erledigen)",
+    rf"was (?:muss|soll) {CHILD}{NOW} (?:machen|tun|erledigen)",
+    rf"welche {TASKS} sind{NOW}(?: (?:bei|für|von) {CHILD})?{NOW} offen",
+    rf"welche {TASKS} (?:hat|habe) {CHILD}{NOW}(?: offen)?",
+    rf"was ist{NOW} (?:zu|zum) lernen(?: offen)?",
+))
+OPEN_CARDS = tuple(re.compile(pattern) for pattern in (
+    rf"(?:welche|wie ?viele?) vokabeln sind{NOW}(?: (?:bei|für|von) {CHILD})?{NOW} (?:offen|fällig)",
+    rf"(?:welche|wie ?viele?) vokabeln (?:hat|habe) {CHILD}{NOW} (?:offen|fällig)",
+    rf"(?:welche|wie ?viele?) vokabeln (?:muss|soll) {CHILD}{NOW} (?:lernen|wiederholen|üben)",
 ))
 HOT_WATER = tuple(re.compile(pattern) for pattern in (
     rf"(?:ist|haben wir|gibt es){STILL} genug warm(?:es ?)?wasser(?: da| zum duschen)?",
@@ -72,9 +84,11 @@ def command(text: str) -> tuple | None:
         return "hot_water", "enough"
     if match := STUDY.fullmatch(sentence):
         return "mathemarch", "study", match["child"]
-    for pattern in VOCABULARY:
-        if match := pattern.fullmatch(sentence):
-            return "phase6", "due", match["child"]
+    for patterns, question in (OPEN_WORK, "still_open"), (OPEN_CARDS, "open_cards"):
+        for pattern in patterns:
+            if match := pattern.fullmatch(sentence):
+                child = match.groupdict().get("child")
+                return "mathemarch", question, "ich" if child == "mir" else child
     if NEW_DEVICES.fullmatch(sentence):
         return "network", "new_devices"
     if SLEEP.fullmatch(sentence):

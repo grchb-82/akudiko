@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.3.5**
-- Home Assistant custom integration: **0.3.6**
+- Home Assistant custom integration: **0.3.7**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -191,9 +191,9 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.3.6
+## 5. Update auf 0.3.7
 
-Den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten. AKUDIKOs mit Firmware 0.3.5 müssen nicht geflasht werden. Damit die phase6-Vokabeln bei den Lernaufgaben erscheinen, DODENA MATHEMARCH auf 0.2.3 oder neuer aktualisieren.
+Den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten. AKUDIKOs mit Firmware 0.3.5 müssen nicht geflasht werden. Damit die phase6-Vokabeln bei den Lernaufgaben erscheinen, DODENA MATHEMARCH auf 0.2.4 oder neuer aktualisieren.
 
 Beim Update von einer Version vor 0.3.5 außerdem:
 
@@ -598,7 +598,7 @@ Ist die Integration DODENA MATHEMARCH eingerichtet, zeigt die Ansicht „Mathema
 
 Noten und persönliche Rückmeldungen werden nicht gelesen, auch nicht die Beschreibungen der Aufgaben. Gezeigt werden aber die Titel **aller** offenen Aufgaben der Liste, auch selbst eingetragene. Was angezeigt wird, kann jeder im Raum sehen.
 
-**Vokabeln:** Ab MATHEMARCH 0.2.3 gehören die für heute geplanten phase6-Karten dazu. Im Lernplan hat jede Sammlung einen eigenen Block mit Minuten und Kartenzahl, und „Was muss Lukas heute lernen?“ nennt die größten drei Sammlungen. Gezählt werden die Karten im Lernplan, nicht alle fälligen; danach fragt „Wie viele Vokabeln sind bei Lukas fällig?“.
+**Vokabeln:** Ab MATHEMARCH 0.2.4 gehören die offenen Vokabeln dazu. Alle Zahlen kommen aus MATHEMARCH: Offen ist das Tagesziel einer Sammlung abzüglich der heute schon gelernten Karten. Hat Buch A das Limit 30 und in phase6 sind es 50 Karten, nennt AKUDIKO 30, nach zehn gelernten 20. Das Limit steht in den Optionen von DODENA phase6 unter „Maximale Vokabeln pro Tag“. Offene Karten erscheinen auch, wenn MATHEMARCH sie heute nicht eingeplant hat, etwa am Ruhetag; die geplante Lernzeit in der Übersicht enthält nur eingeplante. Im Lernplan hat jede Sammlung einen eigenen Block mit geschätzten Minuten und Kartenzahl.
 
 ## 14. Dashboard-Karten
 
@@ -624,8 +624,8 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 | KATHARCH | „Wann wurde das Bad gewischt?“, „Reinige die Küche“, „Sauge das Bad“ | jeder |
 | Home Inventory ab 0.1.16 | „Wie viel Waschpulver ist noch da?“ | jeder |
 | SCALOS | „Wie viel Weichspüler ist noch da?“ | jeder |
-| MATHEMARCH | „Was muss Lukas heute lernen?“ | jeder |
-| phase6 | „Wie viele Vokabeln sind fällig?“ | jeder |
+| MATHEMARCH | „Was muss Lukas heute lernen?“, „Was ist bei Lukas noch offen?“, „Welche Aufgaben sind noch offen?“, „Wie viele Vokabeln sind bei Lukas offen?“ | jeder |
+| phase6 | Übungszeit und Übungstage, nur über das Sprachmodell; Kartenzahlen kommen aus MATHEMARCH | jeder |
 | Hot Water Heat Pump | „Ist noch genug warmes Wasser da?“ | jeder |
 | Zyxel | „Gibt es neue Geräte im WLAN?“ | Captain und Nummer 1, mit Code |
 | SOMA | „Wie habe ich geschlafen?“, „Was wiege ich?“ | nur der Captain, mit Code |
