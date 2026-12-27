@@ -156,7 +156,8 @@ class DodenaAPI(AkudikoAPI):
             text += PROMPT_BOOK
         # Imported here, because these tools are built on the ones above.
         from .knowledge_tools import knowledge
+        from .reminder_tool import PROMPT_REMINDERS, RemindTool
         further, instructions = knowledge(self.coordinator)
-        tools, text = tools + further, text + instructions
+        tools, text = [*tools, *further, RemindTool], text + instructions + PROMPT_REMINDERS
         return replace(instance, api_prompt=instance.api_prompt + text,
                        tools=[*instance.tools, *(tool(self.coordinator) for tool in tools)])

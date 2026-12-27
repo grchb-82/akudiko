@@ -177,12 +177,15 @@ class Reminders:
     # Display
 
     async def show(self, pod: str, reminder: Reminder) -> None:
+        event = reminder.event
+        when = "MORGEN" if reminder.evening else f"{event.start:%H:%M}"
+        await self.note(pod, self.end(reminder), when, event.title, event.place)
+
+    async def note(self, pod: str, end: datetime, when: str, title: str, place: str = "") -> None:
         """Format described in reminder.h; the device removes the note by itself."""
         if not self.m.offers(pod, "text", REMINDER_NAME):
             return
-        event, end = reminder.event, self.end(reminder)
-        when = "MORGEN" if reminder.evening else f"{event.start:%H:%M}"
-        title, place = (clean(printable(text).replace(",", " "), 40) for text in (event.title, event.place))
+        title, place = (clean(printable(text).replace(",", " "), 40) for text in (title, place))
         # After midnight the minutes of the day continue, so that the end stays in the future.
         minute = (end.date() - dt_util.now().date()).days * 1440 + end.hour * 60 + end.minute
         try:

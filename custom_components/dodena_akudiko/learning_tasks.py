@@ -1,4 +1,4 @@
-"""Open tasks of the children for the display, read from the to-do list that MATHEMARCH fills.
+"""Open tasks of the children for the display: the to-do list that MATHEMARCH fills, and the vocabulary for today.
 
 Only titles and dates are read. Descriptions contain personal hints and stay unread.
 """
@@ -10,18 +10,29 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .const import TASKS_NAME
+from .dodena.learning import Vocabulary
 from .location import clean
+from .nina import printable
 
 _LOGGER = logging.getLogger(__name__)
 REFRESH = 60.0       # seconds between two requests to an unchanged list
 MAX_CHILDREN = 5
 MAX_TEXT = 250       # bytes; an ESPHome text accepts 255
 MAX_SUBJECT, MAX_ACTIVITY = 20, 30
+MAX_COLLECTION = 19  # letters of a collection that fit on the display
 NO_LIST = "!Keine Aufgabenliste"
 LEARNING, HOMEWORK, OVERDUE = "l", "h", "o"
 # Titles of MATHEMARCH, e.g. "Lernen: Mathematik – Wissen abrufen (25 min)"
 STUDY = re.compile(r"Lernen: (?P<subject>.+?) – (?P<activity>.+?)(?: \((?P<minutes>\d{1,3}) min\))?")
 OTHER = re.compile(r"(?:Hausaufgabe: )?(?P<subject>[^:–]{2,20}?)(?:: | – | - )(?P<activity>.+)")
+
+
+def short_title(title: str) -> str:
+    """Leave out words in the middle: "English G Access BaWü 3" differs from its neighbours only at the end."""
+    words = title.split()
+    while len(" ".join(words)) > MAX_COLLECTION and len(words) > 2:
+        del words[len(words) // 2]
+    return " ".join(words)
 
 
 class LearningTasks:
@@ -31,14 +42,17 @@ class LearningTasks:
         self.platform = platform
         self.read: dict[str, tuple[object, float, list | None]] = {}    # list -> version, time, items
 
-    async def update(self, children: list[str]) -> None:
+    async def update(self, children: dict[str, Vocabulary]) -> None:
         """Write the tasks in the order in which the display knows the children."""
+        names = list(children)
         lists = self.lists() if children else {}
         for number in range(1, MAX_CHILDREN + 1):
             text = ""
             if number <= len(children):
-                items = await self.items(lists.get(children[number - 1]))
-                text = NO_LIST if items is None else self.text(items)
+                name = names[number - 1]
+                items = await self.items(lists.get(name))
+                cards = children[name]
+                text = NO_LIST if items is None and not cards.cards else self.text(items or [], cards)
             for pod in self.c.options.get("pods", {}):
                 if self.m.offers(pod, "text", TASKS_NAME.format(number)):
                     await self.m.sync_text(pod, TASKS_NAME.format(number), text)
@@ -90,10 +104,18 @@ class LearningTasks:
         return ((not overdue, not study, due or today, title),
                 (kind, minutes, clean(subject, MAX_SUBJECT), clean(activity, MAX_ACTIVITY)))
 
-    def text(self, items: list) -> str:
+    @staticmethod
+    def collection(position: int, title: str, cards: int, minutes: int, today) -> tuple:
+        """Cards of one collection, shown after the study sessions and before the homework."""
+        name = "1 Vokabel" if cards == 1 else f"{cards} Vokabeln"
+        shown = clean(printable(short_title(title)), MAX_ACTIVITY)
+        return (True, False, today, f"\uffff{position:02}"), (LEARNING, str(max(1, minutes)), name, shown)
+
+    def text(self, items: list, cards: Vocabulary = Vocabulary()) -> str:
         """Format described in learning_tasks.h."""
         today = dt_util.now().date()
-        tasks = sorted(task for item in items if isinstance(item, dict) and (task := self.task(item, today)))
+        tasks = sorted([*(task for item in items if isinstance(item, dict) and (task := self.task(item, today))),
+                        *(self.collection(position, *row, today) for position, row in enumerate(cards.collections))])
         entries = [",".join(fields) for _, fields in tasks]
         total = len(entries)
         while len(";".join((str(total), *entries)).encode()) > MAX_TEXT:

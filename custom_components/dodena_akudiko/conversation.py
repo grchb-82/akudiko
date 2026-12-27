@@ -18,8 +18,10 @@ from . import voice_log
 from .calendar_sentences import calendar_question
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR
 from .dodena.sentences import confirmed, declined
+from .light_sentences import light_setting
 from .policy import Denied
 from .refusal import NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
+from .reminder_sentences import Order, reminder_order
 from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command,
                         nearly_red_alert, ringing_command)
 from .thermostat import known_preset
@@ -195,9 +197,13 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
             if command := light_command(user_input.text):
                 return await self.switch_lights(pod, *command, user_input.context)
+            if command := light_setting(user_input.text):
+                return await self.set_lights(pod, *command, user_input.context)
             if (command := thermostat_command(user_input.text)) and (
                     reply := await self.set_thermostat(pod, *command, user_input.context)) is not None:
                 return reply
+            if order := reminder_order(user_input.text, dt_util.now()):
+                return await self.remind(pod, order)
             if command := alarm_command(user_input.text):
                 return await self.set_alarm(pod, *command)
             if name := call_command(user_input.text):
@@ -251,6 +257,15 @@ class AkudikoAgent(conversation.ConversationEntity):
             return self.done(pod)
         return self.coordinator.light_problem(pod, room)
 
+    async def set_lights(self, pod: str, setting, names: list[str], context) -> str | None:
+        """Brightness or color; None if the language model has to find out which room is meant."""
+        room = next((name for name in names if self.is_room(name)), None)
+        if names and room is None:
+            return None
+        if problem := self.coordinator.pod_problem(pod):
+            return problem
+        return await self.coordinator.set_room_lights(pod, setting, room, context) or self.done(pod)
+
     async def set_thermostat(self, pod: str, operation: str, value: object, room: str | None, context) -> str | None:
         """None if the language model has to find out which room or setting is meant."""
         if room is not None:
@@ -261,6 +276,14 @@ class AkudikoAgent(conversation.ConversationEntity):
             return None
         reply = await self.coordinator.management.thermostats.control(pod, operation, value, room, context)
         return self.done(pod) if reply == CONFIRMED else reply
+
+    async def remind(self, pod: str, order: Order) -> str:
+        reminders = self.coordinator.management.personal_reminders
+        if order.operation == "list":
+            return await reminders.list(pod)
+        if order.operation == "delete":
+            return await reminders.delete(pod, order.about, order.everything)
+        return await reminders.add(pod, order.about, order.due)
 
     async def set_alarm(self, pod: str, slot: int | None, operation: str, minute: int | None) -> str:
         alarms = self.coordinator.management.alarms

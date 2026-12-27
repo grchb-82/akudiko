@@ -24,6 +24,7 @@ from .learning import LearningPlan
 from .location import Location
 from .nina import Nina
 from .outcome import Outcomes
+from .personal_reminders import PersonalReminders
 from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
@@ -69,6 +70,7 @@ class Management:
         self.history = History(self)
         self.calendar = FamilyCalendar(self)
         self.reminders = Reminders(self)
+        self.personal_reminders = PersonalReminders(self)
         self.daylight = Daylight(self)
         self.wake_word = WakeWord(self)
         self.filter_comparison = FilterComparison(self)
@@ -273,6 +275,7 @@ class Management:
         self.codes.update()
         await self.calendar.update()
         await self.reminders.update()
+        await self.personal_reminders.update()
         await self.daylight.update()
         await self.wake_word.update()
         self.filter_comparison.update()

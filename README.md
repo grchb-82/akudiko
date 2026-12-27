@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.3.5**
-- Home Assistant custom integration: **0.3.5**
+- Home Assistant custom integration: **0.3.6**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -73,6 +73,18 @@ Das Protokoll ist standardmäßig aus. Es enthält, was an den AKUDIKOs gesagt u
 
 **Lichtgruppen** (auch Räume von Philips Hue) müssen unter „Freigegebene Einzelentitäten“ stehen; die Freigabe des Gerätetyps genügt nicht. Alle Lampen der Gruppe brauchen einen Bereich, den der AKUDIKO schalten darf, und dürfen nicht gesperrt sein. Die Gruppe selbst braucht ebenfalls einen Bereich.
 
+### Helligkeit und Farbe
+
+| Satz | Wirkung |
+|---|---|
+| „Licht auf 50 Prozent“, „Dimme das Licht auf 30 Prozent“ | Helligkeit aller freigegebenen Lampen im Raum; ausgeschaltete gehen dabei an |
+| „Licht heller“, „Mach es dunkler“ | 20 Prozentpunkte mehr oder weniger, nur bei eingeschalteten Lampen und nie ganz aus |
+| „Licht rot“, „Mach das Licht warmweiß“ | Farbe oder Weißton |
+| „Licht in der Küche auf 20 Prozent“ | Lampen eines anderen erlaubten Raums |
+| „Stehlampe auf 30 Prozent blau“ | Einzelne Lampe, über das Sprachmodell |
+
+Farben: Rot, Orange, Gelb, Grün, Türkis, Cyan, Blau, Lila, Violett, Magenta, Pink, Rosa. Weißtöne: Warmweiß, Weiß, Neutralweiß, Tageslicht, Kaltweiß. Lampen, die etwas nicht können, bleiben dabei, wie sie sind; das gilt auch für Schalter, die als Licht eingetragen sind. Kann es keine Lampe im Raum, zeigt das Display NICHT DIMMBAR, KEINE FARBE oder AUSGESCHALTET.
+
 ### Wecker per Sprache
 
 | Befehl | Wirkung |
@@ -92,6 +104,27 @@ Die Befehle gelten für die Wecker des gefragten AKUDIKOs. Die Wochentage bleibe
 | „Schlummern“, „Noch fünf Minuten“ | Klingelt nach fünf Minuten wieder |
 
 Im Private Mode bleibt nur die Bedienung am Display.
+
+### Erinnerungen per Sprache
+
+| Satz | Wirkung |
+|---|---|
+| „Erinnere mich in 20 Minuten an die Pizza“ | Ansage nach Ablauf der Zeit |
+| „Erinnere mich morgen um 8 Uhr daran, den Müll rauszubringen“ | Ansage zur Uhrzeit |
+| „Sag mir in 5 Minuten Bescheid“ | Ansage ohne Anlass |
+| „Sag mir Bescheid, wenn die Haustür aufgeht“ | Ansage, sobald das Gerät diesen Zustand meldet |
+| „Erinnere mich an die Wäsche, wenn die Waschmaschine unter 5 Watt ist“ | Ansage, sobald der Wert eine Minute lang erreicht ist |
+| „Sag mir Bescheid, wenn Lukas nach Hause kommt“ | Ansage bei der Ankunft |
+| „Erinnere mich an das Paket, wenn ich nach Hause komme“ | Ansage, sobald du weg warst und wieder empfangen wirst |
+| „Welche Erinnerungen habe ich?“, „Lösche die Erinnerung an die Pizza“, „Lösche alle Erinnerungen“ | Vorlesen und Löschen der eigenen Erinnerungen |
+
+Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Die Bestätigung nennt immer, worauf AKUDIKO wirklich wartet, z. B. „sobald Haustür auf Geöffnet wechselt“. Stimmt das nicht, die Erinnerung löschen und das Gerät genauer benennen.
+
+- **Ort:** Die Ansage kommt an dem AKUDIKO, der deinen Beacon am stärksten empfängt. Bist du zu Hause, wirst aber nicht empfangen, spricht nach einer Minute der AKUDIKO, an dem du gefragt hast. Ohne erkannte Person gehört die Erinnerung zu diesem Gerät.
+- **Unterwegs:** Die Ansage wartet bis zu 30 Tage, bis du wieder empfangen wirst, und nennt dann die ursprüngliche Zeit. Dafür braucht die Person einen Standort in Home Assistant, siehe Abschnitt 9.
+- **Night Mode:** Erinnerungen, die du selbst verlangt hast, werden auch im Night Mode angesagt. Bei einem Alarm oder klingelnden Wecker folgen sie danach.
+- **Einmalig:** Jede Erinnerung kommt genau einmal und übersteht einen Neustart von Home Assistant. Wiederholungen sind nicht möglich, dafür den Wecker oder den Kalender verwenden.
+- **Freigaben:** Für „wenn …“ gelten dieselben Räume und Freigaben wie sonst. Zustände aus einem Privatquartier werden nur dort angesagt, persönliche Werte aus SOMA gar nicht. Den Text einer Erinnerung hört jeder im Raum.
 
 ### Thermostat per Sprache
 
@@ -158,7 +191,11 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.3.5
+## 5. Update auf 0.3.6
+
+Den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten. AKUDIKOs mit Firmware 0.3.5 müssen nicht geflasht werden. Damit die phase6-Vokabeln bei den Lernaufgaben erscheinen, DODENA MATHEMARCH auf 0.2.3 oder neuer aktualisieren.
+
+Beim Update von einer Version vor 0.3.5 außerdem:
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und die AKUDIKOs flashen. Eigene Töne und Modelle erneut darüberkopieren, falls sie dabei ersetzt wurden.
 
@@ -560,6 +597,8 @@ In den Optionen „Amtliche Warnungen (NINA)“ lässt sich festlegen, ab welche
 Ist die Integration DODENA MATHEMARCH eingerichtet, zeigt die Ansicht „Mathemarch“ je Kind Lernzeit und Fortschritt von heute, offene Aufgaben oder die nächste Einheit sowie die nächste Klassenarbeit. Zuerst erscheint das Kind, dessen Beacon dem AKUDIKO am nächsten ist; dafür muss der Vorname der Person oder die Beacon-ID mit dem Vornamen des Kindes übereinstimmen. Hoch oder runter wischen öffnet den **Lernplan** des Kindes: offene Aufgaben mit Minuten, Fach und Tätigkeit, drei je Seite. Er stammt aus der Aufgabenliste, die in MATHEMARCH beim Kind ausgewählt ist. Überfällige Aufgaben sind rot und stehen zuerst, alles ohne Lernzeit ist mit HA (Hausaufgabe) gekennzeichnet. Lerneinheiten späterer Tage erscheinen erst an ihrem Tag. WEITER wechselt das Kind. Der Lernplan ist nur eine Anzeige; erledigt wird in Home Assistant.
 
 Noten und persönliche Rückmeldungen werden nicht gelesen, auch nicht die Beschreibungen der Aufgaben. Gezeigt werden aber die Titel **aller** offenen Aufgaben der Liste, auch selbst eingetragene. Was angezeigt wird, kann jeder im Raum sehen.
+
+**Vokabeln:** Ab MATHEMARCH 0.2.3 gehören die für heute geplanten phase6-Karten dazu. Im Lernplan hat jede Sammlung einen eigenen Block mit Minuten und Kartenzahl, und „Was muss Lukas heute lernen?“ nennt die größten drei Sammlungen. Gezählt werden die Karten im Lernplan, nicht alle fälligen; danach fragt „Wie viele Vokabeln sind bei Lukas fällig?“.
 
 ## 14. Dashboard-Karten
 

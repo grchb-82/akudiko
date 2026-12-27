@@ -12,7 +12,7 @@ from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 
 from .dodena.values import MISSING, amount, duration, moment, number, plain, readable
-from .policy import Denied
+from .periods import InvalidPeriod, local_time
 from .refusal import Refusal
 
 MAX_SPAN = timedelta(days=750)
@@ -26,20 +26,11 @@ PLACES = {"home": "zuhause", "not_home": "unterwegs"}
 
 def period(start: str, end: str | None) -> tuple[datetime, datetime]:
     """Local times of the request; the end is at most now."""
-    first, last = (parsed(value) if value else dt_util.now() for value in (start, end))
+    first, last = local_time(start), local_time(end or "now", end=True)
     last = min(last, dt_util.now())
     if not first < last or last - first > MAX_SPAN:
-        raise Denied("invalid period")
+        raise InvalidPeriod("invalid period")
     return first, last
-
-
-def parsed(value: str) -> datetime:
-    result = dt_util.parse_datetime(value)
-    if result is None:
-        if (day := dt_util.parse_date(value)) is None:
-            raise Denied("invalid period")
-        result = dt_util.start_of_local_day(day)
-    return result if result.tzinfo else result.replace(tzinfo=dt_util.get_default_time_zone())
 
 
 class History:

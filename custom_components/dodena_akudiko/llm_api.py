@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from . import voice_log
 from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, REASON_NAME, SCREENS
 from .coordinator import Coordinator
+from .light_settings import COLORS, STEP, LightSetting
 from .policy import Denied
 from .refusal import NOT_FOUND, Refusal, notice_of
 from .voice_code import REQUIRED
@@ -21,7 +22,7 @@ from .voice_code import REQUIRED
 PROMPT = (
     "This is the only permitted smart-home control API for AKUDIKO. "
     "For every device command or device-state question, first use akudiko_list; "
-    "only for lights of a whole room call akudiko_lights directly. "
+    "only for lights of a whole room call akudiko_lights or akudiko_light_setting directly. "
     "Only exact entity IDs returned for the originating pod may be used. "
     "Never infer or invent an ID, substitute another room, use unlisted groups, scripts, "
     "scenes or any alternative control route. If a command cannot be executed, "
@@ -199,6 +200,38 @@ class LightsTool(PodTool):
         return self.done(llm_context)
 
 
+class LightSettingTool(PodTool):
+    name = "akudiko_light_setting"
+    description = (
+        "Brightness or color of lamps that are on or shall be switched on with it: of one lamp with entity_id from "
+        "akudiko_list, otherwise of all lamps of the room in which the user is, or of room if the user named one. "
+        "brightness is in percent. For 'heller' or 'dunkler' use change instead."
+    )
+    parameters = vol.Schema({
+        vol.Optional("entity_id"): str,
+        vol.Optional("room"): str,
+        vol.Optional("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("change"): vol.In(["brighter", "darker"]),
+        vol.Optional("color"): vol.In(list(COLORS)),
+    })
+    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=False, open_world=False)
+
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
+        args, pod = tool_input.tool_args, llm_context.device_id
+        setting = LightSetting(args.get("brightness"), {"brighter": STEP, "darker": -STEP}.get(args.get("change"), 0),
+                               args.get("color"))
+        try:
+            if entity_id := args.get("entity_id"):
+                await self.coordinator.command(pod, entity_id, "set_light", value=setting, context=llm_context.context)
+                problem = None
+            else:
+                problem = await self.coordinator.set_room_lights(pod, setting, args.get("room"), llm_context.context)
+        except (Denied, HomeAssistantError) as err:
+            return await self.rejected(llm_context, err)
+        return self.told(llm_context, problem) if problem else self.done(llm_context)
+
+
 class AlarmTool(PodTool):
     name = "akudiko_alarm"
     description = (
@@ -338,6 +371,6 @@ class AkudikoAPI(llm.API):
         return llm.APIInstance(
             api=self, api_prompt=prompt(room, tone, dt_util.now()), llm_context=llm_context,
             tools=[tool(self.coordinator) for tool in (
-                ListTool, ReadTool, CommandTool, LightsTool, AlarmTool, ShowTool, MeTool, WhereTool,
+                ListTool, ReadTool, CommandTool, LightsTool, LightSettingTool, AlarmTool, ShowTool, MeTool, WhereTool,
                 CallTool, DenyTool)],
         )

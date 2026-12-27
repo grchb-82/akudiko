@@ -14,6 +14,7 @@ from . import dashboard
 from .const import DOMAIN
 from .coordinator import Coordinator
 from .dodena_tools import DodenaAPI
+from .personal_reminders import store as reminder_store
 from .policy import Denied
 
 
@@ -99,3 +100,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator=entry.runtime_data
     coordinator.active=False
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The reminders of the family do not stay behind."""
+    await reminder_store(hass).async_remove()

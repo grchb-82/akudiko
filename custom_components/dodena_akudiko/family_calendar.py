@@ -15,7 +15,7 @@ from .const import CALENDAR_NAME, CALENDARS_OPTION, CONFIRMED, NEW_EVENTS_OPTION
 from .dodena.values import WEEKDAYS, listing, plain, spoken_day, words
 from .location import clean
 from .nina import printable
-from .policy import Denied
+from .periods import InvalidPeriod, local_time
 from .refusal import Refusal
 
 _LOGGER = logging.getLogger(__name__)
@@ -198,13 +198,11 @@ class FamilyCalendar:
         calendars, problem = self.sources(pod, own)
         if problem:
             return {"say": problem}
-        try:
-            first = date.fromisoformat(start[:10])
-            last = date.fromisoformat(end[:10]) if end else first
-        except ValueError as err:
-            raise Denied("invalid period") from err
+        first = local_time(start).date()
+        # Here a time at the end only names its day.
+        last = local_time(end).date() if end else first
         if not 0 <= (last - first).days <= 400:
-            raise Denied("invalid period")
+            raise InvalidPeriod("invalid period")
         wanted = words(search)
         rows = [{"title": event.title, "place": event.place, "date": f"{event.start:%Y-%m-%d}", "whole_day": event.whole_day,
                  **({} if event.whole_day else {"from": f"{event.start:%H:%M}", "to": f"{event.end:%H:%M}"})}

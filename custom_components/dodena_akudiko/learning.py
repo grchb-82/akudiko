@@ -8,6 +8,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import LEARNING_NAME
+from .dodena.learning import vocabulary
 from .learning_tasks import LearningTasks
 from .location import clean
 
@@ -34,7 +35,12 @@ class LearningPlan:
         children = self.children()
         for pod in self.c.options.get("pods", {}):
             await self.m.sync_text(pod, LEARNING_NAME, self.text(pod, children))
-        await self.tasks.update(list(children)[:MAX_CHILDREN])
+        await self.tasks.update({name: self.cards(sensors) for name, sensors in list(children.items())[:MAX_CHILDREN]})
+
+    @staticmethod
+    def cards(sensors: dict):
+        """Vocabulary cards assigned for today."""
+        return vocabulary(sensors["planned_study"].attributes if "planned_study" in sensors else {})
 
     def children(self) -> dict[str, dict]:
         """Name of every child with its sensors, by their stable translation keys."""
@@ -68,10 +74,12 @@ class LearningPlan:
         return next((i for i, name in enumerate(names) if name.casefold().split()[:1] == person), None)
 
     def entry(self, name, sensors) -> str:
-        def number(*keys) -> str:
+        cards = self.cards(sensors)
+
+        def number(*keys, extra: int = 0) -> str:
             for key in keys:
                 try:
-                    return str(max(0, round(float(sensors[key].state))))
+                    return str(max(0, round(float(sensors[key].state))) + (extra if key == keys[0] else 0))
                 except (KeyError, ValueError, OverflowError):
                     continue
             return ""
@@ -83,8 +91,9 @@ class LearningPlan:
                        if (day := self.day(exam.get("exam_date"))) and day >= today)
         day, subject = exams[0] if exams else (None, "")
         return ";".join((
-            clean(name, 12), number("planned_study", "learning_budget"), number("completed_study"),
-            number("open_study_tasks"), spoken_day(session, today) if session and session >= today else "",
+            # The planned minutes of MATHEMARCH do not contain the vocabulary, its completed ones do.
+            clean(name, 12), number("planned_study", "learning_budget", extra=cards.minutes + cards.done),
+            number("completed_study"), number("open_study_tasks", extra=len(cards.collections)), spoken_day(session, today) if session and session >= today else "",
             clean(subject, 12), str((day - today).days) if day else ""))
 
     @staticmethod

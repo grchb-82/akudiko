@@ -17,12 +17,19 @@ from .const import (
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
+from .light_settings import LightSetting
 from .policy import Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id
 from .management import Management
 from .private_talk import RESTRICTED
 from .refusal import Refusal, refusal
 
 _LOGGER = logging.getLogger(__name__)
+# Why no lamp of a room was changed
+ROOM_LIGHT_REASONS = {
+    "light is off": Refusal("Das Licht ist aus.", "AUSGESCHALTET"),
+    "no color": Refusal("In diesem Raum kann keine Lampe Farben zeigen.", "KEINE FARBE"),
+    "not dimmable": Refusal("In diesem Raum lässt sich keine Lampe dimmen.", "NICHT DIMMBAR"),
+}
 
 
 def pod_entity(hass: HomeAssistant, device_id: str, domain: str, original_name: str) -> str | None:
@@ -217,6 +224,11 @@ class Coordinator:
                 raise Denied("no switch for a light")
             if operation in {"turn_on", "turn_off"} and domain in {"light", "switch", "input_boolean"} and value is None:
                 service = operation
+            elif operation == "set_light" and domain in {"light", "switch"} and isinstance(value, LightSetting):
+                if domain == "switch":
+                    raise Denied(value.impossible)
+                service = "turn_on"
+                data |= value.data(state.state == "on", state.attributes)
             elif operation in {"turn_on", "turn_off"} and domain == "climate" and value is None:
                 service, on = "set_hvac_mode", operation == "turn_on"
                 data["hvac_mode"] = hvac_mode(state.attributes, on, self.modes.get(entity_id))
@@ -247,14 +259,9 @@ class Coordinator:
     async def room_lights(self, pod_id: str | None, operation: str, room: str | None = None,
                           context: Context | None = None) -> int:
         """Switch all released lights of a room, by default the room of the pod."""
-        area = self.verify_origin(pod_id)
-        assert pod_id is not None
         if operation not in {"turn_on", "turn_off"}:
             raise Denied("unsupported operation")
-        if room is not None:
-            area = self.area_by_name(room)
-        if not self.management.scope.room_allowed(pod_id, area):
-            raise Denied("not the room of the request")
+        area = self.light_area(pod_id, room)
         async with self.turn(pod_id, wait=True):
             count = 0
             for domain in ("light", "switch"):
@@ -266,6 +273,45 @@ class Coordinator:
                                                         blocking=True, context=context)
                     count += len(lights)
         return count
+
+    def light_area(self, pod_id: str | None, room: str | None) -> str:
+        """Room of a request about light; without a name the room of the pod."""
+        area = self.verify_origin(pod_id)
+        if room is not None:
+            area = self.area_by_name(room)
+        if not self.management.scope.room_allowed(pod_id, area):
+            raise Denied("not the room of the request")
+        return area
+
+    async def set_room_lights(self, pod_id: str | None, setting: LightSetting, room: str | None = None,
+                              context: Context | None = None) -> str | None:
+        """Brightness or color of all released lamps of a room that can do it; otherwise the reason as a sentence."""
+        area = self.light_area(pod_id, room)
+        reasons = set()
+        async with self.turn(pod_id, wait=True):
+            lamps = [entity_id for entity_id in self.lights(area) if self.permitted(pod_id, entity_id)]
+            if not lamps:
+                return self.light_problem(pod_id, room)
+            changed = False
+            for entity_id in lamps:
+                state = self.hass.states.get(entity_id)
+                if state is None or not self.permitted(pod_id, entity_id):
+                    continue
+                try:
+                    if state.domain != "light":
+                        raise Denied(setting.impossible)
+                    data = setting.data(state.state == "on", state.attributes)
+                except Denied as err:
+                    reasons.add(str(err))
+                    continue
+                # No await between the final permission check and the HA service call.
+                await self.hass.services.async_call("light", "turn_on", {"entity_id": entity_id, **data},
+                                                    blocking=True, context=context)
+                changed = True
+        if changed:
+            return None
+        # The lamp that could do most decides about the reason.
+        return ROOM_LIGHT_REASONS[next((reason for reason in ROOM_LIGHT_REASONS if reason in reasons), "not dimmable")]
 
     def area_by_name(self, name: str) -> str:
         wanted = name.strip().casefold()
@@ -445,6 +491,7 @@ class Coordinator:
         old = event.data.get("old_state")
         if new is None:
             return
+        self.management.personal_reminders.state_changed(new)
         if new.entity_id in self.options.get("smoke_sources", []) and new.domain=="binary_sensor":
             if new.state=="on" and (old is None or old.state!="on") and new.attributes.get("device_class")=="smoke":
                 self.hass.async_create_task(self.management.broadcast("Rot"))

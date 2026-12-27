@@ -1,8 +1,8 @@
-# feat: clock views for reading from a distance, light switches and playback in the filter test
+# feat: brightness and color of lamps, spoken reminders and vocabulary in the learning plan
 
-- Treat switches that are named in the options as light, so that commands about light can switch them on
-- Show NICHT ALS LICHT if a command about light would switch on any other switch
-- Replace the deprecated device registry property `config_entries` with `config_entry_id`
-- Add three clock views with large digits; swiping up or down on the clock changes the view, the choice is stored on each device
-- Remove the stardate
-- Play the recorded sentences of the filter test with each level of the noise filter
+- Name the phase6 cards assigned for today with the learning tasks, spoken and on the display (requires DODENA MATHEMARCH 0.2.3)
+- Accept "now", "today" and "yesterday" as well as a single day in questions about the past, and let the language model correct an invalid period
+- Set brightness, brighter, darker, color and white tone of a room without a language model, and of a single lamp with it
+- Show NICHT DIMMBAR, KEINE FARBE or AUSGESCHALTET if no lamp can carry out the request
+- Add reminders after a delay, at a time, when a device reaches a state or a value, and when somebody arrives or leaves
+- List and delete the own reminders; keep them across a restart of Home Assistant

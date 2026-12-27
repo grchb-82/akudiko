@@ -1,0 +1,254 @@
+"""Reminders that somebody has asked for: at a time, or as soon as something happens.
+
+Every reminder is announced once, at the AKUDIKO next to the person who asked for it. It waits while this person
+is not at home, and it survives a restart of Home Assistant.
+"""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta
+import logging
+import re
+import time
+from uuid import uuid4
+
+from homeassistant.core import State
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .conditions import CHANGE, STATE, Conditions
+from .const import DOMAIN
+from .dodena.values import listing, moment, plain, words
+from .greeting import TITLES
+from .refusal import Refusal
+
+_LOGGER = logging.getLogger(__name__)
+STORE_VERSION, STORE_KEY = 1, f"{DOMAIN}.reminders"
+MOST = 30                              # reminders of one person
+FARTHEST = timedelta(days=366)
+KEEP = timedelta(days=30)              # for somebody who does not come home
+LATE = timedelta(minutes=5)            # from here on the time is named
+SHOWN = timedelta(minutes=10)          # on the display after the announcement
+UNHEARD = 60.0                         # seconds without reception until the asked device speaks
+ATTEMPTS = 3
+OVER = "Diese Uhrzeit ist schon vorbei."
+
+
+def store(hass) -> Store:
+    return Store(hass, STORE_VERSION, STORE_KEY)
+
+
+def linked(about: str) -> tuple[str, str]:
+    """Part before and after "erinnern": ("an die Pizza", "") or ("daran", ", den Müll rauszubringen")."""
+    if match := re.match(r"daran,? (.+)", about, re.IGNORECASE):
+        return "daran", f", {match[1]}"
+    if re.match(r"dass ", about, re.IGNORECASE):
+        return "daran", f", {about}"
+    return (about, "") if re.match(r"(?:ans?|am) ", about, re.IGNORECASE) else ("", f": {about}")
+
+
+class PersonalReminders:
+    def __init__(self, management):
+        self.m = management
+        self.c = management.c
+        self.clock = time.monotonic
+        self.conditions = Conditions(management)
+        self.store = store(management.c.hass)
+        self.items: list[dict] | None = None        # as stored
+        self.unsaved = False                        # a reminder has become due since the last check
+        self.lock = asyncio.Lock()
+        self.speaking: set[str] = set()
+        self.failures: dict[str, int] = {}
+        self.unheard: dict[str, float] = {}         # reminder -> since when the person at home is not received
+
+    async def load(self) -> list[dict]:
+        if self.items is None:
+            stored = await self.store.async_load() or {}
+            # Another task may have been faster.
+            if self.items is None:
+                self.items = stored.get("reminders", [])
+        return self.items
+
+    async def save(self) -> None:
+        await self.store.async_save({"reminders": self.items})
+
+    def person(self, pod: str) -> str | None:
+        """Name of the person at a device."""
+        label = self.m.crew.closest(pod)
+        return (self.m.presence.person_name(label) or label) if label else None
+
+    async def own(self, pod: str) -> list[dict]:
+        """Reminders of the person at a device, or those made there by somebody unknown."""
+        self.c.verify_origin(pod)
+        person = self.person(pod)
+        found = [item for item in await self.load() if item["person"] == person and (person or item["pod"] == pod)]
+        return sorted(found, key=lambda item: (item["due"] is None, item["due"] or ""))
+
+    # Requests; all answers are sentences for the user
+
+    async def add(self, pod: str, about: str, due: datetime | None = None, condition: dict | None = None) -> str:
+        own = await self.own(pod)
+        now = dt_util.now()
+        if due is not None and not now < due <= now + FARTHEST:
+            return OVER if due <= now else "So weit im Voraus kann ich nicht erinnern."
+        if len(own) >= MOST:
+            return Refusal("Du hast schon sehr viele Erinnerungen. Lösche bitte zuerst eine.", "ZU VIELE")
+        item = {"id": uuid4().hex, "person": self.person(pod), "pod": pod, "about": plain(about, 120).rstrip(".,"),
+                "due": due.isoformat() if due else None, "condition": condition, "ready": None, "news": ""}
+        if condition and self.conditions.already(condition):
+            return f"Das ist schon so. {self.conditions.news(condition)}"
+        self.items.append(item)
+        await self.save()
+        return self.confirmation(item, now)
+
+    async def list(self, pod: str) -> str:
+        own = await self.own(pod)
+        if not own:
+            return "Du hast keine offenen Erinnerungen."
+        lines = [self.line(item) for item in own]
+        return (f"Du hast eine Erinnerung: {lines[0]}." if len(own) == 1 else
+                f"Du hast {len(own)} Erinnerungen: {'; '.join(lines)}.")
+
+    async def delete(self, pod: str, about: str, everything: bool = False) -> str:
+        own, wanted = await self.own(pod), words(about)
+        found = own if everything else [item for item in own if all(word in self.line(item).casefold() for word in wanted)]
+        if not found:
+            return "Diese Erinnerung finde ich nicht." if own else "Du hast keine offenen Erinnerungen."
+        if len(found) > 1 and not everything:
+            return f"Welche davon? {listing([self.line(item) for item in found[:5]], 'oder')}."
+        await self.forget({item["id"] for item in found})
+        return "Gelöscht." if len(found) == 1 else f"{len(found)} Erinnerungen gelöscht."
+
+    async def forget(self, ids: set[str]) -> None:
+        self.items = [item for item in self.items if item["id"] not in ids]
+        for item_id in ids:
+            for notes in (self.failures, self.unheard, self.conditions.beyond):
+                notes.pop(item_id, None)
+        await self.save()
+
+    # Words
+
+    def confirmation(self, item: dict, now: datetime) -> str:
+        if item["condition"] is not None:
+            clause = f"sobald {self.conditions.clause(item['condition'])}"
+            if not item["about"]:
+                return f"Ich sage dir Bescheid, {clause}."
+            before, after = linked(item["about"])
+            return f"Ich erinnere dich{f' {before}' if before else ''}{after}, {clause}."
+        due = datetime.fromisoformat(item["due"])
+        seconds = round((due - now).total_seconds())
+        when = f"in {seconds} Sekunden" if seconds < 60 else moment(due).removeprefix("heute ")
+        before, after = linked(item["about"]) if item["about"] else ("", "")
+        return f"Ich erinnere dich {when}{f' {before}' if before else ''}{after}."
+
+    def line(self, item: dict) -> str:
+        """Short description, for example "um 18:00 Uhr an die Pizza"."""
+        when = (f"sobald {self.conditions.clause(item['condition'])}" if item["condition"] is not None
+                else moment(datetime.fromisoformat(item["due"])))
+        return f"{when} {item['about']}".strip()
+
+    def announcement(self, item: dict, now: datetime) -> str:
+        ready = datetime.fromisoformat(item["ready"])
+        parts = [f"{self.addressed(item['person'])}." if item["person"] else "",
+                 f"Von {moment(ready)}." if now - ready > LATE else "", item["news"]]
+        if item["about"]:
+            before, after = linked(item["about"])
+            parts.append(f"Ich soll dich {before} erinnern{after}." if before else f"Erinnerung{after}.")
+        elif not item["news"]:
+            parts.append("Du wolltest erinnert werden.")
+        return " ".join(part for part in parts if part)
+
+    def addressed(self, person: str) -> str:
+        """Title of the captain and of Number One, otherwise the first name."""
+        labels = set(self.m.calls.persons().get(person, []))
+        title = next((title for rank, title in TITLES.items() if labels & self.m.crew.members((rank,))), None)
+        return title or plain(person).split()[0]
+
+    # Time and events
+
+    def state_changed(self, state: State) -> None:
+        """A door can be open for less time than there is between two checks."""
+        waiting = [item for item in self.items or [] if item["ready"] is None and (condition := item["condition"])
+                   and condition.get("entity_id") == state.entity_id and condition["kind"] in (STATE, CHANGE)]
+        if any([self.check(item, state) for item in waiting]):
+            self.c.hass.async_create_task(self.update())
+
+    def check(self, item: dict, state: State | None = None) -> bool:
+        """Note when a reminder has become due."""
+        condition = item["condition"]
+        if condition is None:
+            if datetime.fromisoformat(item["due"]) > dt_util.now():
+                return False
+            item["ready"], self.unsaved = item["due"], True
+            return True
+        if not self.conditions.met(item["id"], condition, state):
+            return False
+        item["ready"], item["news"], self.unsaved = dt_util.now().isoformat(), self.conditions.news(condition), True
+        return True
+
+    async def update(self) -> None:
+        async with self.lock:
+            before = repr(await self.load())
+            for item in self.items:
+                if item["ready"] is None:
+                    self.check(item)
+            now = dt_util.now()
+            self.items = [item for item in self.items
+                          if item["ready"] is None or now - datetime.fromisoformat(item["ready"]) <= KEEP]
+            if self.unsaved or repr(self.items) != before:
+                self.unsaved = False
+                await self.save()
+            self.deliver(now)
+
+    def place(self, item: dict) -> str | None:
+        """Device that speaks; None while the person is away or was only not received for a moment."""
+        pods, asked = self.c.options.get("pods", {}), item["pod"]
+        asked = asked if asked in pods else None
+        if item["person"] is None:
+            return asked
+        if pod := self.m.calls.strongest(self.m.calls.persons().get(item["person"], [])):
+            self.unheard.pop(item["id"], None)
+            return pod
+        if self.conditions.home(item["person"]) is False:
+            self.unheard.pop(item["id"], None)
+            return None
+        return asked if self.clock() - self.unheard.setdefault(item["id"], self.clock()) >= UNHEARD else None
+
+    def deliver(self, now: datetime) -> None:
+        """Speak what is due; a busy device gets it as soon as it is free."""
+        pods: dict[str, list[dict]] = {}
+        for item in self.items:
+            if item["ready"] is None or item["id"] in self.speaking or (pod := self.place(item)) is None:
+                continue
+            entity_id = (item["condition"] or {}).get("entity_id")
+            if entity_id and not self.conditions.readable_at(pod, entity_id):
+                # In another room nobody may hear it; without a release it stays unspoken.
+                if pod == item["pod"] or not self.conditions.readable_at(pod := item["pod"], entity_id):
+                    continue
+            pods.setdefault(pod, []).append(item)
+        for pod, items in pods.items():
+            satellite = self.m.greeting.satellite(pod)
+            if satellite is None or not self.m.quiet(pod):
+                continue
+            self.speaking.update(item["id"] for item in items)
+            self.c.hass.async_create_task(self.speak(pod, satellite, items, now))
+
+    async def speak(self, pod: str, satellite: str, items: list[dict], now: datetime) -> None:
+        """Announce and forget; after an error it is tried again a few times."""
+        ids = {item["id"] for item in items}
+        try:
+            for item in items:
+                text = item["about"] or item["news"] or "Erinnerung"
+                await self.m.reminders.note(pod, now + SHOWN, f"{datetime.fromisoformat(item['ready']):%H:%M}",
+                                            re.sub(r"^(?:ans?|am|daran,?) ", "", text, flags=re.IGNORECASE))
+            await self.c.hass.services.async_call("assist_satellite", "announce", {
+                "entity_id": satellite, "message": " ".join(self.announcement(item, now) for item in items)}, blocking=True)
+        except Exception as err:  # the other reminders must not be lost because of this one
+            _LOGGER.warning("A reminder could not be played: %s", type(err).__name__)
+            for item_id in ids:
+                self.failures[item_id] = self.failures.get(item_id, 0) + 1
+            ids = {item_id for item_id in ids if self.failures[item_id] >= ATTEMPTS}
+        finally:
+            self.speaking.difference_update(item["id"] for item in items)
+        if ids:
+            await self.forget(ids)

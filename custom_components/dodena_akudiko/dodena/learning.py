@@ -4,10 +4,46 @@ Grades, levels of knowledge and personal feedback are never read: everybody in t
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from homeassistant.util import dt as dt_util
 
 from .source import Source
 from .values import Value, amount, listing, number, plain, same_name, spoken_day
+
+
+MAX_COLLECTIONS = 3        # named in one spoken answer
+
+
+@dataclass(frozen=True)
+class Vocabulary:
+    """Cards of phase6 that MATHEMARCH has assigned for today."""
+    collections: tuple[tuple[str, int, int], ...] = ()       # title, cards and minutes, most cards first
+    minutes: int = 0
+    done: int = 0                # minutes practiced today
+
+    @property
+    def cards(self) -> int:
+        return sum(cards for _, cards, _ in self.collections)
+
+    def spoken(self) -> str:
+        """For example "50 in English G Access 4, 5 in möbius und 2 weitere"."""
+        named = [f"{cards} in {title}" for title, cards, _ in self.collections[:MAX_COLLECTIONS]]
+        if others := sum(cards for _, cards, _ in self.collections[MAX_COLLECTIONS:]):
+            named.append(f"{others} weitere")
+        return listing(named)
+
+
+def vocabulary(attributes) -> Vocabulary:
+    """Read from the sensor of the planned study time; older versions of MATHEMARCH do not name the cards."""
+    def count(value) -> int:
+        return max(0, round(number(value) or 0))
+
+    rows = attributes.get("vocabulary")
+    found = [(plain(row.get("title") or "Vokabeln", 40), count(row.get("cards")), count(row.get("minutes")))
+             for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)]
+    return Vocabulary(tuple(sorted((row for row in found if row[1]), key=lambda row: -row[1])),
+                      count(attributes.get("vocabulary_minutes")), count(attributes.get("vocabulary_completed_minutes")))
 
 
 class Children(Source):
@@ -30,7 +66,8 @@ class Children(Source):
 class Mathemarch(Children):
     key = "mathemarch"
     title = "DODENA MATHEMARCH"
-    topics = "learning plan of the children: learning time today, open tasks, next study session, next exams"
+    topics = ("learning plan of the children: learning time today, open tasks, vocabulary cards for today, next study "
+              "session, next exams")
     domain = "dodena_learning_manager"
     keys = ("planned_study", "learning_budget", "completed_study", "open_study_tasks", "homework_effort",
             "next_study_session", "next_plan")
@@ -46,11 +83,19 @@ class Mathemarch(Children):
                         found.add((day, plain(exam.get("subject") or "Prüfung", 40)))
         return sorted(found)
 
+    @staticmethod
+    def vocabulary(rows: list[Value]) -> Vocabulary:
+        return next((vocabulary(value.state.attributes) for value in rows if value.key == "planned_study"), Vocabulary())
+
     async def read(self, about: str | None = None) -> dict:
         result = await super().read(about)
         children = self.children("", None)
         result["exams"] = [{"child": plain(child), "subject": subject, "day": spoken_day(day)}
                            for child, rows in children.items() for day, subject in self.exams(rows)]
+        # The cards are part of what has to be learned today.
+        result["vocabulary_today"] = [{"child": plain(child), "collection": title, "cards": cards, "minutes": minutes}
+                                      for child, rows in children.items()
+                                      for title, cards, minutes in self.vocabulary(rows).collections]
         return result
 
     async def study(self, pod: str, name: str) -> str | None:
@@ -64,12 +109,19 @@ class Mathemarch(Children):
         planned, done, tasks = known.get("planned_study"), known.get("completed_study"), known.get("open_study_tasks")
         if planned is None:
             planned = known.get("learning_budget")
+        cards = self.vocabulary(rows)
         parts = []
-        if planned is not None:
+        if planned or planned is not None and not cards.cards:
             parts.append(f"{first} soll heute {amount(planned, 'min', 0)} lernen"
                          + (f", davon sind {amount(done, 'min', 0)} geschafft." if done else "."))
         if tasks:
             parts.append("Eine Aufgabe ist noch offen." if tasks == 1 else f"{amount(tasks, None, 0)} Aufgaben sind noch offen.")
+        if cards.cards:
+            size = "eine Vokabel" if cards.cards == 1 else f"{cards.cards} Vokabeln"
+            work = (f"{first} soll heute noch {size} wiederholen" if not parts else
+                    f"Dazu {'kommt' if cards.cards == 1 else 'kommen'} {size}")
+            length = f", etwa {amount(cards.minutes, 'min', 0)}" if cards.minutes else ""
+            parts.append(f"{work}{length}: {cards.spoken()}.")
         if exams := self.exams(rows):
             day, subject = exams[0]
             parts.append(f"Die nächste Prüfung ist {subject} {spoken_day(day)}.")

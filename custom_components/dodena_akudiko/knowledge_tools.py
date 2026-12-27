@@ -4,6 +4,7 @@ from homeassistant.helpers import llm
 
 from .dodena.soma import Soma
 from .dodena_tools import AnswerTool
+from .periods import InvalidPeriod
 
 PROMPT_HISTORY = (
     " For questions about the past (yesterday, last week, since when, how long, when was it last) call akudiko_history; "
@@ -15,9 +16,25 @@ PROMPT_CALENDAR = (
     "confirmation is handled without you. Appointments can neither be changed nor deleted; say so if asked."
 )
 TIME = "local date or time, YYYY-MM-DD or YYYY-MM-DDTHH:MM"
+# The model gets the reason and tries once more; the request is not refused yet.
+CORRECT_PERIOD = {"result": "invalid period", "correct": f"{TIME}; the start is before the end. Call the tool again."}
 
 
-class HistoryTool(AnswerTool):
+class PeriodTool(AnswerTool):
+    """Tool with a period, which the model may have to correct."""
+
+    async def ask(self, pod, args):
+        self.coordinator.verify_origin(pod)
+        try:
+            return await self.read(pod, args)
+        except InvalidPeriod:
+            return CORRECT_PERIOD
+
+    async def read(self, pod: str, args: dict) -> dict:
+        raise NotImplementedError
+
+
+class HistoryTool(PeriodTool):
     name = "akudiko_history"
     description = (
         "Past values. Give exactly one subject: entity_id for an entity of akudiko_list, whereabouts true for where the user "
@@ -26,7 +43,7 @@ class HistoryTool(AnswerTool):
     )
     parameters = vol.Schema({
         vol.Required("start", description=TIME): str,
-        vol.Optional("end", description=f"{TIME}; now if omitted"): str,
+        vol.Optional("end", description=f"{TIME}; a date includes the whole day; now if omitted"): str,
         vol.Optional("entity_id"): str,
         vol.Optional("whereabouts", default=False): bool,
         vol.Optional("person"): str,
@@ -34,9 +51,8 @@ class HistoryTool(AnswerTool):
     })
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
-    async def ask(self, pod, args):
+    async def read(self, pod, args):
         history, times = self.coordinator.management.history, (args["start"], args.get("end"))
-        self.coordinator.verify_origin(pod)
         if args.get("whereabouts") or args.get("person"):
             return await history.of_person(pod, args.get("person"), *times)
         if health := args.get("health"):
@@ -44,7 +60,7 @@ class HistoryTool(AnswerTool):
         return await history.of_entity(pod, args["entity_id"], *times)
 
 
-class CalendarTool(AnswerTool):
+class CalendarTool(PeriodTool):
     name = "akudiko_calendar"
     description = ("Read appointments of the family. own is true only if the user asks for his own personal appointments. "
                    "search limits the result to titles that contain all its words.")
@@ -56,8 +72,7 @@ class CalendarTool(AnswerTool):
     })
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
-    async def ask(self, pod, args):
-        self.coordinator.verify_origin(pod)
+    async def read(self, pod, args):
         return await self.coordinator.management.calendar.read(
             pod, args["first_day"], args.get("last_day"), args.get("search"), args.get("own", False))
 

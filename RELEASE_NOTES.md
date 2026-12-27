@@ -1,20 +1,17 @@
-# DODENA AKUDIKO — Firmware 0.3.5, Integration 0.3.5
+# DODENA AKUDIKO — Integration 0.3.6
 
 ## Fixed
-- **Lamps behind wall switches and plugs react to commands about light.** Name them under "Entitäten freigeben" → "Schalter, die Licht schalten". AKUDIKO then treats them like lamps in every room, also for "Licht an" and "Licht aus". Releases, blocks and private quarters still apply.
-- If a command about light would switch on any other switch, the display now shows the reason NICHT ALS LICHT.
-- Home Assistant no longer logs a deprecation warning about `DeviceEntry.config_entries`.
+- **Vocabulary is part of the learning tasks.** "Was muss Lukas heute lernen?" and the learning plan on the display now contain the phase6 cards that DODENA MATHEMARCH has assigned for today, separately for each collection.
+- **Questions about the past are no longer refused because of their period.** "War die Haustür heute schon auf?" and "War die Haustür gestern auf?" now work however the language model writes the period.
+- **Brightness and color of lamps can be set by voice.** Examples: "Licht auf 50 Prozent", "Licht heller", "Licht rot", "Mach das Licht in der Küche warmweiß". For a whole room no language model is needed. Lamps that cannot do it stay as they are, and the display names the reason if no lamp can.
 
 ## New
-- **Clock for reading from a distance.** Swipe up or down on the clock to choose one of four views: the standard view, a slim frame with larger digits, digits across the full width, or hours above minutes. The digits are up to twice as high. Each device keeps its choice after a restart. All views support Night Mode.
-- With several active alarms, tap the alarm time in the large views to see the next one.
-- **Listen to the noise filter.** After the "Filtertest", tap AUS, LEICHT or MITTEL to hear a sentence as the speech recognition received it. Another level repeats the same sentence, the same level plays the next one. The recordings stay only in the memory of Home Assistant until you leave the page, for at most 15 minutes.
-
-## Removed
-- The stardate on the clock. Its swipe gesture now changes the clock view.
+- **Reminders by voice.** "Erinnere mich in 20 Minuten an die Pizza", "Erinnere mich morgen um 8 Uhr an den Müll", "Sag mir Bescheid, wenn die Haustür aufgeht" or "Erinnere mich an das Paket, wenn ich nach Hause komme".
+- The announcement comes once, at the AKUDIKO closest to you. It waits while you are away and survives a restart of Home Assistant.
+- "Welche Erinnerungen habe ich?" and "Lösche die Erinnerung an die Pizza" manage your own reminders.
 
 ## Upgrade notes
-- Update the integration first and restart Home Assistant, then flash the devices.
-- Select your light switches once in the options. Never add heaters, or switches that cut the power of smart lamps.
-- `akudiko/assets/stardate.h` is no longer used and can be deleted.
-- Copy your private sounds and the models for "Computer" again if they were replaced.
+- Update the integration and restart Home Assistant. Devices with firmware 0.3.5 do not need to be flashed.
+- Install DODENA MATHEMARCH 0.2.3 for the vocabulary.
+- Conditions ("wenn …") need a language model and released devices. The confirmation names what AKUDIKO really waits for.
+- Reminders announce their text to everybody in the room. They cannot repeat.
