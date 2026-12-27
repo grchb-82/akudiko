@@ -23,6 +23,16 @@ SENTENCES = tuple(re.compile(pattern) for pattern in (
 DIM = re.compile(rf"dimme? {LIGHT}(?: {IN} (?P<room>.+))?")
 
 
+TOO = re.compile(r"(?:(?:es|hier|mir|uns|das|das licht) (?:ist|wird) |ist )?(?:(?:es|mir|hier) )*(?:etwas |ein bisschen |viel )?"
+                 r"zu (?P<wrong>dunkel|hell)(?: hier)?")
+
+
+def wrong_light(text: str) -> str | None:
+    """"dunkel" or "hell" if somebody says that it is too much."""
+    match = TOO.fullmatch(words(text))
+    return match["wrong"] if match else None
+
+
 def light_setting(text: str) -> tuple[LightSetting, list[str]] | None:
     """Setting and possible names of the room, as in light_command."""
     sentence, rooms, setting = words(text), [], None

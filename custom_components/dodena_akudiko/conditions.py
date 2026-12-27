@@ -90,7 +90,7 @@ class Conditions:
     def home(self, person: str) -> bool | None:
         """Whether somebody is at home; None if nothing is known."""
         labels = self.m.calls.persons().get(person, [])
-        if any(self.m.anchors.fresh(label) for label in labels):
+        if any(self.m.anchors.fresh(label) for label in self.m.movement.current(labels)):
             return True
         known = {self.m.presence.whereabouts(label) for label in labels} - {None}
         return "zuhause" in known if known else None

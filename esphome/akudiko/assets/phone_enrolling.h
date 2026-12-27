@@ -13,7 +13,10 @@ namespace akudiko_phone {
 constexpr uint32_t pairing_time = 120000;   // ms in which the phone can be paired
 constexpr uint32_t choosing_time = 60000;   // ms without a touch until the page closes
 
-enum class Phase { closed, loading, choose, preparing, visible, pairing, saving, finished, failed };
+// After the registration the integration may offer two choices: shall the devices show the place of
+// the phone, and shall Home Assistant get its room.
+enum class Phase { closed, loading, choose, preparing, visible, pairing, saving, ask_place, ask_room, noting, finished, failed };
+enum Choice : uint8_t { show_place = 1, share_room = 2 };
 // Whether a person may register a phone here, decided by the integration.
 enum class Permission { given, needs_code, needs_beacon };
 // Progress of the Bluetooth connection.
@@ -46,6 +49,7 @@ class Session {
     set(Phase::loading, now);
   }
   void close() {
+    offers_choices_ = false;
     persons_.clear();
     person_ = 0;
     phase_ = Phase::closed;
@@ -55,11 +59,12 @@ class Session {
     problem_ = problem;
     set(Phase::failed, now);
   }
-  // "name|permission;..." from the integration, the nearest person first.
+  // "name|permission;..." from the integration, the nearest person first; "?" if it offers choices.
   void receive(const std::string &list, uint32_t now) {
     if (phase_ != Phase::loading) return;
     for (size_t begin = 0; begin < list.size();) {
       const size_t end = std::min(list.find(';', begin), list.size()), bar = list.find('|', begin);
+      if (list.compare(begin, end - begin, "?") == 0) offers_choices_ = true;
       if (bar < end) {
         const int permission = std::atoi(list.c_str() + bar + 1);
         persons_.push_back({list.substr(begin, bar - begin),
@@ -77,6 +82,14 @@ class Session {
     person_ = (person_ + 1) % int(persons_.size());
     started_ = now;
   }
+  // Whether the buttons mean yes and no.
+  bool asks() const { return phase_ == Phase::ask_place || phase_ == Phase::ask_room; }
+  void answer(bool yes, uint32_t now) {
+    if (!asks()) return;
+    if (yes) choices_ |= phase_ == Phase::ask_place ? show_place : share_room;
+    noted_ = false;
+    set(phase_ == Phase::ask_place ? Phase::ask_room : Phase::noting, now);
+  }
   // iOS hides a device whose name it already knows, so every attempt gets a new one.
   void start(uint16_t number, uint32_t now) {
     if (phase_ != Phase::choose || persons_[person_].permission != Permission::given) return;
@@ -88,8 +101,8 @@ class Session {
     set(Phase::preparing, now);
   }
 
-  // Hardware: antenna_free(), begin(name), pairing(), key(Key &), end(), send(person, key) and
-  // saved() with 0 while busy, otherwise the answer of the integration. True if the display changes.
+  // Hardware: antenna_free(), begin(name), pairing(), key(Key &), end(), send(person, key), note(person, choices)
+  // and saved() with 0 while busy, otherwise the answer of the integration. True if the display changes.
   template<class Hardware> bool tick(uint32_t now, Hardware &hw) {
     const Phase before = phase_;
     const int seconds = seconds_left(now);
@@ -98,6 +111,8 @@ class Session {
         if (now - started_ >= 8000) fail("KEINE ANTWORT", now);
         break;
       case Phase::choose:
+      case Phase::ask_place:
+      case Phase::ask_room:
         if (now - started_ >= choosing_time) close();
         break;
       case Phase::preparing:
@@ -106,6 +121,7 @@ class Session {
       case Phase::saving:
         if (const int answer = hw.saved(); answer != 0) finish(answer, now);
         break;
+      case Phase::noting: note(now, hw); break;
       default: break;
     }
     if (!uses_bluetooth() || phase_ == Phase::saving) hw.end();
@@ -147,13 +163,24 @@ class Session {
     else fail("NICHT GESPEICHERT", now);
     wipe(key.data(), key.size());
   }
+  // The phone is registered in any case; without an answer the options of the beacon remain.
+  template<class Hardware> void note(uint32_t now, Hardware &hw) {
+    if (!noted_) {
+      noted_ = hw.note(person_, choices_);
+      if (!noted_ && now - started_ >= 5000) fail("NICHT GESPEICHERT", now);
+    } else if (const int answer = hw.saved(); answer != 0) {
+      if (answer == 1) set(Phase::finished, now);
+      else fail("NICHT GESPEICHERT", now);
+    }
+  }
   // Answers of the integration, see phones.py.
   void finish(int answer, uint32_t now) {
     switch (answer) {
       case 1:
       case 4:
         without_rank_ = answer == 4;
-        return set(Phase::finished, now);
+        choices_ = 0;
+        return set(offers_choices_ ? Phase::ask_place : Phase::finished, now);
       case 2: return fail("SCHON VERGEBEN", now);
       case 3: return fail("LISTE VOLL", now);
       default: return fail("NICHT GESPEICHERT", now);
@@ -162,7 +189,8 @@ class Session {
 
   Phase phase_{Phase::closed};
   uint32_t started_{0}, paired_since_{0};
-  bool begun_{false}, without_rank_{false};
+  bool begun_{false}, without_rank_{false}, offers_choices_{false}, noted_{false};
+  uint8_t choices_{0};
   int shown_{0};
   std::vector<Person> persons_;
   int person_{0};

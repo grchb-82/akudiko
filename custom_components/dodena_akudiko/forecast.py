@@ -1,4 +1,4 @@
-"""Weather for the display: now, the next hours and the next days."""
+"""Weather for the display and for spoken answers: now, the next hours and the next days."""
 from datetime import timedelta
 import logging
 import math
@@ -8,6 +8,7 @@ from homeassistant.helpers.sun import is_up
 from homeassistant.util import dt as dt_util
 
 from .const import WEATHER_DAYS_NAME, WEATHER_HOURS_NAME, WEATHER_NAME
+from .dodena.values import WEEKDAYS
 
 _LOGGER = logging.getLogger(__name__)
 # Transferred as a letter, "a" first. Same order as Condition in weather.h.
@@ -15,6 +16,10 @@ CONDITIONS = ("clear-night", "cloudy", "exceptional", "fog", "hail", "lightning"
               "partlycloudy", "pouring", "rainy", "snowy", "snowy-rainy", "sunny", "windy", "windy-variant")
 HOURS = 5
 SCAN_HOURS, SCAN_DAYS = 24, 6     # views "Stunden" and "Tage"
+SPOKEN_HOURS, SPOKEN_DAYS = 36, 7
+# In the order of CONDITIONS
+GERMAN = dict(zip(CONDITIONS, ("klar", "bewölkt", "außergewöhnlich", "Nebel", "Hagel", "Gewitter", "Gewitter mit Regen", "teils bewölkt",
+                               "starker Regen", "Regen", "Schnee", "Schneeregen", "sonnig", "windig", "windig und bewölkt")))
 INCH = 25.4
 REFRESH = 600.0      # seconds between two requests to the weather entity
 DAILY, HOURLY = 1, 2  # WeatherEntityFeature
@@ -145,3 +150,25 @@ class WeatherReport:
         """Some sources report "sunny" at night as well."""
         condition = entry.get("condition")
         return letter("clear-night" if condition == "sunny" and not is_up(self.c.hass, time) else condition)
+
+    def spoken(self) -> dict:
+        """Present weather, the next hours and the next days for the language model."""
+        state = self.c.hass.states.get(self.c.options.get("weather") or "")
+        if state is None or state.state in ("unavailable", "unknown"):
+            return {"result": "no weather source"}
+        unit = state.attributes.get("wind_speed_unit") or ""
+
+        def entry_text(entry: dict) -> dict:
+            values = {"weather": GERMAN.get(entry.get("condition")), "temperature": entry.get("temperature"),
+                      "lowest": entry.get("templow"), "rain_mm": entry.get("precipitation"),
+                      "rain_probability": entry.get("precipitation_probability"),
+                      "wind": f"{entry['wind_speed']} {unit}".strip() if entry.get("wind_speed") is not None else None}
+            return {key: value for key, value in values.items() if value is not None}
+        now, today = dt_util.utcnow(), dt_util.now().date()
+        hours = [{"time": f"{dt_util.as_local(time):%a %H:%M}", **entry_text(entry)}
+                 for time, entry in self._entries("hourly") if time > now - timedelta(hours=1)][:SPOKEN_HOURS]
+        days = [{"day": dt_util.as_local(time).date().isoformat(), "name": WEEKDAYS[dt_util.as_local(time).weekday()], **entry_text(entry)}
+                for time, entry in self._entries("daily") if dt_util.as_local(time).date() >= today][:SPOKEN_DAYS]
+        present = {key: state.attributes.get(key) for key in ("temperature", "apparent_temperature", "humidity", "wind_speed", "uv_index")}
+        return {"now": {"weather": GERMAN.get(state.state), **{key: value for key, value in present.items() if value is not None}},
+                "hours": hours, "days": days}

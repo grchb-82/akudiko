@@ -6,7 +6,7 @@ are sent only while a location view is open. They are handed to the ESPHome
 entity directly: the contents of an action call would be kept in the history.
 """
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 import math
 import re
@@ -282,7 +282,10 @@ class Location:
         number = shown_beacons.index(label)
         following = beacons.index(shown_beacons[(number + 1) % len(shown_beacons)])
         place = self.locate_beacon(label, options["beacons"][label], anchors, rooms, house)
-        position = self.position(self.m.presence.person_name(label) or label, place, anchors, house)
+        last = None if place.levels else self.m.presence.last(label)
+        if last:
+            place = replace(place, deck=last.deck, area=last.area, unsure=last.unsure)
+        position = self.position(self.m.presence.person_name(label) or label, place, anchors, house, last.at if last else None)
         shown = place.deck if chosen_deck is None else chosen_deck
         return self.plan(anchors, rooms, house, shown), f"{position}|{number + 1}/{len(shown_beacons)}/{following}"
 
@@ -294,14 +297,18 @@ class Location:
     def visible(self, beacons) -> dict[str, str]:
         """Beacon to be shown for every released beacon.
 
-        A person with several beacons is shown with those that are received, or
-        with the one received last. All others refer to a shown one.
+        A person with several beacons is shown with the one that has moved last. As long as none
+        has, those that are received count, or the one received last. All others refer to a shown one.
         """
         groups: dict[str, list[str]] = {}
         for label in beacons:
             groups.setdefault(self.m.presence.person(label) or label, []).append(label)
         result = {}
         for group in groups.values():
+            counting = self.m.movement.current(group)
+            if len(counting) == 1:
+                result |= dict.fromkeys(group, counting[0])
+                continue
             latest = max(group, key=lambda label: self.m.anchors.last.get(label, -math.inf))
             result |= {label: label if self.m.anchors.fresh(label) else latest for label in group}
         return result
@@ -312,7 +319,7 @@ class Location:
         if not options["pods"][pod].get("show_location"):
             raise Denied("location view not released")
         ranges = {}
-        for label in self.released():
+        for label in self.m.movement.current(self.released()):
             config = options["beacons"][label]
             for sample in self.m.anchors.fresh(label):
                 if sample.anchor == pod:
@@ -326,7 +333,7 @@ class Location:
         return sorted({self.m.presence.person_name(label) or label for label in self.released()})
 
     def beacon_of(self, pod, name: str) -> str | None:
-        """Best received released beacon of a person, or the one received last."""
+        """Released beacon of a person that counts: the one moved last, otherwise the best received one."""
         name, names = name.strip().casefold(), self.persons(pod)
         titled = {self.m.presence.person_name(label) or label for label in self.m.crew.by_title(name)}
         # The first name is sufficient while it is unambiguous.
@@ -338,8 +345,8 @@ class Location:
         def reception(label):
             level = max((s.rssi + s.offset for s in self.m.anchors.fresh(label)), default=-math.inf)
             return level, self.m.anchors.last.get(label, -math.inf)
-        return max((label for label in self.released()
-                    if (self.m.presence.person_name(label) or label) == found[0]), key=reception)
+        return max(self.m.movement.current([label for label in self.released()
+                                            if (self.m.presence.person_name(label) or label) == found[0]]), key=reception)
 
     def place(self, label) -> Place:
         """Current location of one beacon, independent of an open view."""
@@ -392,10 +399,11 @@ class Location:
             room = nearest.area
         return Place(deck, room, fix, samples, levels, ranges, by_deck, unsure and bool(room))
 
-    def position(self, name, place, anchors, house) -> str:
+    def position(self, name, place, anchors, house, last: float | None = None) -> str:
+        """"last" is the time of the last reception if there is none at the moment."""
         now, fix, levels, ranges, by_deck = self.m.anchors.clock(), place.fix, place.levels, place.ranges, place.by_deck
         at = house.share(fix.x, fix.y) if fix.kind else ""
-        age = min(999, max(0, round(now - max((place.samples[a].received for a in levels), default=now))))
+        age = min(9999, max(0, round(now - max((place.samples[a].received for a in levels), default=now if last is None else last))))
         bars = "".join("0" if by_deck[d] is None else str(max(1, min(5, math.ceil((by_deck[d] + 100) / 12))))
                        for d in DECKS)
         room = clean(self.area_name(place.area), 14) if place.area else ""

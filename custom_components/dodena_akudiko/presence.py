@@ -1,7 +1,8 @@
 """Room in which a beacon stays, as a basis for the device trackers.
 
 A single scan can miss a beacon or favour a neighbouring room. A new room is
-therefore taken over only after it has been confirmed for a while.
+therefore taken over only after it has been confirmed for a while. A beacon that falls silent,
+like many locked iPhones, keeps its last room as long as nothing says that its owner has left.
 """
 from dataclasses import dataclass
 
@@ -9,6 +10,7 @@ from .const import DOMAIN
 
 SETTLE = 30.0    # seconds a new room must persist; two regular scans
 AWAY = 180.0     # seconds without reception until the beacon counts as absent
+KEPT = 86400.0   # seconds the last place of a silent beacon is told
 TRACKER = "device_tracker"
 
 
@@ -23,6 +25,15 @@ class Stay:
     since: float = 0.0
     unsure: bool = False
     doubted: float | None = None   # since when the certainty differs
+
+
+@dataclass(frozen=True)
+class Seen:
+    """Last place at which a beacon was received."""
+    at: float
+    area: str | None
+    deck: int | None
+    unsure: bool
 
 
 def tracked(options: dict) -> list[str]:
@@ -40,6 +51,7 @@ class Presence:
         self.m = management
         self.c = management.c
         self.stays: dict[str, Stay] = {}
+        self.seen: dict[str, Seen] = {}
         self.listeners = []          # callbacks of the device trackers
 
     def update(self):
@@ -48,8 +60,14 @@ class Presence:
         now = self.m.anchors.clock()
         # Other option changes keep the known rooms.
         self.stays = {label: stay for label, stay in self.stays.items() if label in labels}
+        places = {label: self.m.location.place(label) for label, config in self.c.options.get("beacons", {}).items()
+                  if config.get("consent")}
+        self.seen = {label: seen for label, seen in self.seen.items() if label in places}
+        for label, place in places.items():
+            if place.levels:
+                self.seen[label] = Seen(now, place.area, place.deck, place.unsure)
         for label in labels:
-            place = self.m.location.place(label)
+            place = places[label]
             self.observe(label, place.area, place.deck, bool(place.levels), now, place.unsure)
         for listener in self.listeners:
             listener()
@@ -57,7 +75,7 @@ class Presence:
     def observe(self, label, area, deck, heard, now, unsure=False):
         stay = self.stays.setdefault(label, Stay(received=now))
         if not heard:
-            if now - stay.received >= AWAY:
+            if now - stay.received >= AWAY and not (stay.present and self.m.movement.counts(label) and self.at_home(label)):
                 self.stays[label] = Stay(received=stay.received, present=False)
             return
         stay.received = now
@@ -98,6 +116,25 @@ class Presence:
             if self.c.hass.states.get(person):
                 return person
         return None
+
+    def at_home(self, label) -> bool | None:
+        """What the other trackers of the person say, e.g. the app on the phone; None if they say nothing."""
+        from homeassistant.components.person import entities_in_person
+        from homeassistant.helpers import entity_registry as er
+        person, registry = self.person(label), er.async_get(self.c.hass)
+        others = [state for entity_id in (entities_in_person(self.c.hass, person) if person else ())
+                  if not ((entity := registry.async_get(entity_id)) and entity.platform == DOMAIN)
+                  and (state := self.c.hass.states.get(entity_id)) and state.state not in ("unknown", "unavailable")]
+        # A locked phone leaves the Wi-Fi now and then, its position is more reliable.
+        others = [state for state in others if state.attributes.get("source_type") == "gps"] or others
+        return any(state.state == "home" for state in others) if others else None
+
+    def last(self, label) -> Seen | None:
+        """Last place of a beacon that is not received, unless its owner has left the house."""
+        seen = self.seen.get(label)
+        if seen is None or self.m.anchors.clock() - seen.at > KEPT or self.at_home(label) is False:
+            return None
+        return seen
 
     def whereabouts(self, label) -> str | None:
         """Home, a zone or away according to the person; None if unknown."""

@@ -52,13 +52,16 @@ class LocationScreen : public Screen {
   }
   std::string age() const {
     const unsigned seconds = pos_.age + (s_.now_ms - page_.received_ms) / 1000U;
-    return format("VOR %u S", std::min(seconds, 999U));
+    if (seconds < 120) return format("VOR %u S", seconds);
+    // The integration sends at most 9999 seconds.
+    return seconds < 7200 ? format("VOR %u MIN", (seconds + 30) / 60) : "VOR > 2 STD";
   }
-  void location_heading() { heading(upper(pos_.label), pos_.heard ? age() : ""); }
+  void location_heading() { heading(upper(pos_.label), pos_.heard || pos_.remembered() ? age() : ""); }
   // The chosen deck is not the deck of the beacon.
   bool elsewhere() const { return page_.deck >= 0 && !(pos_.heard && page_.deck == pos_.deck); }
   void place() {
     if (elsewhere()) return row(deck_name(page_.deck), pos_.heard ? "ZIEL " + deck_name(pos_.deck) : "KEIN EMPFANG");
+    if (pos_.remembered()) return row("ZULETZT " + (pos_.room.empty() ? deck_name(pos_.deck) : upper(pos_.room)));
     if (!pos_.heard) return row("KEIN EMPFANG");
     row(pos_.room.empty() ? deck_name(pos_.deck) : deck_name(pos_.deck) + " " + upper(pos_.room));
   }
@@ -243,7 +246,7 @@ class LocationScreen : public Screen {
     const int deck = page_.shown_deck();
     const bool here = !elsewhere();
     location_frame(deck_name(deck), "ZURÜCK");
-    heading(upper(pos_.label), !here ? "" : pos_.fix == Fix::measured ? age() : pos_.heard ? "UNGENAU" : "");
+    heading(upper(pos_.label), !here ? "" : pos_.fix == Fix::measured || pos_.remembered() ? age() : pos_.heard ? "UNGENAU" : "");
     if (plan_.empty()) {
       words("KEIN GRUNDRISS");
       return place();

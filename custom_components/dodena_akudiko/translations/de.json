@@ -17,6 +17,7 @@
         "menu_options": {
           "areas": "Raumfreigaben und Privatquartiere",
           "entities": "Entitäten freigeben",
+          "meaning": "Bedeutung von An und Aus",
           "pod": "AKUDIKO hinzufügen oder bearbeiten",
           "remove": "AKUDIKO entfernen",
           "beacon": "Beacon registrieren / widerrufen",
@@ -301,6 +302,28 @@
           "y": "0 % ist ganz oben, 100 % ganz unten.",
           "keep_open": "Das Bild ist dann sofort da. Das belastet Home Assistant und die Kamera dauerhaft."
         }
+      },
+      "meaning": {
+        "title": "Bedeutung von An und Aus",
+        "description": "Für Helfer und Schalter, deren Zustand etwas bedeutet, zum Beispiel ob eine Tablette genommen wurde. AKUDIKO antwortet dann mit diesen Worten und nennt den Zeitpunkt.",
+        "data": {
+          "entity": "Helfer, Schalter oder Sensor"
+        }
+      },
+      "meaning_details": {
+        "title": "Bedeutung von An und Aus",
+        "description": "{entity}: Was bedeuten die beiden Zustände? Die Entität wird damit auch freigegeben. Jeder, der einen AKUDIKO fragen kann, hört die Antwort.",
+        "data": {
+          "on": "„An“ bedeutet",
+          "off": "„Aus“ bedeutet",
+          "done": "Per Sprache als erledigt eintragen",
+          "remove": "Diese Bedeutung entfernen"
+        },
+        "data_description": {
+          "on": "Kurz, zum Beispiel: noch nicht genommen",
+          "off": "Kurz, zum Beispiel: genommen",
+          "done": "AKUDIKO fragt vor dem Eintragen immer nach."
+        }
       }
     },
     "error": {
@@ -330,7 +353,9 @@
       "code_invalid": "Der Code braucht drei Wörter des Buchstabieralphabets und drei Ziffern, jeweils nicht dreimal dasselbe.",
       "area_owned": "Dieses Privatquartier gehört bereits einer anderen Person.",
       "calendar_read_only": "Dieser Kalender nimmt keine neuen Termine an.",
-      "calendar_not_chosen": "Der Kalender für neue Termine muss auch zum Vorlesen ausgewählt sein."
+      "calendar_not_chosen": "Der Kalender für neue Termine muss auch zum Vorlesen ausgewählt sein.",
+      "meaning_missing": "Bitte beide Bedeutungen eintragen.",
+      "meaning_read_only": "Dieser Sensor lässt sich nicht schalten."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
@@ -367,6 +392,13 @@
         "30": "30 Minuten",
         "60": "1 Stunde",
         "120": "2 Stunden"
+      }
+    },
+    "done": {
+      "options": {
+        "none": "Nein, nur abfragen",
+        "on": "Ja, „An“ heißt erledigt",
+        "off": "Ja, „Aus“ heißt erledigt"
       }
     }
   },

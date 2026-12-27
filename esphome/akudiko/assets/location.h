@@ -47,6 +47,8 @@ struct Position {
   int age{0}, heard{0}, total{0}, index{0}, count{0}, next{0};
   std::array<int, decks> levels{};
   std::vector<float> ranges;            // metres per anchor, NAN = not received
+  // Without reception, deck and room are those of the last one, "age" seconds ago.
+  bool remembered() const { return heard == 0 && (deck >= 0 || !room.empty()); }
 };
 
 inline std::vector<std::string> split(const std::string &text, char separator) {

@@ -20,7 +20,8 @@ script:
     then:
       - lambda: |-
           auto &session = akudiko_phone::session;
-          if (button == 2) session.close();
+          if (session.asks()) session.answer(button == 1, millis());
+          else if (button == 2) session.close();
           else session.start(esphome::random_uint32() & 0xFFFF, millis());
       - component.update: screen
 
@@ -89,6 +90,13 @@ interval:
             bool send(int person, const akudiko_phone::Key &key) {
               if (akudiko_phone::target.host.empty() || exchange.busy()) return false;
               sending = akudiko_okay::begin(akudiko_phone::target, akudiko_transfer::phone, person, key.data(), key.size(), 1, now);
+              // For the choices, the integration sends a new one.
+              akudiko_phone::target = {};
+              return sending;
+            }
+            bool note(int person, uint8_t choices) {
+              if (akudiko_phone::target.host.empty() || exchange.busy()) return false;
+              sending = akudiko_okay::begin(akudiko_phone::target, akudiko_transfer::phone, person, &choices, 1, 1, now);
               return sending;
             }
             int saved() {

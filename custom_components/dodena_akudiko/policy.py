@@ -5,7 +5,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .const import BLOCKED_PLATFORMS, INDIRECT_PLATFORMS, READ_DOMAINS, WRITE_DOMAINS
+from .const import BLOCKED_PLATFORMS, INDIRECT_PLATFORMS, READ_DOMAINS, SECURED_COVERS, WRITE_DOMAINS
 
 ENTITY_PATTERN = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+\Z")
 
@@ -25,8 +25,11 @@ class Target:
     available: bool
     grouped: bool
     config_entity: bool = False
-    # Areas of all lights in a group; None stands for a light without a clear area.
+    # Areas of all members of a group or scene; None stands for a member without a clear area.
     member_areas: frozenset[str | None] = frozenset()
+    device_class: str | None = None
+    # A scene that also moves a lock, a gate or something else that is never controlled by voice
+    secured: bool = False
 
 
 def valid_entity_id(value: object) -> bool:
@@ -76,6 +79,22 @@ def needs_individual_release(platform: str, device_id: str | None, domain: str |
     return not device_id or platform in INDIRECT_PLATFORMS
 
 
+def without_room(options: Mapping, target: Target) -> bool:
+    """A helper, list or scene without a room, which the administrator has released by name for the whole house."""
+    return (not target.area and not target.device_area and not target.device_id
+            and target.entity_id in options.get("allowed_entities", []))
+
+
+def authorize_scene(options: Mapping, target: Target, open_areas: set[str]) -> None:
+    """A scene acts on other entities, so it has to be named, and it must not reach into closed rooms."""
+    if target.entity_id not in options.get("allowed_entities", []):
+        raise Denied("individual release required")
+    if target.secured:
+        raise Denied("secured scene")
+    if not target.member_areas - {None} <= open_areas:
+        raise Denied("scene reaches other rooms")
+
+
 def authorize(options: Mapping, device_id: str | None, target: Target, *, write: bool,
               local_only: bool = False, temporary_areas: frozenset[str] = frozenset(),
               own_areas: frozenset[str] = frozenset()) -> None:
@@ -90,12 +109,16 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
         raise Denied("unsupported domain")
     if not target.available:
         raise Denied("unavailable")
-    if target.grouped:
+    if write and target.domain == "cover" and target.device_class in SECURED_COVERS:
+        raise Denied("secured device")
+    if target.domain == "scene":
+        authorize_scene(options, target, (shared | {origin} | temporary_areas) - (shared & private))
+    elif target.grouped:
         # A group acts on other entities. The administrator has to name it, and
         # it must not reach into a room that is closed to this pod.
-        if target.domain != "light" or target.config_entity:
+        if target.domain not in {"light", "media_player"} or target.config_entity:
             raise Denied("not a direct entity")
-        if target.entity_id not in options.get("allowed_entities", []):
+        if target.domain == "light" and target.entity_id not in options.get("allowed_entities", []):
             raise Denied("group release required")
         open_areas = (shared | {origin} | temporary_areas) - (shared & private)
         if not target.member_areas or not target.member_areas <= ({origin} if local_only else open_areas):
@@ -109,6 +132,10 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
     # a private device's area by assigning itself to a shared area.
     if target.area and target.device_area and target.area != target.device_area:
         raise Denied("conflicting area assignment")
+    if without_room(options, target):
+        if local_only:
+            raise Denied("touch is local only")
+        return
     area = target.area or target.device_area
     if not area or area in shared & private or area not in shared | private:
         raise Denied("unclassified target")

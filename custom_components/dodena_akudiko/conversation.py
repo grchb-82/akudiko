@@ -16,16 +16,20 @@ from homeassistant.util import dt as dt_util
 
 from . import voice_log
 from .calendar_sentences import calendar_question, entered
+from .cover_sentences import cover_command
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR
 from .dodena.sentences import confirmed, declined
-from .light_sentences import light_setting
+from .light_sentences import light_setting, wrong_light
+from .light_settings import STEP, LightSetting
+from .own_volume import volume_command
+from .places import plain
 from .policy import Denied
 from .refusal import NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
 from .reminder_sentences import Order, reminder_order
 from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command,
                         nearly_red_alert, ringing_command)
 from .thermostat import known_preset
-from .thermostat_sentences import room_names, thermostat_command
+from .thermostat_sentences import room_names, thermostat_command, warmth_command
 from .voice_code import REQUIRED, spoken_code
 
 _LOGGER = logging.getLogger(__name__)
@@ -97,6 +101,8 @@ class AkudikoAgent(conversation.ConversationEntity):
             if self.model:
                 return await self.model_answer(user_input)
             answer = "In AKUDIKO ist kein Sprachmodell ausgewählt."
+        if self.registered(pod):
+            management.scope.note(pod, user_input.text, answer)
         return await self.say(user_input, chat_log, answer)
 
     def registered(self, pod: str | None) -> bool:
@@ -146,7 +152,7 @@ class AkudikoAgent(conversation.ConversationEntity):
             if pod in management.codes.requested:
                 answer = REQUIRED
                 management.codes.keep(pod, user_input.text)
-            elif asked := management.calendar.asked(pod) or management.dodena.inventory.asked(pod):
+            elif asked := management.calendar.asked(pod) or management.dodena.inventory.asked(pod) or management.meanings.asked(pod):
                 # Asked in these words, whatever the model made of them: only then a yes has a clear meaning.
                 answer, notice = asked, ""
             if answer == UNCLEAR:
@@ -169,9 +175,9 @@ class AkudikoAgent(conversation.ConversationEntity):
         return result
 
     def expects_answer(self, pod: str | None, speech: str | None) -> bool:
-        """The device listens again after a question for the code or for a confirmation."""
-        return speech == REQUIRED or any(question.pending(pod) and question.question in (speech or "")
-                                         for question in self.confirmations())
+        """The device listens again after every question of AKUDIKO."""
+        return speech == REQUIRED or (speech or "").rstrip().endswith("?") or any(
+            question.pending(pod) and question.question in (speech or "") for question in self.confirmations())
 
     async def show_reason(self, pod: str | None, notice: str) -> bool:
         """Send the reason of a refusal to the display. False if the firmware cannot show one."""
@@ -198,10 +204,22 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return self.done(pod)
             if (start := alert_command(user_input.text)) is not None:
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
-            if command := light_command(user_input.text):
-                return await self.switch_lights(pod, *command, user_input.context)
-            if command := light_setting(user_input.text):
-                return await self.set_lights(pod, *command, user_input.context)
+            # Several rooms at once, or the room of the sentence before
+            areas, text = self.reach(pod, user_input.text)
+            if command := light_command(text):
+                return await self.switch_lights(pod, *command, user_input.context, areas)
+            if command := light_setting(text):
+                return await self.set_lights(pod, *command, user_input.context, areas)
+            if wrong := wrong_light(text):
+                return await self.correct_light(pod, wrong, user_input.context, areas)
+            if (command := cover_command(text)) and (
+                    reply := await self.move_covers(pod, *command, user_input.context, areas)) is not None:
+                return reply
+            if command := volume_command(user_input.text):
+                return await self.set_volume(pod, *command, user_input.context)
+            if (command := warmth_command(user_input.text)) and (
+                    reply := await self.change_warmth(pod, *command, user_input.context)) is not None:
+                return reply
             if (command := thermostat_command(user_input.text)) and (
                     reply := await self.set_thermostat(pod, *command, user_input.context)) is not None:
                 return reply
@@ -213,6 +231,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 # "Kannst du Lukas anrufen" names nobody; the model understands it.
                 if self.model is None or self.coordinator.management.calls.known(name):
                     return self.call(pod, name)
+            if (reply := await self.coordinator.management.meanings.answer(pod, user_input.text)) is not None:
+                return reply
             if (reply := await self.coordinator.management.dodena.answer(pod, user_input.text)) is not None:
                 return self.done(pod) if reply == CONFIRMED else reply
             if question := calendar_question(user_input.text, dt_util.now().date()):
@@ -230,7 +250,7 @@ class AkudikoAgent(conversation.ConversationEntity):
     def confirmations(self) -> tuple:
         """Everything that is carried out only after a spoken yes."""
         management = self.coordinator.management
-        return management.dodena.inventory, management.calendar, management.alert_question
+        return management.dodena.inventory, management.calendar, management.alert_question, management.meanings
 
     async def confirm_question(self, pod: str, text: str) -> str | None:
         """Yes carries out what was asked last. Every other sentence cancels it and is answered as usual."""
@@ -251,24 +271,73 @@ class AkudikoAgent(conversation.ConversationEntity):
             if question.pending(pod) and question.question not in (speech or ""):
                 question.discard(pod)
 
-    async def switch_lights(self, pod: str, operation: str, names: list[str], context) -> str | None:
+    def reach(self, pod: str, text: str) -> tuple[set[str], str]:
+        """Rooms of a sentence that names a floor, the whole house or nothing at all, and the rest of it."""
+        scope = self.coordinator.management.scope
+        try:
+            # "oben" in "Bad oben" belongs to the name of the room.
+            sentence = plain(text)
+            if scope.places.wide(pod, scope.without_rooms(sentence)[1]) and (wide := scope.places.wide(pod, sentence)):
+                return wide
+        except Denied:
+            return set(), text
+        # "Und jetzt wieder aus" belongs to the room of the sentence before.
+        return scope.rooms_before(pod, text), text
+
+    async def switch_lights(self, pod: str, operation: str, names: list[str], context, areas: set[str]) -> str | None:
         room = next((name for name in names if self.is_room(name)), None)
         if names and room is None:
             return None
         if problem := self.coordinator.pod_problem(pod):
             return problem
-        if await self.coordinator.room_lights(pod, operation, room, context):
+        if await self.coordinator.room_lights(pod, operation, room, context, areas):
             return self.done(pod)
-        return self.coordinator.light_problem(pod, room)
+        return self.coordinator.light_problem(pod, room, areas)
 
-    async def set_lights(self, pod: str, setting, names: list[str], context) -> str | None:
+    async def set_lights(self, pod: str, setting, names: list[str], context, areas: set[str]) -> str | None:
         """Brightness or color; None if the language model has to find out which room is meant."""
         room = next((name for name in names if self.is_room(name)), None)
         if names and room is None:
             return None
         if problem := self.coordinator.pod_problem(pod):
             return problem
-        return await self.coordinator.set_room_lights(pod, setting, room, context) or self.done(pod)
+        return await self.coordinator.set_room_lights(pod, setting, room, context, areas) or self.done(pod)
+
+    async def correct_light(self, pod: str, wrong: str, context, areas: set[str]) -> str:
+        """ "Zu dunkel" makes the light brighter, or switches it on."""
+        if problem := self.coordinator.pod_problem(pod):
+            return problem
+        setting = LightSetting(change=STEP if wrong == "dunkel" else -STEP)
+        reply = await self.coordinator.set_room_lights(pod, setting, None, context, areas)
+        if reply and wrong == "dunkel":
+            return await self.switch_lights(pod, "turn_on", [], context, areas)
+        return reply or self.done(pod)
+
+    async def move_covers(self, pod: str, operation: str, position: int | None, room: str | None, context,
+                          areas: set[str]) -> str | None:
+        """None if the language model has to find out which room or cover is meant."""
+        if room is not None and not self.is_room(room):
+            return None
+        if problem := self.coordinator.pod_problem(pod):
+            return problem
+        return self.done(pod) if await self.coordinator.room_covers(pod, operation, position, room, context, areas) else None
+
+    async def set_volume(self, pod: str, direction: int, percent: int | None, context) -> str:
+        """Louder is about the music if some is playing here, otherwise about the voice of AKUDIKO."""
+        volume = self.coordinator.management.own_volume
+        if percent is None and (player := volume.player(pod)):
+            await self.coordinator.command(pod, player, "louder" if direction > 0 else "quieter", context=context)
+            return self.done(pod)
+        reply = await volume.change(pod, direction, percent)
+        return self.done(pod) if reply == CONFIRMED else reply
+
+    async def change_warmth(self, pod: str, degrees: float, room: str | None, context) -> str | None:
+        """None if the language model has to find out what is meant, for example with a heating that is off."""
+        if room is not None:
+            room = next((name for name in room_names(room) if self.is_room(name)), None)
+            if room is None:
+                return None
+        return await self.coordinator.management.thermostats.change(pod, degrees, room, context)
 
     async def set_thermostat(self, pod: str, operation: str, value: object, room: str | None, context) -> str | None:
         """None if the language model has to find out which room or setting is meant."""

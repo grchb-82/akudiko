@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.5.1**
-- Home Assistant custom integration: **0.5.0**
+- ESPHome desktop firmware: **0.6.0**
+- Home Assistant custom integration: **0.6.0**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -25,14 +25,28 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 Öffne die Optionen der AKUDIKO-Integration:
 
 1. **Raumfreigaben und Privatquartiere:** Alle Räume, die von AKUDIKO gesteuert werden dürfen, explizit als gemeinschaftlich oder privat klassifizieren. Alle übrigen Räume bleiben gesperrt. Markiere auch Privatquartiere, die noch keinen AKUDIKO haben.
-2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Möglich sind Lampen, Schalter, Thermostate, Sensoren, Auswahllisten (Dropdowns) und Zahlenwerte. Entitäten ohne Gerät, z. B. Helfer, Template-Entitäten und virtuelle Thermostate, sind ebenfalls möglich, siehe unten. Lichtgruppen sind mit Einzelfreigabe möglich (Abschnitt 4). Andere Gruppen, Skripte, Szenen, Automationen, Konfigurationsentitäten und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
+2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Möglich sind Lampen, Schalter, Thermostate, Rollos, Ventilatoren, Fernseher und Musikspieler, Sensoren, Auswahllisten (Dropdowns), Zahlenwerte, Szenen und Listen. Entitäten ohne Gerät, z. B. Helfer, Template-Entitäten und virtuelle Thermostate, sind ebenfalls möglich, siehe unten. Lichtgruppen sind mit Einzelfreigabe möglich (Abschnitt 4). Andere Gruppen, Skripte, Automationen, Schlösser, Alarmanlagen, Konfigurationsentitäten und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
 3. **AKUDIKO hinzufügen oder bearbeiten:** Wähle das ESPHome-Gerät „AKUDIKO Wohnzimmer“. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein AKUDIKO pro Raum. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
 4. **Temperaturfühler und Thermostat** werden am AKUDIKO eingestellt: In den Geräteeinstellungen des ESPHome-AKUDIKOs „Raum Temperaturfuehler Entity-ID“ (`sensor.…`) und „Raum Thermostat Entity-ID“ (`climate.…`) eintragen und „Raumzuordnung uebernehmen“ drücken; der AKUDIKO startet neu. Beide Felder sind optional. Damit Minus/Plus am Display wirken, muss das Thermostat im selben Bereich wie der AKUDIKO liegen und unter „Entitäten freigeben“ freigegeben sein.
+
+### Rollos, Medien, Ventilatoren, Szenen und Listen
+
+| Typ | Freigabe | Möglich |
+|---|---|---|
+| Rollos (`cover`) | Gerätetyp oder einzeln | Öffnen, schließen, anhalten, Position |
+| Fernseher, Musik (`media_player`) | Gerätetyp oder einzeln | Ein, aus, Wiedergabe, Pause, Titel, Lautstärke, Quelle |
+| Ventilatoren (`fan`) | Gerätetyp oder einzeln | Ein, aus, Geschwindigkeit |
+| Szenen (`scene`) | Nur einzeln | Aktivieren |
+| Listen (`todo`) | Einzeln; mit Bereich genügt der Gerätetyp | Vorlesen, eintragen, abhaken, löschen |
+
+- Garagentore, Tore und Türen lassen sich abfragen, aber nie per Sprache bewegen. Schlösser und Alarmanlagen kennt AKUDIKO gar nicht.
+- Eine Szene bleibt gesperrt, wenn sie ein Schloss, ein Tor, ein gesperrtes Gerät oder ein Gerät in einem fremden Privatquartier enthält. Nennt eine Szene ihre Geräte nicht, z. B. bei Philips Hue, kann AKUDIKO das nicht prüfen.
+- Gekoppelte Lautsprecher gehören zusammen: Alle müssen in Räumen stehen, die der AKUDIKO steuern darf.
 
 ### Entitäten ohne Gerät
 
 1. Die Entität braucht eine eindeutige ID. Über die Oberfläche angelegte Helfer haben sie immer, in YAML angelegte Entitäten nur mit `unique_id`.
-2. In den Einstellungen der Entität den **Bereich** wählen. Ohne Gerät ist das die einzige Raumangabe.
+2. In den Einstellungen der Entität den **Bereich** wählen. Ohne Gerät ist das die einzige Raumangabe. Ohne Bereich gehört sie zum ganzen Haus: Dann muss sie einzeln freigegeben sein und ist an jedem AKUDIKO erreichbar, auch in Privatquartieren.
 3. In AKUDIKO unter „Entitäten freigeben“ freigeben:
 
 | Zweck | Nötige Freigabe |
@@ -42,6 +56,22 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 
 Soll ein Helfer auch aus anderen Räumen ohne Raumangabe gefunden werden, seinen Alltagsnamen in Home Assistant als Alias eintragen, z. B. „Mülldienst“. Soll ein Helfer auch nicht gelesen werden, ihn sperren. Ausnahme beim Ändern: Ein Schalter oder eine Steckdose, als Licht angezeigt („Als anderen Gerätetyp anzeigen“), gehört zu seinem Gerät und wird wie eine Lampe behandelt.
 
+**Bedeutung von An und Aus:** Bei manchen Helfern sagt „an“ nichts aus, z. B. bei einer Tablette, die noch genommen werden muss. In den AKUDIKO-Optionen **Bedeutung von An und Aus** die Entität wählen und beide Zustände beschreiben:
+
+| Feld | Beispiel für „Tablette Anna“ |
+|---|---|
+| „An“ bedeutet | noch nicht genommen |
+| „Aus“ bedeutet | genommen |
+| Per Sprache als erledigt eintragen | Ja, „Aus“ heißt erledigt |
+
+| Gesagt | Antwort |
+|---|---|
+| „Wurde die Tablette von Anna genommen?“ | „Tablette Anna: genommen, seit heute um 08:12 Uhr.“ |
+| „Sind die Tabletten genommen?“ | Alle Helfer mit diesem Wort im Namen |
+| „Anna hat die Tablette genommen“ | „Tablette Anna: genommen. Soll ich das eintragen?“; eingetragen wird erst nach „Ja“ |
+
+Diese Sätze beantwortet AKUDIKO ohne Sprachmodell. Der Zeitpunkt kommt aus dem Verlauf von Home Assistant und stimmt auch nach einem Neustart; ist er dort nicht aufgezeichnet, fehlt er. Jeder an einem AKUDIKO kann fragen und eintragen. Bei Medikamenten im Zweifel immer selbst nachsehen: AKUDIKO weiß nur, was eingetragen wurde.
+
 Template-Schalter und in andere Typen als Licht umgewandelte Schalter können beliebige Aktionen auslösen, auch in anderen Räumen. Nur freigeben, wenn ihre Wirkung bekannt ist.
 
 Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, keine direkte service/action-Anfrage an climate.set_temperature. Die Zuordnung wird vom Event-Entity im HA-Register abgeleitet. Ist die Integration nicht eingerichtet, das Thermostat nicht freigegeben oder einem anderen Bereich zugeordnet, bleibt die Aktion gesperrt. Beim Einschalten gilt wieder die vorherige Betriebsart, nach einem HA-Neustart „heat“ oder die erste verfügbare. Thermostate ohne die Betriebsart „off“ lassen sich nicht ausschalten; ob im ausgeschalteten Zustand Frostschutz besteht, hängt vom Gerät ab. Nimmt das Thermostat eine Änderung nicht an, ertönt der Fehlerton und das Display nennt den Grund, siehe „Raumklima“ in Abschnitt 6. Der bisherige Sollwertbereich 5–30 °C und die Thermostatgrenzen gelten weiterhin.
@@ -50,7 +80,9 @@ Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, kein
 
 Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKOs zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
 
-Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, freigegebene Entitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand und Verlauf lesen, Termine lesen und nach Bestätigung eintragen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert und Voreinstellung eines Thermostats einstellen, Thermostat ein- und ausschalten, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Die Modellantwort soll genau `AKUDIKO_DENIED` sein, wenn ein Befehl nicht ausgeführt werden kann. Fehlen zu einer Frage die Daten, sagt AKUDIKO „Dazu habe ich keine Daten.“ Ergibt ein Satz keinen Sinn, antwortet das Modell mit `AKUDIKO_UNCLEAR`, und das Display zeigt NICHT VERSTANDEN. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, freigegebene Entitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand und Verlauf lesen, Termine lesen und nach Bestätigung eintragen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert und Voreinstellung eines Thermostats einstellen, Thermostat ein- und ausschalten, Rollos, Medien und Ventilatoren steuern, einzeln freigegebene Szenen aktivieren, Listen führen, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Verbieten die Freigaben einen Befehl, soll die Modellantwort genau `AKUDIKO_DENIED` sein. Ist nur etwas unklar, fragt AKUDIKO nach, statt abzulehnen, z. B. „Meinst du die Stehlampe im Büro?“, und hört danach ohne Aktivierungswort wieder zu. Fehlen zu einer Frage die Daten, sagt AKUDIKO „Dazu habe ich keine Daten.“ Ergibt ein Satz keinen Sinn, antwortet das Modell mit `AKUDIKO_UNCLEAR`, und das Display zeigt NICHT VERSTANDEN. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
+
+Eigene Anweisungen im System-Prompt der Mistral-Konversation können das wieder einschränken. Sätze wie „lehne alles ab, was nicht eindeutig ist“ dort entfernen.
 
 ### Licht und Wecker ohne Sprachmodell
 
@@ -79,6 +111,7 @@ Das Protokoll ist standardmäßig aus. Es enthält, was an den AKUDIKOs gesagt u
 |---|---|
 | „Licht auf 50 Prozent“, „Dimme das Licht auf 30 Prozent“ | Helligkeit aller freigegebenen Lampen im Raum; ausgeschaltete gehen dabei an |
 | „Licht heller“, „Mach es dunkler“ | 20 Prozentpunkte mehr oder weniger, nur bei eingeschalteten Lampen und nie ganz aus |
+| „Es ist zu dunkel hier“, „Zu hell“ | Heller oder dunkler; ausgeschaltetes Licht geht bei „zu dunkel“ an |
 | „Licht rot“, „Mach das Licht warmweiß“ | Farbe oder Weißton |
 | „Licht in der Küche auf 20 Prozent“ | Lampen eines anderen erlaubten Raums |
 | „Stehlampe auf 30 Prozent blau“ | Einzelne Lampe, über das Sprachmodell |
@@ -134,22 +167,40 @@ Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Die 
 | „Thermostat auf Eco“, „Heizung auf Komfort“ | Wählt eine Voreinstellung, die das Thermostat anbietet |
 | „Thermostat aus“, „Schalte die Heizung ein“ | Schaltet das Thermostat |
 | „Heizung im Büro auf 20 Grad“, „Heizung Büro aus“, „Büroheizung an“ | Dasselbe für einen genannten Raum |
+| „Mir ist kalt“, „Es ist zu warm“, „Heizung zwei Grad höher“ | Ändert den Sollwert um ein Grad oder den genannten Wert und sagt den neuen an |
 
 Diese Sätze führt der Gesprächsagent „AKUDIKO“ selbst aus, andere Formulierungen versteht das Sprachmodell. Gemeint ist das am AKUDIKO eingetragene Thermostat, sonst das einzige freigegebene des Raums. Geht etwas nicht, zeigt AKUDIKO ABGELEHNT mit dem Grund (Abschnitt 6).
 
 Hat ein Raum kein Thermostat, schalten „Heizung an“ und „Heizung aus“ die freigegebene Steckdose, die nach einer Heizung benannt ist, z. B. „Steckdose Heizung“ oder „Heizlüfter“. Gibt es mehrere, nennt AKUDIKO ihre Namen. **Achtung:** Ein Heizgerät an der Steckdose läuft auch dann an, wenn niemand im Raum ist. Nur Geräte freigeben, die dafür geeignet sind.
 
-### Befehle ohne Raumangabe
+### Rollos, Medien, Listen und Wetter per Sprache
 
-Ohne Raumangabe gilt immer der Raum des gefragten AKUDIKOs. Das stellt die Integration sicher, auch wenn das Sprachmodell ein anderes Gerät wählt.
+| Satz | Wirkung |
+|---|---|
+| „Rollos runter“, „Rollo im Bad hoch“, „Rollos stopp“ | Alle freigegebenen Rollos des Raums |
+| „Rollos auf 30 Prozent“ | Position; 100 Prozent ist offen |
+| „Mach lauter“, „Leiser“ | Läuft im Raum Musik oder der Fernseher, ist dessen Lautstärke gemeint, sonst die Stimme von AKUDIKO |
+| „Lautstärke auf 60 Prozent“ | Stimme von AKUDIKO, Werte wie bei „Lautsprecher“ in Home Assistant (Abschnitt 6) |
+| „Mach den Fernseher aus“, „Pause“, „Schalte auf ARD“ | Freigegebenes Gerät, über das Sprachmodell |
+| „Setz Milch auf die Einkaufsliste“, „Was steht auf der Einkaufsliste?“ | Freigegebene Liste, über das Sprachmodell |
+| „Wie wird das Wetter morgen?“, „Brauche ich einen Schirm?“ | Antwort aus der Wetterquelle (Abschnitt 10), über das Sprachmodell |
+
+### Räume, ganzes Haus und Anschlusssätze
+
+**Fragen** gelten für das ganze Haus, z. B. „Sind noch Fenster offen?“. Fremde Privatquartiere bleiben ausgenommen. Das Sprachmodell erhält dafür die Zustände der freigegebenen Entitäten aller erlaubten Räume, höchstens 120 auf einmal.
+
+**Befehle** gelten ohne Raumangabe nur für den Raum des gefragten AKUDIKOs. Das stellt die Integration sicher, auch wenn das Sprachmodell ein anderes Gerät wählt.
 
 | Gesagt | Erreichbar |
 |---|---|
 | Kein Raum | Geräte des eigenen Raums |
 | Name eines Geräts, das es nur einmal im Haus gibt, z. B. „Spülmaschine“ | Zusätzlich dieses Gerät |
 | Ein Raum, z. B. „in der Küche“ oder „Küchenlicht“ | Geräte dieses Raums |
+| „überall“, „im ganzen Haus“, „in allen Räumen“ | Alle erlaubten Räume |
+| „im Obergeschoss“, „auf Deck 1“, „oben“, „unten“ | Räume dieser Etage. „Oben“ und „unten“ gelten vom AKUDIKO aus |
+| „Und jetzt wieder aus“, „Mach es heller“ | Raum und Gerät des vorigen Satzes, eine Minute lang |
 
-Licht, Thermostate, Temperaturen, Steckdosen und Schalter zählen nie als einmalig. Gibt es ein Gerät mehrfach, aber nicht im eigenen Raum, fragt AKUDIKO nach dem Raum. Räume werden an ihrem Namen oder Alias in Home Assistant erkannt. Privatquartiere und nicht freigegebene Geräte bleiben gesperrt. Voraussetzung ist der Gesprächsagent „AKUDIKO“.
+Licht, Thermostate, Temperaturen, Steckdosen und Schalter zählen nie als einmalig. Gibt es ein Gerät mehrfach, aber nicht im eigenen Raum, fragt AKUDIKO nach dem Raum. Räume werden an ihrem Namen oder Alias in Home Assistant erkannt, auch wenn sie leicht verhört sind („Wohnzimma“). Etagen brauchen in Home Assistant einen Namen und für „oben“ und „unten“ eine Ebene. Privatquartiere und nicht freigegebene Geräte bleiben gesperrt. Voraussetzung ist der Gesprächsagent „AKUDIKO“.
 
 „Licht an“ schaltet alle freigegebenen Lichter, „Licht in der Küche aus“ die eines erlaubten anderen Raums. Lampen, die in Home Assistant als Schalter angelegt sind, gehören dazu, wenn sie als Licht eingetragen sind (siehe oben). Wird ein Befehl nur teilweise ausgeführt, ertönt der Fehlerton.
 
@@ -191,9 +242,17 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.5.1
+## 5. Update auf 0.6.0
 
-Wer Integration 0.5.0 schon installiert hat, kopiert nur `esphome/akudiko/` und flasht alle AKUDIKOs. Alle anderen gehen so vor: Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen. Beim ersten Kompilieren lädt ESPHome die Schrift Inter herunter.
+Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen.
+
+- Neue Gerätetypen unter **Entitäten freigeben** auswählen, z. B. `cover` und `media_player`. Ohne Freigabe ändert sich nichts.
+- Hat eine Person mehrere Beacons, zählt nur noch der zuletzt bewegte (Abschnitt 9). Der Gerätetracker eines liegenden Beacons meldet „Unbekannt“, sein Raum steht im Attribut `room`.
+- Verstummt ein Beacon und meldet die App auf dem Handy „Zuhause“, bleibt sein letzter Raum stehen. Automationen, die nach drei Minuten „Abwesend“ erwarten, prüfen.
+
+Beim Update von einer Version vor 0.5.0 außerdem:
+
+Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen. Beim ersten Kompilieren lädt ESPHome die Schrift Inter herunter.
 
 - Das Design bleibt LCARS, bis ein anderes gewählt wird (Abschnitt 6).
 - Für die Haustürklingel die Kamera auswählen und den Klang anlernen (Abschnitt 18).
@@ -370,7 +429,7 @@ Private Mode und Night Mode bleiben nach einem Neustart erhalten. Bei **dunklem 
 | KARTE (unten rechts) | Grundriss des aktuellen Decks; dort öffnet Tippen auf den Grundriss den Zoom |
 | ZURÜCK / KARTE (unten rechts) | Eine Ebene zurück |
 
-Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an der vermuteten Position. Hat eine Person mehrere Beacons, erscheinen nur die mit Empfang. Wird keiner empfangen, bleibt der zuletzt empfangene als Ziel wählbar. Ein gewähltes Deck bleibt stehen, bis erneut gewischt, der Beacon gewechselt oder die Ansicht verlassen wird. Unten steht dann, auf welchem Deck sich das Ziel befindet.
+Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an der vermuteten Position. Hat eine Person mehrere Beacons, erscheint nur der zuletzt bewegte (Abschnitt 9). Wird ein Beacon nicht empfangen, stehen unten sein letzter Raum und oben die Zeit seit dem Empfang, z. B. „ZULETZT KÜCHE“ und „VOR 12 MIN“. Ein gewähltes Deck bleibt stehen, bis erneut gewischt, der Beacon gewechselt oder die Ansicht verlassen wird. Unten steht dann, auf welchem Deck sich das Ziel befindet.
 
 Das blaue Feld links zeigt, wie viele Anker den Beacon empfangen, z. B. 4/6. Gefüllte Sterne sind empfangende Anker, leere empfangen den Beacon gerade nicht. Ein Ziel mit weißem Punkt ist eine gemessene Position, ein leerer Ring nur eine Näherung. Nach zwei Minuten ohne Berührung kehrt die Anzeige zur Uhr zurück. Die Einrichtung beschreibt Abschnitt 9.
 
@@ -530,7 +589,7 @@ Beacons werden ausschließlich in der Integration angelegt. In ESPHome ist keine
 2. **Anker vermessen:** Unter „AKUDIKO hinzufügen oder bearbeiten“ für jeden AKUDIKO X/Y/Z in Metern eintragen und „Anker vermessen“ aktivieren.
 3. **Beacon kalibrieren:** Beacon mit freier Sicht 1 m vor einen AKUDIKO legen, mindestens eine Minute warten und „Beacon in 1 m Abstand kalibrieren“ ausführen. Der gemessene Pegel wird als Referenz übernommen. Referenz und Pfadverlustexponent lassen sich im Beacon-Dialog auch von Hand eintragen.
 
-Ein Beacon wird nur empfangen, solange er sendet. Viele Uhren und Kopfhörer senden nicht, während sie mit dem Handy verbunden sind; die Ortung zeigt dann „KEIN EMPFANG“.
+Ein Beacon wird nur empfangen, solange er sendet. Viele Uhren und Kopfhörer senden nicht, während sie mit dem Handy verbunden sind; die Ortung zeigt dann den letzten Raum oder „KEIN EMPFANG“.
 
 **Beacon der Home-Assistant-App (Android) wird nicht erkannt:** Häufig ist in der App die niedrigste Sendeleistung („Ultra Low“) eingestellt, die nur sehr kurze Entfernungen überbrückt.
 
@@ -564,11 +623,18 @@ Ein iPhone wechselt seine Bluetooth-Adresse alle paar Minuten. Nach einer einmal
 1. Am AKUDIKO in der Ansicht „Über“ **MENÜ** antippen, mit **WEITER** bis **IPHONE ANLERNEN** gehen und **ÄNDERN** antippen.
 2. Wem gehört das iPhone? Durch Antippen die Person wählen, dann **START**.
 3. Am iPhone **Einstellungen → Bluetooth** öffnen und unter „Andere Geräte“ den Namen antippen, den der AKUDIKO anzeigt, z. B. „AKUDIKO 7F3A“. Der Name ist jedes Mal ein anderer, weil iOS bekannte Namen ausblendet. Dafür sind zwei Minuten Zeit.
-4. Am iPhone auf **Koppeln** tippen. Der AKUDIKO zeigt **GEKOPPELT**, das iPhone ist als Beacon registriert, und in Home Assistant erscheint eine Benachrichtigung.
+4. Am iPhone auf **Koppeln** tippen. Das iPhone ist danach als Beacon registriert, und in Home Assistant erscheint eine Benachrichtigung.
+5. Zwei Fragen am AKUDIKO beantworten:
+   - **ORT ZEIGEN?** JA zeigt den Ort des iPhones auf den AKUDIKOs mit Ortungsansicht.
+   - **RAUM IN HA?** JA legt in Home Assistant das Gerät „Beacon …“ mit dem Raum als Zustand an. Home Assistant zeichnet den Verlauf auf. Das Gerät danach unter **Einstellungen → Personen** zuordnen.
 
-Danach kann der Eintrag „AKUDIKO …“ auf dem iPhone mit „Dieses Gerät ignorieren“ gelöscht werden; die Ortung funktioniert weiter. Das iPhone wird nur bei eingeschaltetem Bluetooth empfangen. Nach einem Gerätewechsel oder wenn das iPhone gelöscht wurde, neu anlernen.
+Danach kann der Eintrag „AKUDIKO …“ auf dem iPhone mit „Dieses Gerät ignorieren“ gelöscht werden; die Ortung funktioniert weiter. Das iPhone wird nur bei eingeschaltetem Bluetooth empfangen.
 
-Der neue Beacon heißt nach der Person, z. B. `anna-iphone`, und gehört ihr ohne Gerätetracker. Alles Weitere steht im Beacon-Dialog: kalibrieren, Gerätetracker, Wecker-Ziele. Die Anzeige des Orts übernimmt er von den bisherigen Beacons der Person; hat sie keinen, im Dialog freigeben. Wird die Einwilligung entfernt, löscht das den Schlüssel in Home Assistant und auf allen AKUDIKOs.
+**Gesperrte iPhones:** Viele iPhones senden kaum noch oder gar nicht mehr, sobald sie gesperrt sind; das hängt von Gerät und iOS-Version ab und lässt sich vom AKUDIKO nicht ändern. Die Ortung zeigt dann den letzten Raum mit der Zeit seit dem Empfang. Einen Raumwechsel in der Tasche bemerkt sie erst, wenn das iPhone wieder sendet. Zuverlässiger ist ein kleiner Beacon am Schlüsselbund.
+
+Nach einem Gerätewechsel oder wenn das iPhone gelöscht wurde, neu anlernen.
+
+Der neue Beacon heißt nach der Person, z. B. `anna-iphone`, und gehört ihr auch ohne Gerätetracker. Beide Antworten lassen sich im Beacon-Dialog ändern, dort stehen auch Kalibrierung und Wecker-Ziele. Wird die Seite ohne Antwort verlassen, bleibt der Gerätetracker aus, und die Anzeige des Orts richtet sich nach den bisherigen Beacons der Person. Wird die Einwilligung entfernt, löscht das den Schlüssel in Home Assistant und auf allen AKUDIKOs.
 
 | Anzeige | Bedeutung |
 |---|---|
@@ -621,14 +687,17 @@ Ohne Daten nennt der AKUDIKO den Grund:
 1. Im Beacon-Dialog „Gerätetracker mit dem Raum als Aufenthaltsort bereitstellen“ aktivieren. Es entsteht die Entität `device_tracker.beacon_<Beacon-ID>`.
 2. In Home Assistant unter **Einstellungen → Personen** die Person öffnen und diesen Gerätetracker hinzufügen. Eine Person kann mehrere Beacons haben.
 
+**Mehrere Beacons einer Person:** Es zählt nur der Beacon, der sich zuletzt wirklich bewegt hat, z. B. das Handy in der Tasche und nicht die Uhr auf der Ladeschale. Das gilt für Ortung, „Wo ist …?“, Begrüßung, Erinnerungen, Anrufe und den roten Alarm. Beacons melden keine Bewegung; AKUDIKO schließt darauf aus deutlichen Änderungen des Signals über mehrere Messungen. Das dauert etwa eine bis zwei Minuten, und kleine Bewegungen im selben Raum bleiben unbemerkt. Ein anderer Beacon übernimmt erst, wenn der bisherige mindestens eine Minute still lag. Nach einem Neustart von Home Assistant zählen alle, bis sich der erste bewegt.
+
 | Zustand | Bedeutung |
 |---|---|
 | Name des Raums | Raum ist bekannt |
 | Name des Raums (unsicher) | Raum ist nur vermutet, siehe unten |
 | Zuhause | Beacon wird empfangen, dem Anker ist kein Raum zugeordnet |
-| Abwesend | Seit drei Minuten kein Empfang |
+| Abwesend | Seit drei Minuten kein Empfang, und kein anderer Tracker der Person, z. B. die App auf dem Handy, meldet „Zuhause“ |
+| Unbekannt | Der Beacon liegt still, und ein anderer der Person zählt. Das Attribut `room` nennt weiter seinen Raum |
 
-Die Person übernimmt den Raum als Zustand und zählt weiterhin zur Zone „Zuhause“, auch wenn zusätzlich das Handy zugeordnet ist. Ohne Empfang des Beacons gilt wieder das Handy. Ein neuer Raum wird erst übernommen, wenn er sich 30 Sekunden lang bestätigt.
+Die Person übernimmt den Raum als Zustand und zählt weiterhin zur Zone „Zuhause“, auch wenn zusätzlich das Handy zugeordnet ist. Ist der Beacon nicht mehr zu hören, bleibt der letzte Raum, solange das Handy „Zuhause“ meldet; danach gilt das Handy. Ein neuer Raum wird erst übernommen, wenn er sich 30 Sekunden lang bestätigt.
 
 **Unsichere Ortung:** Der Raum des nächsten AKUDIKOs wird auch dann übermittelt, wenn dieser mehr als etwa 4 m entfernt oder der Beacon nicht kalibriert ist. Er ist dann gekennzeichnet: im Gerätetracker als „Küche (unsicher)“, auf dem AKUDIKO als „KÜCHE?“, in der Sprachantwort mit „vermutlich“. Auch ein Wechsel zwischen sicher und unsicher gilt im Gerätetracker erst nach 30 Sekunden. Die Attribute `room` (Raumname ohne Zusatz) und `unsure` eignen sich für Automationen; ein Vergleich des Zustands mit „Küche“ trifft bei unsicherer Ortung nicht zu.
 

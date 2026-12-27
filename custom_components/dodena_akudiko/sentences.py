@@ -63,13 +63,22 @@ CALL = tuple(re.compile(pattern) for pattern in (
 ))
 
 
-# Beginning of a question; "Kannst du ..." is a request.
-QUESTION = re.compile(r"(?:wer|wen|wem|wessen|was|wann|wo|wohin|woher|wie|wie ?viele?|welche[mnrs]?|warum|wieso|weshalb|womit|seit wann|"
-                      r"ist|sind|war|waren|hat|habe|haben|hatte|hatten|gibt|gab|läuft|lief|steht|regnet|brennt)\b")
+# Beginning of a question; "Kannst du ..." is a request, and so is "Sag mir Bescheid, wenn ...".
+QUESTION = re.compile(r"(?:(?:und|aber|sag|denn) )?(?:wer|wen|wem|wessen|was|wann|wo|wohin|woher|wie|"
+                      r"wie ?viele?|welche[mnrs]?|warum|wieso|weshalb|womit|seit wann|ob|ist|sind|war|waren|bin|bist|seid|wird|werden|wurden?|hat|habe?|habt|hast|haben|hatte|hatten|"
+                      r"gibt|gab|läuft|laufen|lief|liefen|steht|stehen|stand|liegt|geht|kommt|kam|regnet|schneit|brennt|brauche?|brauchen|muss|müssen|"
+                      r"soll|sollen|sollte|darf|dürfen|"
+                      r"(?:kannst du |könntest du )?(?:mir |uns )?(?:sage?|sagen|sagst du|verrate?|nenne?|erzähle?|lies|weisst du)"
+                      r"(?! (?:mir |uns )?bescheid)(?: (?:mir|uns))?)\b")
+REQUEST = re.compile(r"(?:kannst|könntest|würdest|machst|schaltest|stellst|tust) (?:du|sie)\b")
 
 
 def is_question(text: str) -> bool:
-    return bool(QUESTION.match(words(text)))
+    sentence = words(text)
+    if QUESTION.match(sentence):
+        return True
+    # The speech recognition sets a question mark according to the intonation.
+    return text.rstrip().endswith("?") and not REQUEST.match(sentence)
 
 
 def alert_command(text: str) -> bool | None:

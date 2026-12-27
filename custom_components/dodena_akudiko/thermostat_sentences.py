@@ -35,6 +35,43 @@ SWITCH = (*patterns((*DEVICES, FRONT), STATE),
 PRESET = patterns((*DEVICES, FRONT), rf"{TO} (?P<preset>.+?){END}")
 
 
+# Remarks and wishes that change the setpoint by some degrees
+HOW_MUCH = (r"(?:(?:noch )?(?:um )?(?P<degrees>\d|ein|eine|einen|zwei|drei)(?P<half> ?(?:halbe?s?|,5|komma 5))? grad |"
+            r"(?:noch )?(?:etwas|ein bisschen|ein wenig|viel) |noch )?")
+LITTLE = r"(?:(?:etwas|ein bisschen|viel|so) )?"
+FEELINGS = r"(?P<feeling>kalt|kühl|warm|heiss)"
+# "Es ist warm" is only a remark, "Es ist zu warm" is a wish.
+FEELING = tuple(re.compile(pattern) for pattern in (
+    rf"(?:mir|uns) (?:ist|wird) (?:es )?{LITTLE}(?:zu )?{FEELINGS}", rf"(?:(?:es|das) )?(?:ist|wird) (?:(?:es|mir|uns) )*{LITTLE}zu {FEELINGS}",
+    rf"{LITTLE}zu {FEELINGS}"))
+CHANGED = r"(?P<change>höher|wärmer|niedriger|tiefer|kälter|kühler|runter|hoch)(?: (?:stellen|drehen|machen))?"
+WARMER = (*patterns((*DEVICES, FRONT, *WARMTHS), rf"{HOW_MUCH}{CHANGED}"),
+          re.compile(rf"{VERB}(?:es |hier )*{HOW_MUCH}(?P<change>wärmer|kälter|kühler)"))
+COLDER = {"niedriger", "tiefer", "kälter", "kühler", "runter", "warm", "heiss"}
+AMOUNTS = {"ein": 1, "eine": 1, "einen": 1, "zwei": 2, "drei": 3}
+MOST_AT_ONCE = 5                 # degrees
+
+
+def warmth_command(text: str) -> tuple[float, str | None] | None:
+    """Degrees by which the setpoint shall change, and the named room: "Mir ist kalt" means one degree more."""
+    sentence = " ".join(word for word in POLITE.sub("", words(text)).split() if word not in FILLERS)
+    if match := next((found for pattern in FEELING if (found := pattern.fullmatch(sentence))), None):
+        return None if text.rstrip().endswith("?") else (-1.0 if match["feeling"] in COLDER else 1.0, None)
+    for pattern in WARMER:
+        if match := pattern.fullmatch(sentence):
+            spoken = match["degrees"]
+            degrees = float(AMOUNTS.get(spoken, spoken or 1))
+            if match["half"]:
+                degrees = 0.5 if spoken in ("ein", "eine", "einen") else degrees + 0.5
+            if not 0 < degrees <= MOST_AT_ONCE:
+                return None
+            room = match.groupdict().get("room")
+            if room and "grad" in room.split():
+                return None
+            return -degrees if match["change"] in COLDER else degrees, room
+    return None
+
+
 def room_names(spoken: str) -> list[str]:
     """Possible names of a room; "Küchenheizung" and "Gästezimmersheizung" contain joining letters."""
     return list(dict.fromkeys((spoken, *(spoken.removesuffix(end) for end in ("n", "s", "en")))))

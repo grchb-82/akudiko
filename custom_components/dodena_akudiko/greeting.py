@@ -46,7 +46,9 @@ class Greeting:
         """Persons within reach of this pod and not closer to another one, those with a rank first."""
         titles = {label: title for rank, title in reversed(TITLES.items()) for label in self.m.crew.members((rank,))}
         names, options, now = [], self.c.options, self.m.anchors.clock()
-        for label, config in sorted(options.get("beacons", {}).items()):
+        beacons = options.get("beacons", {})
+        for label in sorted(self.m.movement.current(beacons)):
+            config = beacons[label]
             if not config.get("consent"):
                 continue
             samples = {s.anchor: s for s in self.m.anchors.fresh(label) if s.anchor in options["pods"]}

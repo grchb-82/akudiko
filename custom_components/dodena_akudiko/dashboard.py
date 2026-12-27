@@ -144,10 +144,13 @@ def house(management) -> dict:
 
     def beacon(label) -> dict:
         place, now = location.place(label), management.anchors.clock()
+        last = None if place.levels else management.presence.last(label)
         result = {"name": management.presence.person_name(label) or label, "deck": place.deck,
                   "room": location.area_name(place.area) if place.area else "", "unsure": place.unsure,
                   "age": round(now - max((s.received for s in place.samples.values()), default=now)),
                   "range": round(min(place.ranges.values()), 1) if place.ranges else None,
+                  "last": {"room": location.area_name(last.area) if last.area else "", "deck": last.deck,
+                           "age": round(now - last.at)} if last else None,
                   "received": bool(place.levels), "measured": place.fix.kind == 2, "error": round(place.fix.error, 1)}
         return result | (share(place.fix.x, place.fix.y) if place.fix.kind and frame else {})
 

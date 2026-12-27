@@ -38,9 +38,10 @@ class Crew:
         return self.members((rank,)) if rank else set()
 
     def closest(self, pod) -> str | None:
-        """Registered beacon that is closest to this device at the moment."""
-        now, found = self.m.anchors.clock(), {}
-        for label, config in self.c.options.get("beacons", {}).items():
+        """Beacon that is closest to this device at the moment; one that lies around does not count."""
+        now, found, beacons = self.m.anchors.clock(), {}, self.c.options.get("beacons", {})
+        for label in self.m.movement.current(beacons):
+            config = beacons[label]
             at, level = self.m.anchors.heard.get((pod, label), (None, None))
             if config.get("consent") and at is not None and 0 <= now - at <= RECENT:
                 found[label] = at, distance(level, config["reference"], config["exponent"])

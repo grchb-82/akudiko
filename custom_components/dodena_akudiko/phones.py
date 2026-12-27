@@ -24,6 +24,9 @@ from .wake_word import KEYS, MAX_PERSONS, PHONE, TICKET, person_folder
 KEY_SIZE = 16
 SESSION = 300.0            # seconds in which a device may hand over a key
 RETRY = 30.0               # seconds until the keys are offered again
+CHOICES = "?"              # offers the two questions after the registration, see phone_enrolling.h
+CHOOSING = 130.0           # seconds in which they can be answered
+SHOW_PLACE, SHARE_ROOM = 1, 2
 # Whether a person may register a phone at a device, see phone_enrolling.h.
 GIVEN, NEEDS_CODE, NEEDS_BEACON = range(3)
 # Answers to a device.
@@ -53,6 +56,7 @@ class Phones:
         self.c = management.c
         self.clock = time.monotonic
         self.offered: dict[str, tuple[str, float]] = {}      # device -> version and time of the last offer
+        self.registered: dict[str, str] = {}                 # device -> beacon whose owner may still choose
 
     @property
     def beacons(self) -> dict[str, dict]:
@@ -66,6 +70,10 @@ class Phones:
 
     async def update(self) -> None:
         """Send the keys to every device that does not have the current ones."""
+        waiting, self.registered = self.registered, {}
+        for pod, label in waiting.items():
+            # The change of the options has ended the transfer that brought the key.
+            await self.m.wake_word.invite(pod, PHONE, CHOOSING, CHOICES, partial(self.choose, pod, label))
         content = key_list(self.beacons)
         if not content:
             return
@@ -99,14 +107,30 @@ class Phones:
         persons, granted = self.persons(pod), self.m.codes.granted(pod)
         rows = (f"{re.sub(r'[|,;]', ' ', self.c.hass.states.get(person).name)[:20]}|{permission}"
                 for person, permission in persons.items())
-        await self.m.wake_word.invite(pod, PHONE, SESSION, ";".join(rows), partial(self.receive, pod, persons, granted))
+        await self.m.wake_word.invite(pod, PHONE, SESSION, ";".join((*rows, CHOICES)), partial(self.receive, pod, persons, granted))
 
     async def receive(self, pod: str, persons: dict[str, int], granted: str | None, number: int, content: bytes) -> int:
         """Key of a phone that was paired at a device."""
         person = list(persons)[number] if number < len(persons) else None
         if person is None or persons[person] != GIVEN or len(content) != KEY_SIZE or not any(content):
             return REFUSED
-        return self.register(pod, person, content.hex(), trusted=person == granted)
+        answer = self.register(pod, person, content.hex(), trusted=person == granted)
+        if pod in self.registered:
+            # A phone that was known before changes no options, so nobody else sends the invitation.
+            self.c.hass.async_create_task(self.update())
+        return answer
+
+    async def choose(self, pod: str, label: str, _number: int, content: bytes) -> int:
+        """Whether the devices show the place of a phone, and whether Home Assistant gets its room."""
+        beacons = self.beacons
+        if len(content) != 1 or content[0] > SHOW_PLACE | SHARE_ROOM or label not in beacons:
+            return REFUSED
+        shown, shared = bool(content[0] & SHOW_PLACE), bool(content[0] & SHARE_ROOM)
+        config = {**beacons[label], "show_location": shown, "tracker": shared}
+        self.notify(pod, self.m.presence.person_name(label) or label, label, shown, shared, False)
+        self.c.hass.config_entries.async_update_entry(
+            self.c.entry, options={**self.c.options, "beacons": {**beacons, label: config}})
+        return REGISTERED
 
     def register(self, pod: str, person: str, key: str, trusted: bool) -> int:
         """Register a phone. Only an authorized person takes the rank over to the phone."""
@@ -114,7 +138,10 @@ class Phones:
         beacons = options.get("beacons", {})
         known = next((label for label, config in beacons.items() if config.get("irk") == key), None)
         if known is not None:
-            return REGISTERED if beacons[known].get("person") == person else TAKEN
+            if beacons[known].get("person") != person:
+                return TAKEN
+            self.registered[pod] = known
+            return REGISTERED
         if len(beacons) >= MAX_BEACONS:
             return FULL
         own = [label for label, config in beacons.items() if config.get("consent") and self.m.presence.person(label) == person]
@@ -127,10 +154,11 @@ class Phones:
             "show_location": any(beacons[other].get("show_location") for other in own), "tracker": False}}
         if trusted:
             options |= {rank: [*options[rank], label] for rank in ranks}
+        self.registered[pod] = label
         # The devices are informed by the listener in __init__.py, after this one has got its answer.
         self.c.hass.config_entries.async_update_entry(self.c.entry, options=options)
         missing = bool(ranks) and not trusted
-        self.notify(pod, name, label, options["beacons"][label]["show_location"], missing)
+        self.notify(pod, name, label, options["beacons"][label]["show_location"], False, missing)
         return REGISTERED_WITHOUT_RANK if missing else REGISTERED
 
     def free_label(self, name: str) -> str:
@@ -138,13 +166,17 @@ class Phones:
         return next(label for label in (base, *(f"{base}-{number}" for number in range(2, MAX_BEACONS + 2)))
                     if label not in self.beacons)
 
-    def notify(self, pod: str, name: str, label: str, shown: bool, rank_missing: bool) -> None:
+    def notify(self, pod: str, name: str, label: str, shown: bool, shared: bool, rank_missing: bool) -> None:
         """Nobody shall be able to register a phone unnoticed."""
         from homeassistant.components import persistent_notification
         room = self.m.location.area_name(self.c.options["pods"][pod]["area"]) or "?"
         text = f"Am AKUDIKO in „{room}“ wurde ein iPhone als Beacon „{label}“ für {name} registriert."
         if not shown:
-            text += " Der Ort wird noch nicht angezeigt; das lässt sich in den Optionen des Beacons freigeben."
+            text += " Die AKUDIKOs zeigen seinen Ort nicht; das lässt sich in den Optionen des Beacons freigeben."
+        if shared:
+            text += f" Der Raum steht in „Beacon {label}“; dieses Gerät unter Einstellungen → Personen zuordnen."
+        else:
+            text += " In Home Assistant erscheint es erst als Gerät, wenn in den Optionen des Beacons der Gerätetracker eingeschaltet ist."
         if rank_missing:
             text += " Captain oder Nummer 1 ist noch der bisherige Beacon; das iPhone bitte in den Optionen ergänzen."
         text += " Falls das unbekannt ist: In den Optionen die Einwilligung dieses Beacons entfernen."

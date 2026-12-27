@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.5.0"  # as in manifest.json
+VERSION = "0.6.0"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -61,13 +61,14 @@ RINGING_ACTION = "akudiko_ringing"
 TRANSFER_ACTION = "akudiko_transfer"
 TRAINING_NAME = "AKUDIKO Anlernen"
 MODEL_NAME = "AKUDIKO Aktivierungswort Modell"
+MEANINGS_OPTION = "meanings"          # helper -> what "on" and "off" mean and which of them is "done"
 PHONE_KEYS_NAME = "AKUDIKO iPhone Schluessel"
 DOORBELL_NAME = "AKUDIKO Klingel"
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
-# Deliberately narrow direct-control surface. No arbitrary service, scripts,
-# scenes, groups, device/area targets, configuration or administrative APIs.
+# Deliberately narrow direct-control surface. No arbitrary service, scripts, locks, alarm panels,
+# groups, device/area targets, configuration or administrative APIs.
 WRITE_DOMAINS = frozenset({"light", "switch", "climate", "input_boolean", "select", "input_select",
-                           "number", "input_number"})
+                           "number", "input_number", "cover", "fan", "media_player", "scene", "todo"})
 READ_DOMAINS = WRITE_DOMAINS | {"sensor", "binary_sensor"}
 BLOCKED_PLATFORMS = frozenset({
     "group", "universal", "homeassistant", "automation", "script",
@@ -75,4 +76,6 @@ BLOCKED_PLATFORMS = frozenset({
 })
 # These helpers act on something else. As with entities without a device, only
 # an individual release counts, never the release of a whole domain.
+# Covers that let somebody into the house are never moved by voice.
+SECURED_COVERS = frozenset({"garage", "gate", "door"})
 INDIRECT_PLATFORMS = frozenset({"template", "switch_as_x"})

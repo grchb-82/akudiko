@@ -8,8 +8,11 @@ REASONS = {
     "target not approved": ("ist in AKUDIKO nicht freigegeben", "NICHT FREIGEGEBEN"),
     "individual release required": ("muss in AKUDIKO einzeln freigegeben werden", "EINZELN FREIGEBEN"),
     "group release required": ("ist eine Lichtgruppe und muss in AKUDIKO einzeln freigegeben werden", "EINZELN FREIGEBEN"),
-    "group reaches other rooms": ("ist eine Lichtgruppe mit Lampen ohne Bereich oder in nicht erlaubten Räumen",
+    "group reaches other rooms": ("ist eine Gruppe mit Geräten ohne Bereich oder in nicht erlaubten Räumen",
                                   "GRUPPE GESPERRT"),
+    "scene reaches other rooms": ("ist eine Szene, die auch Geräte in nicht erlaubten Räumen schaltet", "SZENE GESPERRT"),
+    "secured scene": ("ist eine Szene mit einem Schloss, einem Tor oder einem gesperrten Gerät", "SZENE GESPERRT"),
+    "secured device": ("wird aus Sicherheitsgründen nicht per Sprache bewegt", "GESPERRT"),
     "not a direct entity": ("ist eine Gruppe und kann nicht verwendet werden", "GRUPPE GESPERRT"),
     "target area missing": ("ist in Home Assistant keinem Bereich zugeordnet", "BEREICH FEHLT"),
     "conflicting area assignment": ("hat einen anderen Bereich als das zugehörige Gerät", "BEREICH PRÜFEN"),
@@ -29,6 +32,9 @@ REASONS = {
     "no single setpoint": ("hat in dieser Betriebsart keinen einzelnen Sollwert", "KEIN SOLLWERT"),
     "setpoint outside limits": ("lässt diese Temperatur nicht zu", "GRENZE ERREICHT"),
     "thermostat cannot be switched": ("lässt sich nicht ein- und ausschalten", "NICHT SCHALTBAR"),
+    "unknown option": ("bietet diese Auswahl nicht an", "NICHT MÖGLICH"),
+    "not offered": ("kann das nicht", "NICHT MÖGLICH"),
+    "number outside limits": ("lässt diesen Wert nicht zu", "GRENZE ERREICHT"),
     "unknown preset": ("bietet diese Voreinstellung nicht an", "NICHT MÖGLICH"),
 }
 FALLBACK = ("hat das nicht angenommen", "")

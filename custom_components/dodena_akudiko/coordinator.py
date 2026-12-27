@@ -14,16 +14,21 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 
 from .const import (
     BEACON_LIST_NAME, BUSY_TIMEOUT, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME,
-    MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
+    MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, SECURED_COVERS, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
+from .device_actions import action
+from .dodena.values import duration, plain
 from .light_settings import LightSetting
-from .policy import Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id
+from .policy import (Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id,
+                     without_room)
 from .management import Management
 from .private_talk import RESTRICTED
 from .refusal import Refusal, refusal
 
 _LOGGER = logging.getLogger(__name__)
+WHOLE_HOUSE = "whole house"
+MOST_ENTITIES, MOST_OTHERS = 120, 10       # in one list for the language model
 ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
 # Events of a device that are handled, with their types
 EVENTS = {
@@ -114,13 +119,40 @@ class Coordinator:
         if not entity or entity.disabled_by or not state:
             raise Denied("unknown entity")
         device = dr.async_get(self.hass).async_get(entity.device_id) if entity.device_id else None
-        # Only groups of lights are expanded, all other nested targets are rejected.
+        # Only groups of lights, joined players and scenes are expanded, all other nested targets are rejected.
+        members = self.members(entity.domain, state)
         grouped = any(key in state.attributes for key in ("entity_id", "entity_ids", "members", "group_members"))
+        if entity.domain == "media_player":
+            grouped = bool(members) or "entity_id" in state.attributes
         device_area = dr.async_get_effective_area_id(self.hass, device) if device else None
         return Target(entity_id, entity.domain, entity.platform, entity.area_id, device_area,
                       device.id if device else None, state.state not in {"unknown", "unavailable"}, grouped,
                       bool(getattr(entity, "entity_category", None)),
-                      self.member_areas(entity_id) if grouped and entity.domain == "light" else frozenset())
+                      self.member_areas(entity_id) if grouped and entity.domain == "light" else
+                      frozenset(self.clear_area(member) for member in members),
+                      state.attributes.get("device_class"), entity.domain == "scene" and any(map(self.secured, members)))
+
+    def members(self, domain: str, state) -> list[str]:
+        """Other players that play the same, or everything that a scene changes."""
+        key = {"media_player": "group_members", "scene": "entity_id"}.get(domain)
+        found = state.attributes.get(key) if key else None
+        found = [found] if isinstance(found, str) else found
+        return [member for member in found or () if valid_entity_id(member) and member != state.entity_id]
+
+    def secured(self, entity_id: str) -> bool:
+        """Whether something must not be moved by voice, not even as a part of a scene."""
+        state, domain = self.hass.states.get(entity_id), entity_id.partition(".")[0]
+        entity = er.async_get(self.hass).async_get(entity_id)
+        return (domain in {"lock", "alarm_control_panel", "script", "automation"} or entity_id in self.options.get("blocked_entities", [])
+                or domain == "cover" and (state is None or state.attributes.get("device_class") in SECURED_COVERS)
+                or bool(entity and entity.device_id in self.options.get("pods", {})))
+
+    def without_room(self, entity_id: str) -> str | None:
+        """Marks an entity that belongs to the whole house and not to a room."""
+        try:
+            return WHOLE_HOUSE if without_room(self.options, self.target(entity_id)) else None
+        except Denied:
+            return None
 
     def member_areas(self, entity_id: str, above: frozenset[str] = frozenset()) -> frozenset[str | None]:
         """Areas of all lights in a group, including nested groups. None denies the group."""
@@ -158,11 +190,11 @@ class Coordinator:
         if (ranks := RESTRICTED.get(target.platform)) and self.management.private_talk.refusal(pod_id, ranks):
             raise Denied("restricted to certain persons")
         area = target.area or target.device_area
-        if not area or not ar.async_get(self.hass).async_get_area(area):
+        if not without_room(self.options, target) and (not area or not ar.async_get(self.hass).async_get_area(area)):
             raise Denied("target area missing")
         authorize(self.options, pod_id, target, write=write, local_only=local_only,
                   temporary_areas=self.management.authorized_areas(pod_id), own_areas=self.management.own_areas(pod_id))
-        if not local_only and not self.management.scope.allows(pod_id, entity_id, area):
+        if not local_only and not self.management.scope.allows(pod_id, entity_id, area, write):
             raise Denied("not the room of the request")
         if area in self.management.own_areas(pod_id) and area != self.verify_origin(pod_id):
             # The next person must not hear these values in the same talk.
@@ -170,29 +202,64 @@ class Coordinator:
         return self.hass.states.get(entity_id)
 
     def list_entities(self, pod_id: str | None) -> list[dict]:
+        """What the language model may use: for a command its rooms, for a question the whole house."""
         self.verify_origin(pod_id)
-        items = []
+        scope, items, others = self.management.scope, [], []
         for entity_id in sorted({e.entity_id for e in er.async_get(self.hass).entities.values()}):
             try:
                 state = self.require(pod_id, entity_id, write=False)
             except Denied:
                 continue
             target = self.target(entity_id)
-            area = ar.async_get(self.hass).async_get_area(target.area or target.device_area)
-            items.append({"entity_id": entity_id, "name": state.name,
-                          "area": area.name, "state": state.state})
+            area_id = target.area or target.device_area
+            near = scope.allows(pod_id, entity_id, area_id)
+            if not near and not scope.whole_house(pod_id):
+                continue
+            area = ar.async_get(self.hass).async_get_area(area_id) if area_id else None
+            item = {"entity_id": entity_id, "name": state.name, "area": area.name if area else "whole house", "state": state.state}
+            if meaning := self.management.meanings.of(entity_id):
+                item["state"] = meaning
+            elif state.domain == "binary_sensor":
+                item["state"] = self.management.personal_reminders.conditions.shown(state, state.state)
             if entity_id in self.light_switches:
-                items[-1]["used_as"] = "light"
-        return items
+                item["used_as"] = "light"
+            if near:
+                items.append(item)
+            else:
+                others.append({**item, "other_room": True})
+        # A long list costs time; what was named in the sentence comes first.
+        others.sort(key=lambda item: not scope.spoken(pod_id, item["name"]))
+        return items + others[:max(0, MOST_ENTITIES - len(items))]
+
+    def name_and_room(self, entity_id: object) -> str | None:
+        """For a question to the user, for example "Stehlampe im Raum Büro"."""
+        state = self.hass.states.get(entity_id) if valid_entity_id(entity_id) else None
+        area = ar.async_get(self.hass).async_get_area(self.clear_area(entity_id) or "") if state else None
+        return f"{plain(state.name)} im Raum {plain(area.name)}" if area else None
+
+    def other_rooms(self, pod_id: str) -> list[dict]:
+        """Devices of other rooms that were perhaps meant."""
+        areas, found = ar.async_get(self.hass), []
+        for entity_id, area_id in self.management.scope.elsewhere(pod_id).items():
+            try:
+                state = self.require(pod_id, entity_id, write=False)
+            except Denied:
+                continue
+            if area := areas.async_get_area(area_id):
+                found.append({"name": plain(state.name), "area": area.name})
+        return found[:MOST_OTHERS]
 
     def get_state(self, pod_id: str | None, entity_id: str) -> dict:
         state = self.require(pod_id, entity_id, write=False)
         # Do not expose arbitrary attributes or nested entity membership.
-        result = {"entity_id": entity_id, "state": state.state}
-        for key in ("temperature", "current_temperature", "unit_of_measurement", "brightness",
-                    "options", "min", "max", "step"):
+        result = {"entity_id": entity_id, "state": self.management.meanings.of(entity_id) or state.state}
+        for key in ("temperature", "current_temperature", "unit_of_measurement", "brightness", "options", "min", "max", "step",
+                    "current_position", "percentage", "volume_level", "source", "source_list", "media_title", "media_artist"):
             if key in state.attributes:
                 result[key] = state.attributes[key]
+        for key in ("media_title", "media_artist"):
+            if key in result:
+                result[key] = plain(result[key])          # comes from outside
         return result
 
     @asynccontextmanager
@@ -258,20 +325,21 @@ class Coordinator:
                 service = "set_temperature"
                 data["temperature"] = temperature(state.attributes, state.state, value=value, direction=direction)
             else:
-                raise Denied("unsupported operation")
+                service, further = action(domain, operation, value, state.attributes)
+                data |= further
             # No await between the final permission check and the HA service call.
             await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
 
     async def room_lights(self, pod_id: str | None, operation: str, room: str | None = None,
-                          context: Context | None = None) -> int:
-        """Switch all released lights of a room, by default the room of the pod."""
+                          context: Context | None = None, areas: set[str] | None = None) -> int:
+        """Switch all released lights of a room or of several areas, by default the room of the pod."""
         if operation not in {"turn_on", "turn_off"}:
             raise Denied("unsupported operation")
-        area = self.light_area(pod_id, room)
+        areas = self.meant_areas(pod_id, room, areas)
         async with self.turn(pod_id, wait=True):
             count = 0
             for domain in ("light", "switch"):
-                lights = [entity_id for entity_id in self.lights(area)
+                lights = [entity_id for area in sorted(areas) for entity_id in self.lights(area)
                           if entity_id.startswith(f"{domain}.") and self.permitted(pod_id, entity_id)]
                 if lights:
                     # No await between the final permission check and the HA service call.
@@ -280,24 +348,47 @@ class Coordinator:
                     count += len(lights)
         return count
 
-    def light_area(self, pod_id: str | None, room: str | None) -> str:
-        """Room of a request about light; without a name the room of the pod."""
-        area = self.verify_origin(pod_id)
+    async def room_covers(self, pod_id: str | None, operation: str, position: float | None = None, room: str | None = None,
+                          context: Context | None = None, areas: set[str] | None = None) -> int:
+        """Move all released covers of a room or of several areas; one that cannot do it is left out."""
+        count, reasons = 0, []
+        async with self.turn(pod_id, wait=True):
+            for area in sorted(self.meant_areas(pod_id, room, areas)):
+                for entity_id in self.entities_of("cover", area):
+                    try:
+                        state = self.require(pod_id, entity_id, write=True)
+                        service, data = action("cover", operation, position, state.attributes)
+                    except Denied as err:
+                        reasons.append(err)
+                        continue
+                    # No await between the final permission check and the HA service call.
+                    await self.hass.services.async_call("cover", service, {"entity_id": entity_id, **data},
+                                                        blocking=True, context=context)
+                    count += 1
+        if not count and reasons:
+            raise reasons[0]
+        return count
+
+    def meant_areas(self, pod_id: str | None, room: str | None, areas: set[str] | None = None) -> set[str]:
+        """Rooms of a request about lights or covers; without a name the room of the pod."""
+        origin, scope = self.verify_origin(pod_id), self.management.scope
         if room is not None:
-            area = self.area_by_name(room)
-        if not self.management.scope.room_allowed(pod_id, area):
+            areas = {self.area_by_name(room)}
+        elif not areas:
+            areas = (scope.understood(pod_id) or ({origin},))[0]
+        if not all(scope.room_allowed(pod_id, area) for area in areas):
             raise Denied("not the room of the request")
-        return area
+        return areas
 
     async def set_room_lights(self, pod_id: str | None, setting: LightSetting, room: str | None = None,
-                              context: Context | None = None) -> str | None:
+                              context: Context | None = None, areas: set[str] | None = None) -> str | None:
         """Brightness or color of all released lamps of a room that can do it; otherwise the reason as a sentence."""
-        area = self.light_area(pod_id, room)
+        areas = self.meant_areas(pod_id, room, areas)
         reasons = set()
         async with self.turn(pod_id, wait=True):
-            lamps = [entity_id for entity_id in self.lights(area) if self.permitted(pod_id, entity_id)]
+            lamps = [entity_id for area in sorted(areas) for entity_id in self.lights(area) if self.permitted(pod_id, entity_id)]
             if not lamps:
-                return self.light_problem(pod_id, room)
+                return self.light_problem(pod_id, room, areas)
             changed = False
             for entity_id in lamps:
                 state = self.hass.states.get(entity_id)
@@ -320,11 +411,10 @@ class Coordinator:
         return ROOM_LIGHT_REASONS[next((reason for reason in ROOM_LIGHT_REASONS if reason in reasons), "not dimmable")]
 
     def area_by_name(self, name: str) -> str:
-        wanted = name.strip().casefold()
-        found = [area.id for area in ar.async_get(self.hass).async_list_areas() if area.name.strip().casefold() == wanted]
-        if len(found) != 1:
+        area = self.management.scope.places.room(name)
+        if area is None:
             raise Denied("unknown room")
-        return found[0]
+        return area
 
     @property
     def light_switches(self) -> frozenset[str]:
@@ -366,10 +456,12 @@ class Coordinator:
                            "BEREICH PRÜFEN")
         return None
 
-    def light_problem(self, pod_id: str | None, room: str | None = None) -> str:
+    def light_problem(self, pod_id: str | None, room: str | None = None, areas: set[str] | None = None) -> str:
         """Why no light of a room can be switched, as a sentence."""
-        origin = self.verify_origin(pod_id)
-        area = origin if room is None else self.area_by_name(room)
+        origin, areas = self.verify_origin(pod_id), self.meant_areas(pod_id, room, areas)
+        if len(areas) > 1:
+            return Refusal("In diesen Räumen gibt es kein Licht, das ich schalten darf.", "KEIN LICHT")
+        area = next(iter(areas))
         if area != origin and area not in self.options.get("shared_areas", []):
             return Refusal("Dieser Raum ist für diesen AKUDIKO nicht freigegeben.", "RAUM GESPERRT")
         problems = {}
@@ -438,6 +530,9 @@ class Coordinator:
             if place.area and (room := location.area_name(place.area)):
                 return {**result, "room": room, "deck": place.deck, "unsure": place.unsure}
             return {**result, "place": "zuhause"}
+        if (last := presence.last(beacon)) and last.area and (room := location.area_name(last.area)):
+            ago = duration((self.management.anchors.clock() - last.at) / 60)
+            return {**result, "last_room": room, "last_received": f"vor {ago}"}
         return {**result, "place": presence.whereabouts(beacon)}
 
     async def deny_voice(self, pod_id: str | None, context: Context | None) -> None:

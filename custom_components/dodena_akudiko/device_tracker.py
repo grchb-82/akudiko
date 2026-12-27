@@ -62,13 +62,16 @@ class BeaconTracker(BaseScannerEntity):
             manufacturer="DODENA", model="Beacon", name=f"Beacon {label}")
         self.shown = self.contents()
 
-    def contents(self) -> tuple[bool | None, str, int | None, bool]:
-        """Presence, name of the room, deck and whether the room is doubtful."""
-        stay = self.presence.stays.get(self.label)
+    def contents(self) -> tuple[bool | None, str, int | None, bool, bool]:
+        """Presence, name of the room, deck, whether the room is doubtful and whether the beacon counts.
+
+        One that lies around says nothing about its person: it still tells its room, but no presence.
+        """
+        stay, counts = self.presence.stays.get(self.label), self.presence.m.movement.counts(self.label)
         if stay is None or not stay.present:
-            return (stay.present if stay else None), "", None, False
+            return (stay.present if stay and counts else None), "", None, False, counts
         room = self.presence.m.location.area_name(stay.area) if stay.area else ""
-        return True, room, stay.deck, bool(room) and stay.unsure
+        return True if counts else None, room, stay.deck, bool(room) and stay.unsure, counts
 
     @callback
     def publish(self) -> None:
@@ -85,10 +88,10 @@ class BeaconTracker(BaseScannerEntity):
     @property
     def state(self) -> str | None:
         """The person takes this state over and still counts as being at home."""
-        _, room, _, unsure = self.shown
-        return (f"{room} (unsicher)" if unsure else room) or super().state
+        present, room, _, unsure, _ = self.shown
+        return present and (f"{room} (unsicher)" if unsure else room) or super().state
 
     @property
     def extra_state_attributes(self) -> dict:
-        _, room, deck, unsure = self.shown
-        return {"room": room or None, "deck": deck, "unsure": unsure}
+        _, room, deck, unsure, counts = self.shown
+        return {"room": room or None, "deck": deck, "unsure": unsure, "counts": counts}

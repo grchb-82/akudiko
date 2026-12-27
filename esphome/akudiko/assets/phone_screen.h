@@ -12,9 +12,9 @@ class PhoneScreen : public Screen {
   void draw() {
     using akudiko_phone::Phase;
     const Phase phase = p_.phase();
-    const bool over = phase == Phase::finished || phase == Phase::failed || phase == Phase::choose || phase == Phase::loading;
+    const bool over = phase >= Phase::noting || phase == Phase::choose || phase == Phase::loading;
     frame(phase == Phase::failed ? red_palette : standard_palette, "IPHONE", clock(),
-          phase == Phase::finished ? "FERTIG" : over ? "ZURÜCK" : "ABBRUCH");
+          phase == Phase::finished ? "FERTIG" : p_.asks() ? "NEIN" : over ? "ZURÜCK" : "ABBRUCH");
     switch (phase) {
       case Phase::loading:
         heading("ANLERNEN");
@@ -29,6 +29,12 @@ class PhoneScreen : public Screen {
       case Phase::saving:
         heading(p_.name());
         words("REGISTRIERE");
+        return draw_bar(it_, *color_, 10);
+      case Phase::ask_place: return ask("ORT ZEIGEN?", "AUF DEN AKUDIKOS");
+      case Phase::ask_room: return ask("RAUM IN HA?", "MIT VERLAUF");
+      case Phase::noting:
+        heading(person());
+        words("MOMENT");
         return draw_bar(it_, *color_, 10);
       case Phase::finished:
         heading(person());
@@ -52,6 +58,12 @@ class PhoneScreen : public Screen {
     words(person());
     if (several) text(left, 160, font_.label, color_->detail, TextAlign::BASELINE_LEFT, "ANTIPPEN: ANDERE");
     hint(permission == Permission::needs_code ? "ERST CODE SAGEN" : permission == Permission::needs_beacon ? "BEACON FEHLT HIER" : "");
+  }
+  void ask(const char *question, const char *explanation) {
+    segment_labels("", "JA");
+    heading(person(), "GEKOPPELT");
+    words(question);
+    hint(explanation);
   }
   // The bar shows the time that is left.
   void invite(const std::string &title, const std::string &text, const std::string &advice) {

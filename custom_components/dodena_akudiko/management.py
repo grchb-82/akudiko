@@ -23,9 +23,13 @@ from .filter_comparison import FilterComparison
 from .greeting import Greeting
 from .history import History
 from .learning import LearningPlan
+from .lists import Lists
 from .location import Location
+from .meanings import Meanings
+from .movement import Movement
 from .nina import Nina
 from .outcome import Outcomes
+from .own_volume import OwnVolume
 from .personal_reminders import PersonalReminders
 from .phones import Phones
 from .policy import Denied
@@ -57,6 +61,7 @@ class Management:
         self.auth = Authorizations()
         self.location = Location(self)
         self.presence = Presence(self)
+        self.movement = Movement(self)
         self.weather = WeatherReport(self)
         self.calls = Calls(self)
         self.greeting = Greeting(self)
@@ -69,6 +74,9 @@ class Management:
         self.scope = Scope(self)
         self.outcomes = Outcomes()
         self.thermostats = Thermostats(self)
+        self.lists = Lists(self)
+        self.meanings = Meanings(self)
+        self.own_volume = OwnVolume(self)
         self.dodena = Dodena(self)
         self.history = History(self)
         self.calendar = FamilyCalendar(self)
@@ -284,6 +292,7 @@ class Management:
                             except Exception:
                                 _LOGGER.debug("Could not reconcile alert endpoint")
             await self._update_summaries()
+        self.movement.update()
         self.presence.update()
         await self.location.update()
         await self.weather.update()

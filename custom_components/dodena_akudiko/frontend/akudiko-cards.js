@@ -68,6 +68,12 @@ function el(tag, props = {}, ...children) {
   node.append(...children.filter((child) => child !== null && child !== undefined));
   return node;
 }
+/** Time since the last reception, for example "vor 12 min". */
+function ago(seconds) {
+  if (seconds < 120) return `vor ${seconds} s`;
+  return seconds < 7200 ? `vor ${Math.round(seconds / 60)} min` : `vor ${Math.round(seconds / 3600)} h`;
+}
+
 function svg(tag, props = {}, ...children) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [key, value] of Object.entries(props)) node.setAttribute(key, value);
@@ -229,9 +235,10 @@ class AkudikoLocationCard extends AkudikoCard {
   }
 
   content(beacon) {
-    const place = !beacon.received ? 'Kein Empfang'
+    const last = beacon.last && [beacon.last.room, beacon.last.deck !== null && `Deck ${beacon.last.deck}`].filter(Boolean).join(' · ');
+    const place = !beacon.received ? (last ? `Zuletzt ${last}` : 'Kein Empfang')
       : [beacon.room || 'Unbekannt', beacon.deck !== null && `Deck ${beacon.deck}`].filter(Boolean).join(' · ');
-    const note = !beacon.received ? '' : [beacon.unsure ? 'unsicher' : 'sicher', `vor ${beacon.age} s`,
+    const note = !beacon.received ? (last ? ago(beacon.last.age) : '') : [beacon.unsure ? 'unsicher' : 'sicher', `vor ${beacon.age} s`,
       beacon.range !== null && `${beacon.range.toLocaleString('de-DE')} m entfernt`].filter(Boolean).join(' · ');
     const picture = this.view === 'list' ? this.list(beacon)
       : !this.data.width ? el('div', { class: 'empty' }, 'Keine Räume eingetragen') : this.view === 'map' ? this.map(beacon) : this.cube(beacon);

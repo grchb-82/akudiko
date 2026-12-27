@@ -94,12 +94,12 @@ class Calls:
 
     def pod_next_to(self, labels) -> str | None:
         """Pod that receives one of these beacons strongest, otherwise the one that received it last."""
-        return self.strongest(labels) or self.m.anchors.latest_anchor(labels, self.c.options.get("pods", {}))
+        return self.strongest(labels) or self.m.anchors.latest_anchor(self.m.movement.current(labels), self.c.options.get("pods", {}))
 
     def strongest(self, labels) -> str | None:
         """Pod that receives one of these beacons strongest at the moment."""
         levels = {}
-        for label in labels:
+        for label in self.m.movement.current(labels):
             for sample in self.m.anchors.fresh(label):
                 if sample.anchor in self.c.options.get("pods", {}):
                     level = sample.rssi + sample.offset
@@ -114,7 +114,7 @@ class Calls:
         """Person closest to the calling pod, otherwise the room of the pod."""
         closest = None
         for name, labels in self.persons().items():
-            for label in labels:
+            for label in self.m.movement.current(labels):
                 for sample in self.m.anchors.fresh(label):
                     level = sample.rssi + sample.offset
                     if sample.anchor == pod and (closest is None or level > closest[0]):

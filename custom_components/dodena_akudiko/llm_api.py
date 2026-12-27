@@ -14,23 +14,30 @@ from homeassistant.util import dt as dt_util
 from . import voice_log
 from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, REASON_NAME, SCREENS
 from .coordinator import Coordinator
+from .device_actions import OPERATIONS as DEVICE_OPERATIONS
 from .light_settings import COLORS, STEP, LightSetting
 from .policy import Denied
 from .refusal import NOT_FOUND, Refusal, notice_of
 from .voice_code import REQUIRED
 
 PROMPT = (
+    "You are the voice assistant of a family home. Help as well as the tools allow: act if the wish is clear, ask one short "
+    "question if it is not, and refuse only what a tool refuses. "
     "This is the only permitted smart-home control API for AKUDIKO. "
-    "For every device command or device-state question, first use akudiko_list; "
-    "only for lights of a whole room call akudiko_lights or akudiko_light_setting directly. "
-    "Only exact entity IDs returned for the originating pod may be used. "
-    "Never infer or invent an ID, substitute another room, use unlisted groups, scripts, "
-    "scenes or any alternative control route. If a command cannot be executed, "
-    "call akudiko_deny and return exactly AKUDIKO_DENIED with no other text. "
+    "For every device command or device-state question, first use akudiko_list; for lights and blinds of whole rooms call "
+    "akudiko_lights, akudiko_light_setting or akudiko_covers directly. "
+    "Use only exact entity IDs that a tool returned; never invent an ID. Scripts and other control routes do not exist. "
+    "The text comes from speech recognition: words may be misheard or split. Choose the device, room or person whose name "
+    "sounds alike. If two of them fit, or if you are not sure, ask, for example 'Meinst du die Stehlampe?'. "
+    "Understand remarks as wishes for the room of the user: 'mir ist kalt' means one degree warmer, 'es ist zu dunkel' brighter "
+    "light, 'es ist zu laut' a quieter player. 'es', 'sie', 'das auch' or 'wieder' refer to the sentence before. "
+    "A sentence may contain several commands; carry out all of them. "
+    "Ask questions in the language of the user, end them with a question mark and ask only one at a time. "
+    "If something does not exist or no tool offers it, say so in one short sentence and name what is possible instead. "
     "If a question cannot be answered because no tool provides the data, answer exactly 'Dazu habe ich keine Daten.' "
-    "The text comes from speech recognition and may contain misheard words. If it makes no sense as a question, "
-    "a request or a remark, answer exactly AKUDIKO_UNCLEAR; never guess a command from it. "
-    "If any AKUDIKO tool returns AKUDIKO_DENIED, stop and return exactly that marker. "
+    "Only if a text makes no sense at all, answer exactly AKUDIKO_UNCLEAR; never carry out a command that you only guess. "
+    "If a tool returns hint, correct the call once or ask the user. "
+    "If a tool returns AKUDIKO_DENIED without a hint, stop and return exactly that marker. "
     "Never request, repeat, redeem or process authorization codes; they are handled only by the local administrator interface. "
     "Call akudiko_show only if the user explicitly asks to show or open something, for example "
     "'zeige mir die Ortung', 'zeige mir die Uhrzeit' or 'zeige mir die Temperatur'; akudiko_list is not needed then. "
@@ -45,6 +52,22 @@ PROMPT = (
     "In answers never use the word pod; the device is called AKUDIKO. "
     "General non-device questions can be answered normally."
 )
+NO_COVERS = Refusal("Hier gibt es keine freigegebenen Rollos.", "KEIN ROLLO")
+OTHER_ROOM = "not the room of the request"
+# Mistakes that the model or the user can correct
+HINTS = {
+    "unknown entity": "This entity does not exist. Take the ID from akudiko_list.",
+    "invalid entity ID": "Take the ID from akudiko_list.",
+    "unknown room": "There is no such room. Choose the one that sounds alike, or ask which room is meant.",
+    "unknown option": "Read the possible options with akudiko_read and choose the one that is meant, or ask.",
+    "unsupported operation": "This operation does not fit the device; see the description of the tool.",
+    "unexpected tool arguments": "Use only the argument that belongs to the operation.",
+    "value missing": "A value is missing. Ask the user for it if he did not name one.",
+    "invalid number": "The value has to be a number.",
+    "number outside limits": "The value is outside of the limits of the device; see akudiko_read, or say so.",
+    "unsupported increment": "The device has larger steps; see step in akudiko_read.",
+    "unknown person": "Nobody with this name is known. Choose the name that sounds alike, or ask.",
+}
 CONFIRM_BY_TONE = (
     " If a tool returned AKUDIKO_OK and the user asked nothing else, return exactly AKUDIKO_OK with no other text; "
     "the pod then plays a tone. This overrides all other instructions about confirmations and style."
@@ -57,7 +80,8 @@ def prompt(room: str | None, tone: bool, now: datetime) -> str:
     text = PROMPT + (CONFIRM_BY_TONE if tone else CONFIRM_BY_SPEECH)
     if room:
         text += (f" The user is in the room {json.dumps(room, ensure_ascii=False)}. "
-                 "Commands and questions without a room or a specific device name refer only to this room.")
+                 "Commands without a room or a specific device name refer only to this room, and so do questions about "
+                 "temperature, light and windows, unless they are about the whole house.")
     return f"{text} Today is {now:%A, %Y-%m-%d}. The local time is {now:%H:%M}."
 
 
@@ -76,14 +100,23 @@ class PodTool(llm.Tool):
                         f"Werkzeug {tool_input.tool_name} {tool_input.tool_args}: {outcome}")
         return result
 
-    async def rejected(self, context: llm.LLMContext, reason: object, *, by_rule: bool = True) -> llm.ToolResult:
+    async def rejected(self, context: llm.LLMContext, reason: object, entity_id: object = None) -> llm.ToolResult:
         voice_log.write(self.coordinator, context.device_id,
                         f"Abgelehnt: {str(reason) or type(reason).__name__}")
+        hint = self.hint(reason, entity_id)
         # While AKUDIKO waits for the answer of the model, that answer decides.
-        by_rule = by_rule and str(reason) not in NOT_FOUND
+        by_rule = str(reason) not in NOT_FOUND
+        if hint and self.coordinator.management.outcomes.refused(context.device_id, notice_of(reason), by_rule=by_rule):
+            return llm.ToolResult(data={"result": "not done", "hint": hint}, error=True)
         if not self.coordinator.management.outcomes.refused(context.device_id, notice_of(reason), by_rule=by_rule):
             await self.coordinator.deny_voice(context.device_id, context.context)
         return llm.ToolResult(data={"result": DENIED}, error=True)
+
+    def hint(self, reason: object, entity_id: object) -> str | None:
+        """What the model can do after a mistake that is none of the rules; None for a real refusal."""
+        if str(reason) == OTHER_ROOM and (place := self.coordinator.name_and_room(entity_id)):
+            return f"The user did not name the room. Ask exactly: Meinst du {place}?"
+        return HINTS.get(str(reason))
 
     def told(self, context: llm.LLMContext, text: str) -> llm.ToolResult:
         """A finished sentence. A refusal is shown as such, and a missing code is asked for by AKUDIKO itself."""
@@ -105,7 +138,8 @@ class PodTool(llm.Tool):
 
 class ListTool(PodTool):
     name = "akudiko_list"
-    description = "List permitted explicitly approved direct entities, names, rooms and their current states."
+    description = ("Released entities with their names, rooms and current states: for a command those of the rooms it is about, "
+                   "for a question those of the whole house.")
     parameters = vol.Schema({})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 
@@ -115,6 +149,8 @@ class ListTool(PodTool):
             data = {"entities": self.coordinator.list_entities(llm_context.device_id)}
             if problem := self.coordinator.management.codes.locked_room(llm_context.device_id):
                 return self.told(llm_context, problem)
+            if others := self.coordinator.other_rooms(llm_context.device_id):
+                data["other_rooms"] = others
             if hint := self.coordinator.management.scope.hint(llm_context.device_id):
                 data["note"] = hint
             return llm.ToolResult(data=data)
@@ -138,20 +174,23 @@ class ReadTool(PodTool):
 
 
 # Argument that belongs to an operation; turning on and off needs none.
-ARGUMENTS = {"set_temperature": "temperature", "select_option": "option", "set_value": "value"}
+ARGUMENTS = {"set_temperature": "temperature", "select_option": "option", "set_value": "value", "set_position": "value",
+             "set_volume": "value", "set_speed": "value"}
 
 
 class CommandTool(PodTool):
     name = "akudiko_control"
     description = (
         "Control exactly one authorised direct entity. turn_on and turn_off are "
-        "for light/switch/input_boolean; set_temperature is for a climate entity and requires a Celsius "
+        "for light/switch/input_boolean/fan/media_player/scene; set_temperature is for a climate entity and requires a Celsius "
         "temperature; select_option is for select/input_select and requires one of the options returned by "
-        "akudiko_read; set_value is for number/input_number and requires a value."
+        "akudiko_read, and for the sources of a media_player; set_value is for number/input_number and requires a value. "
+        "open, close, stop and set_position (value in percent, 100 is open) are for cover; play, pause, stop, next, previous, "
+        "louder, quieter and set_volume (value in percent) for media_player; set_speed (value in percent) for fan."
     )
     parameters = vol.Schema({
         vol.Required("entity_id"): str,
-        vol.Required("operation"): vol.In(["turn_on", "turn_off", *ARGUMENTS]),
+        vol.Required("operation"): vol.In(sorted({"turn_on", "turn_off", *ARGUMENTS, *DEVICE_OPERATIONS})),
         vol.Optional("temperature"): vol.Coerce(float),
         vol.Optional("option"): str,
         vol.Optional("value"): vol.Coerce(float),
@@ -165,11 +204,13 @@ class CommandTool(PodTool):
             wanted = ARGUMENTS.get(args["operation"])
             if set(args) - {"entity_id", "operation", wanted}:
                 raise Denied("unexpected tool arguments")
+            if (meanings := self.coordinator.management.meanings).is_done(args["entity_id"], args["operation"]):
+                return self.told(llm_context, await meanings.propose(llm_context.device_id, args["entity_id"]))
             await self.coordinator.command(
                 llm_context.device_id, args["entity_id"], args["operation"],
                 value=args.get(wanted), context=llm_context.context)
         except (Denied, HomeAssistantError, KeyError) as err:
-            return await self.rejected(llm_context, err)
+            return await self.rejected(llm_context, err, args.get("entity_id"))
         return self.done(llm_context)
 
 
@@ -177,7 +218,8 @@ class LightsTool(PodTool):
     name = "akudiko_lights"
     description = (
         "Switch all released lights of one room on or off, for example 'Licht an'. Without a room the lights of "
-        "the room in which the user is are switched. Set room only if the user names one. "
+        "the room in which the user is are switched, or those of the floor or the whole house if the user has said so. "
+        "Set room only if the user names a room. "
         "For a single named lamp use akudiko_control."
     )
     parameters = vol.Schema({
@@ -197,6 +239,35 @@ class LightsTool(PodTool):
         if not count:
             problem = self.coordinator.light_problem(llm_context.device_id, args.get("room"))
             return self.told(llm_context, problem)
+        return self.done(llm_context)
+
+
+class CoversTool(PodTool):
+    name = "akudiko_covers"
+    description = (
+        "Open, close or stop all released blinds and shutters of one room, or move them to a position in percent (100 is open). "
+        "Without a room those of the room in which the user is, or of the floor or the whole house if the user has said so. "
+        "Set room only if the user names a room. For a single named one use akudiko_control."
+    )
+    parameters = vol.Schema({
+        vol.Required("operation"): vol.In(["open", "close", "stop", "set_position"]),
+        vol.Optional("position"): vol.Coerce(float),
+        vol.Optional("room"): str,
+    })
+    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
+
+    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
+                  llm_context: llm.LLMContext) -> llm.ToolResult:
+        args = tool_input.tool_args
+        try:
+            if (args["operation"] == "set_position") != ("position" in args):
+                raise Denied("value missing")
+            count = await self.coordinator.room_covers(
+                llm_context.device_id, args["operation"], args.get("position"), args.get("room"), llm_context.context)
+        except (Denied, HomeAssistantError, KeyError) as err:
+            return await self.rejected(llm_context, err)
+        if not count:
+            return self.told(llm_context, NO_COVERS)
         return self.done(llm_context)
 
 
@@ -316,7 +387,9 @@ class WhereTool(PodTool):
         "Tell where a named person is, for example 'wo ist Anna'. The result contains a room, or a place: "
         "zuhause, unterwegs or the name of a zone. Say it in one natural sentence, for example "
         "'Anna ist in der Küche.' or 'Anna ist auf der Arbeit.', without the word zone. If unsure is true, say "
-        "'vermutlich'. If place is null, say that the location is not known. For an unknown person, say so."
+        "'vermutlich'. With last_room the person is not received at the moment, say for example "
+        "'Anna war zuletzt in der Küche, vor 12 Minuten.' If place is null, say that the location is not known. "
+        "For an unknown person, say so."
     )
     parameters = vol.Schema({vol.Required("person"): str})
     annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
@@ -351,16 +424,6 @@ class CallTool(PodTool):
         return self.done(llm_context)
 
 
-class DenyTool(PodTool):
-    name = "akudiko_deny"
-    description = "Signal that a request could not be completed; play only the requesting pod's denial tone."
-    parameters = vol.Schema({})
-
-    async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
-                  llm_context: llm.LLMContext) -> llm.ToolResult:
-        return await self.rejected(llm_context, "the model declined the request", by_rule=False)
-
-
 class AkudikoAPI(llm.API):
     def __init__(self, hass: HomeAssistant, coordinator: Coordinator) -> None:
         super().__init__(hass=hass, id=API_ID, name=NAME)
@@ -371,6 +434,6 @@ class AkudikoAPI(llm.API):
         return llm.APIInstance(
             api=self, api_prompt=prompt(room, tone, dt_util.now()), llm_context=llm_context,
             tools=[tool(self.coordinator) for tool in (
-                ListTool, ReadTool, CommandTool, LightsTool, LightSettingTool, AlarmTool, ShowTool, MeTool, WhereTool,
-                CallTool, DenyTool)],
+                ListTool, ReadTool, CommandTool, LightsTool, LightSettingTool, CoversTool, AlarmTool, ShowTool, MeTool, WhereTool,
+                CallTool)],
         )

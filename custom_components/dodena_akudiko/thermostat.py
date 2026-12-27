@@ -127,6 +127,26 @@ class Thermostats:
             return self.explain(entity_id, "")
         return CONFIRMED
 
+    async def change(self, pod: str, degrees: float, room: str | None = None, context: Context | None = None) -> str | None:
+        """Raise or lower the setpoint; the new one is told, because nobody has named it. None if the heating is off."""
+        entity_id, problem = self.of_room(pod, room)
+        if entity_id is None:
+            return problem
+        state = self.c.hass.states.get(entity_id)
+        present = state.attributes.get("temperature")
+        if state.state == "off":
+            return None
+        if not isinstance(present, (int, float)):
+            return self.explain(entity_id, "no single setpoint")
+        step = setpoint_step(state.attributes)
+        wanted = present + max(1, round(abs(degrees) / step)) * step * (1 if degrees > 0 else -1)
+        lower, upper = setpoint_limits(state.attributes)
+        wanted = max(lower, min(upper, wanted))
+        if wanted == present:
+            return self.explain(entity_id, "setpoint outside limits")
+        reply = await self.control(pod, "set_temperature", round(wanted, 2), room, context)
+        return f"Heizung auf {spoken(wanted)} Grad." if reply == CONFIRMED else reply
+
     def status(self, pod: str, room: str | None = None) -> dict:
         """Values for the language model."""
         entity_id, problem = self.of_room(pod, room)
