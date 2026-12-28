@@ -180,12 +180,12 @@ inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10)
 }
 
 // ---- View selection -----------------------------------------------------------
-constexpr int pages = 12;  // the first views are the pages
+constexpr int pages = 13;  // the first views are the pages
 enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about, warnings, learning, calendar,
-                  camera, voice, authorization, red_alert, yellow_alert, wake_alarm,
+                  camera, radio, voice, authorization, red_alert, yellow_alert, wake_alarm,
                   startup, denied, connection };
 // All pages in the swipe order. Clock and about, which leads to the settings, cannot be hidden.
-constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 10, 11, 4, 2, 7};
+constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 10, 11, 12, 4, 2, 7};
 constexpr uint32_t never_hidden = 1u << 0 | 1u << 7;
 inline int order_index(int page) {
   for (int i = 0; i < pages; ++i)

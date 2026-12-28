@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.2"  # as in manifest.json
+VERSION = "0.7.3"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -37,8 +37,9 @@ SCREEN_NAME = "AKUDIKO Bildschirm"
 # Options of the pod's select entity, in the order of its pages.
 LOCATION_SCREEN = "Ortung"
 CAMERA_SCREEN = "Kamera"
+RADIO_SCREEN = "Radio"
 SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Warnungen", "Mathemarch", "Kalender",
-           CAMERA_SCREEN, "Anker", "Mikrofontest", "Über")
+           CAMERA_SCREEN, RADIO_SCREEN, "Anker", "Mikrofontest", "Über")
 DENIED = "AKUDIKO_DENIED"
 UNCLEAR = "AKUDIKO_UNCLEAR"                 # only from the language model, never sent to a device
 CONFIRMED = "AKUDIKO_OK"
@@ -76,6 +77,13 @@ BATTLE_SHIP_NAME = "AKUDIKO Gefecht Schiff"
 DESIGN_NAME = "AKUDIKO Design"
 CAMERA_VIEW_NAME = "AKUDIKO Kamera Ansicht"
 CAMERA_TARGET_NAME = "AKUDIKO Kamera Ziel"
+RADIO_OPTION = "radio"                     # search terms, exclusions and where to look
+RADIO_PLAYER = "Radio"
+RADIO_NAME = "AKUDIKO Radio"
+RADIO_TERMS_NAME = "AKUDIKO Radio Begriffe"
+RADIO_CHOICE_NAME = "AKUDIKO Radio Auswahl"
+RADIO_KEYS_NAME = "AKUDIKO Radio Taste"
+RADIO_KEYS = frozenset({"play", "stop", "next", "previous", "ended"})
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts, locks, alarm panels,
 # groups, device/area targets, configuration or administrative APIs.

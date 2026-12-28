@@ -39,6 +39,7 @@
           "wake_word": "Wake word \"Hey Akudiko\"",
           "doorbell": "Doorbell",
           "camera": "Cameras",
+          "radio": "Radio",
           "night": "End night mode by daylight"
         }
       },
@@ -337,6 +338,28 @@
           "pods": "Without a selection the camera is shown nowhere."
         }
       },
+      "radio": {
+        "title": "Radio",
+        "description": "Of all stations of the integration \"Radio Browser\", those are offered whose name contains one of the search terms. Upper and lower case and spaces do not matter. The stations that were found are shown before anything is stored.",
+        "data": {
+          "terms": "Search terms",
+          "exclude": "Exclude",
+          "source": "Search in"
+        },
+        "data_description": {
+          "terms": "Separate several terms with commas, for example SWR, Regenbogen. A single term can be chosen on the AKUDIKO.",
+          "exclude": "Stations with one of these terms in their name are left out.",
+          "source": "\"Nearby\" are stations within 100 km of the location of Home Assistant."
+        }
+      },
+      "radio_found": {
+        "title": "Stations found",
+        "description": "{count} stations: {stations}",
+        "menu_options": {
+          "radio_save": "Save",
+          "radio": "Change the search"
+        }
+      },
       "meaning": {
         "title": "Meaning of on and off",
         "description": "For helpers and switches whose state means something, for example whether a tablet was taken. AKUDIKO then answers in these words and tells the time.",
@@ -390,7 +413,9 @@
       "calendar_not_chosen": "The calendar for new appointments must also be chosen for reading.",
       "meaning_missing": "Please enter both meanings.",
       "meaning_read_only": "This sensor cannot be switched.",
-      "camera_name": "Please enter a name."
+      "camera_name": "Please enter a name.",
+      "radio_terms": "Please enter at least one search term, at most 200 characters in total.",
+      "radio_search": "The stations could not be loaded. Is the integration \"Radio Browser\" set up, and is a country set in Home Assistant?"
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",
@@ -434,6 +459,12 @@
         "none": "No, only ask",
         "on": "Yes, “on” means done",
         "off": "Yes, “off” means done"
+      }
+    },
+    "radio_source": {
+      "options": {
+        "local": "Nearby",
+        "country": "Whole country"
       }
     }
   },

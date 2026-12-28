@@ -10,13 +10,13 @@
 namespace akudiko_settings {
 
 enum class Item { voice_volume, alarm_volume, brightness, design, wake_word, language, cutoff, okay_cutoff, training,
-                  noise_filter, comparison, phone, doorbell, screens };
-constexpr int item_count = 14;
+                  noise_filter, comparison, phone, doorbell, radio, screens };
+constexpr int item_count = 15;
 constexpr uint32_t idle_time = 30000;  // ms without a touch until the menu closes
 
 // Names of the pages in the order of akudiko_lcars::page_order.
 constexpr const char *page_names[] = {"UHR", "RAUMKLIMA", "WECKER", "ORTUNG", "WETTER",
-                                      "WARNUNGEN", "MATHEMARCH", "KALENDER", "KAMERA", "ANKER", "MIKROFONTEST", "ÜBER"};
+                                      "WARNUNGEN", "MATHEMARCH", "KALENDER", "KAMERA", "RADIO", "ANKER", "MIKROFONTEST", "ÜBER"};
 static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages);
 
 // Options of the entity "AKUDIKO Design", in the order of akudiko_skin::Skin.
@@ -29,6 +29,7 @@ struct Values {
   std::string wake_word, language, noise_filter;
   int design{0};       // position in design_names
   uint32_t hidden{0};  // bit per hidden page
+  std::string radio;   // search term, empty for all
 };
 
 class Menu {

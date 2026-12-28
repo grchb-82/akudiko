@@ -50,6 +50,10 @@ class SettingsScreen : public Screen {
         title("KLINGEL");
         words("ANLERNEN");
         return hint("ÄNDERN: ÖFFNEN");
+      case Item::radio:
+        title("RADIO");
+        words(v_.radio.empty() ? "ALLE SENDER" : reduced ? v_.radio : upper(v_.radio));
+        return hint("ÄNDERN: NÄCHSTE");
       case Item::screens:
         title("ANZEIGE");
         words("SCREENS");

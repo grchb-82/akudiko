@@ -28,6 +28,7 @@ from .management import LABEL, MAC
 from .nina import ANNOUNCE_FROM
 from .person_steps import PersonSteps
 from .phones import parse_key
+from .radio_steps import RadioSteps
 from .wake_word_steps import WakeWordSteps
 
 NEW_BEACON = "new"
@@ -90,13 +91,13 @@ class AkudikoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return AkudikoOptionsFlow()
 
 
-class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps, MeaningSteps, config_entries.OptionsFlow):
+class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps, RadioSteps, MeaningSteps, config_entries.OptionsFlow):
     @property
     def current(self):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "calendar", "reminder", "wake_word", "doorbell", "camera", "night", "dashboard"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "calendar", "reminder", "wake_word", "doorbell", "camera", "radio", "night", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}

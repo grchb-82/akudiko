@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.1**
-- Home Assistant custom integration: **0.7.2**
+- ESPHome desktop firmware: **0.7.3**
+- Home Assistant custom integration: **0.7.3**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -228,7 +228,7 @@ Hat ein Raum kein Thermostat, schalten „Heizung an“ und „Heizung aus“ di
 |---|---|
 | „Rollos runter“, „Rollo im Bad hoch“, „Rollos stopp“ | Alle freigegebenen Rollos des Raums |
 | „Rollos auf 30 Prozent“ | Position; 100 Prozent ist offen |
-| „Mach lauter“, „Leiser“ | Läuft im Raum Musik oder der Fernseher, ist dessen Lautstärke gemeint, sonst die Stimme von AKUDIKO |
+| „Mach lauter“, „Leiser“ | Läuft auf diesem AKUDIKO das Radio (Abschnitt 22) oder im Raum Musik oder der Fernseher, ist dessen Lautstärke gemeint, sonst die Stimme von AKUDIKO |
 | „Lautstärke auf 60 Prozent“ | Stimme von AKUDIKO, Werte wie bei „Lautsprecher“ in Home Assistant (Abschnitt 6) |
 | „Mach den Fernseher aus“, „Pause“, „Schalte auf ARD“ | Freigegebenes Gerät, über das Sprachmodell |
 | „Setz Milch auf die Einkaufsliste“, „Was steht auf der Einkaufsliste?“ | Freigegebene Liste, über das Sprachmodell |
@@ -259,7 +259,7 @@ Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und
 
 ### Ansichten per Sprache öffnen
 
-„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
+„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Radio, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
 
 Fehlt nach „Zeige mir“ das Ziel, fragt AKUDIKO „Was soll ich zeigen?“. Kennt die Firmware eines AKUDIKO eine Ansicht noch nicht, sagt er, dass er dafür eine neuere Firmware braucht.
 
@@ -306,12 +306,12 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.1
+### Auf 0.7.3
 
 1. **Integration:** in HACS aktualisieren und Home Assistant neu starten.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 
-Die Zielerfassung (Abschnitt 21) startet erst, wenn beides aktualisiert ist.
+Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.
 
 Kommt das Update von einer Version vor 0.6.2, zuerst den folgenden Absatz beachten.
 
@@ -410,6 +410,7 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 | Mathemarch | Lernzeit heute, offene Aufgaben und nächste Klassenarbeit je Kind; WEITER zeigt das nächste, hoch oder runter wischen den Lernplan, siehe Abschnitt 13 |
 | Kalender | Termine von heute und der nächsten sieben Tage, siehe Abschnitt 16 |
 | Kamera | Livebild der freigegebenen Kameras, siehe Abschnitt 19 |
+| Radio | Sender, Pegel und Lautstärke; hoch oder runter wischen wechselt den Sender, siehe Abschnitt 22 |
 | Anker | Empfang der Beacons an diesem Gerät; anfangs ausgeblendet |
 | Mikrofontest | Aufnahme und Wiedergabe zum Prüfen; anfangs ausgeblendet |
 | Über | Firmwareversion und ESPHome-Version; MENÜ öffnet die Einstellungen |
@@ -467,6 +468,7 @@ In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **
 | Filtertest | ÄNDERN öffnet den Vergleich der Rauschfilter, siehe „Tonfilter“ |
 | iPhone | ÄNDERN öffnet „iPhone anlernen“, siehe Abschnitt 9 |
 | Klingel | ÄNDERN öffnet „Klingel anlernen“, siehe Abschnitt 18 |
+| Radio | Alle Sender oder nur die eines Suchbegriffs, siehe Abschnitt 22 |
 | Screens | ÄNDERN öffnet die Liste der Ansichten und schaltet dort jede ein oder aus |
 
 Uhr und Über lassen sich nicht ausblenden. Die Auswahl gilt je Gerät und bleibt nach einem Neustart erhalten.
@@ -1096,6 +1098,50 @@ AKUDIKO beantwortet Fragen zu allem, was im Energiedashboard von Home Assistant 
 - Alarm, Wecker, Klingel und Anruf beenden das Spiel sofort, ebenso drei Minuten ohne Befehl. Im Night Mode startet es nicht.
 - Die Lautstärke der Effekte steht unter „AKUDIKO Gefecht Lautstaerke“.
 
-## 22. Der Name AKUDIKO
+## 22. Radio
+
+AKUDIKO spielt Radiosender aus dem Internet. Die Sender kommen aus der Integration „Radio Browser“ von Home Assistant, sie muss eingerichtet sein.
+
+### Sender auswählen
+
+In den AKUDIKO-Optionen **Radio** öffnen:
+
+| Feld | Bedeutung |
+|---|---|
+| Suchbegriffe | Angeboten werden die Sender, deren Name einen der Begriffe enthält. Mehrere mit Komma trennen, z. B. `SWR, Regenbogen`. Vorgabe ist `SWR` |
+| Ausschließen | Sender mit einem dieser Begriffe werden weggelassen |
+| Suchen in | „In der Nähe“ (100 km um den Standort von Home Assistant) oder das ganze Land |
+
+Groß- und Kleinschreibung und Leerzeichen spielen keine Rolle. Vor dem Speichern zeigt AKUDIKO die gefundenen Sender. Gleiche Namen erscheinen nur einmal, höchstens 60 Sender insgesamt. Bei mehreren Begriffen lässt sich an jedem AKUDIKO unter **Über → MENÜ → RADIO** einer davon wählen; das gilt nach spätestens zehn Sekunden.
+
+### Bedienung
+
+| Am Display | Gesagt | Wirkung |
+|---|---|---|
+| START, STOPP oder Tippen auf die Mitte | „Radio an“, „Radio aus“ | Zuletzt gewählter Sender |
+| | „Spiele SWR3“, „SWR Kultur“ | Bestimmter Sender |
+| WEITER, nach oben oder unten wischen | „Nächster Sender“, „Vorheriger Sender“ | Sender wechseln |
+| LAUTER, LEISER | „Lauter“, „Radio auf 30 Prozent“ | Nur die Lautstärke des Radios |
+| | „Welcher Sender läuft?“, „Welche Sender gibt es?“ | Gesprochene Antwort |
+
+Zur Seite wischen wechselt die Ansicht, das Radio läuft weiter. Die Balken folgen dem Ton, links die tiefen und rechts die hohen Töne. Die Linie darunter zeigt alle Sender, der große Punkt den aktuellen.
+
+In Home Assistant hat jeder AKUDIKO dafür den Player „Radio“ mit eigener Lautstärke. Bei 100 % ist das Radio so laut wie die Stimme von AKUDIKO.
+
+### Was Vorrang hat
+
+- **Wecker, gelber und roter Alarm** beenden das Radio. Läuft auf „Lautsprecher“ etwas länger als 20 Sekunden, beenden sie auch das.
+- **Sprachdialog, Durchsagen, Erinnerungen, Signaltöne und Anrufe** schalten es nur kurz stumm, danach geht es weiter.
+- Das Aktivierungswort bleibt bei laufendem Radio aktiv. Je lauter das Radio ist, desto näher muss man am AKUDIKO sprechen.
+- **Haustürklingel:** Während das Radio läuft, erkennt dieser AKUDIKO den Klang der Klingel nicht. Andere AKUDIKOs erkennen ihn weiterhin.
+
+### Gut zu wissen
+
+- Reißt ein Sender ab, startet ihn AKUDIKO von selbst wieder, höchstens fünfmal in zehn Minuten.
+- RADIO BROWSER FEHLT bedeutet, dass die Integration nicht eingerichtet ist. Bei KEINE VERBINDUNG waren die Sender nicht abrufbar, oder in Home Assistant ist kein Land eingestellt; AKUDIKO versucht es alle fünf Minuten erneut.
+- Home Assistant ruft den Sender ab und wandelt ihn für den AKUDIKO um. Radio Browser zählt dabei jeden Start eines Senders.
+- Titel und Interpret werden nicht angezeigt.
+
+## 23. Der Name AKUDIKO
 
 AKUDIKO ist ein Kunstwort aus dem Griechischen: ακούω (akoúo, „hören“) und δεικ- (deik-, Wortstamm von „zeigen“).

@@ -15,7 +15,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from .const import (
     BATTLE_KEYS, BATTLE_KEYS_NAME, BEACON_LIST_NAME, BUSY_TIMEOUT, CAMERA_SCREEN, CAMERA_TARGET_NAME, CAMERA_VIEW_NAME, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME,
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, SECURED_COVERS, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
-    LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
+    LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, RADIO_KEYS, RADIO_KEYS_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
 from .device_actions import action
 from .dodena.values import duration, plain
@@ -34,7 +34,7 @@ ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
 # Events of a device that are handled, with their types
 EVENTS = {
     REQUEST_NAME: CLIMATE_REQUESTS, ALARM_REQUEST_NAME: {"ring"}, DOORBELL_NAME: {"ring", "test"},
-    TRAINING_NAME: {"begin", "end", "compare", "phone"}, BATTLE_KEYS_NAME: BATTLE_KEYS,
+    TRAINING_NAME: {"begin", "end", "compare", "phone"}, BATTLE_KEYS_NAME: BATTLE_KEYS, RADIO_KEYS_NAME: RADIO_KEYS,
 }
 # Why no lamp of a room was changed
 ROOM_LIGHT_REASONS = {
@@ -661,7 +661,9 @@ class Coordinator:
             return
         key = (pod_id, original_name)
         last = self.last_event.get(key)
-        if not 0 <= age <= MAX_EVENT_AGE or (last and (stamp - last).total_seconds() < 1):
+        # Turning through the stations of the radio is faster than anything else.
+        shortest = 0 if original_name == RADIO_KEYS_NAME else 1
+        if not 0 <= age <= MAX_EVENT_AGE or (last and (stamp - last).total_seconds() < shortest):
             return
         self.last_event[key] = stamp
         if beacon_request:
@@ -670,6 +672,8 @@ class Coordinator:
             self.hass.async_create_task(self.management.doorbell.ring(pod_id, event_type == "test"))
         elif original_name == BATTLE_KEYS_NAME:
             self.hass.async_create_task(self.management.battles.touched(pod_id, event_type))
+        elif original_name == RADIO_KEYS_NAME:
+            self.hass.async_create_task(self.management.radio.touched(pod_id, event_type))
         elif training_request and event_type == "compare":
             self.hass.async_create_task(self.management.filter_comparison.begin(pod_id))
         elif training_request and event_type == "phone":

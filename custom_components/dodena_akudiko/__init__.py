@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import timedelta
 import probatio as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_STATE_CHANGED, Platform
+from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
@@ -30,6 +30,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     management = coordinator.management
     entry.async_on_unload(llm.async_register_api(hass, DodenaAPI(hass, coordinator)))
     entry.async_on_unload(hass.bus.async_listen(EVENT_STATE_CHANGED, coordinator.state_changed))
+    entry.async_on_unload(hass.bus.async_listen(EVENT_CALL_SERVICE, management.radio.service_called))
     entry.async_on_unload(async_track_time_interval(hass,management.update_summaries,timedelta(seconds=10)))
     management.start_bluetooth()
     entry.async_on_unload(management.clear)

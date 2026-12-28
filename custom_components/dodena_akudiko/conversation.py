@@ -248,6 +248,8 @@ class AkudikoAgent(conversation.ConversationEntity):
             if (command := cover_command(text)) and (
                     reply := await self.move_covers(pod, *command, user_input.context, areas)) is not None:
                 return reply
+            if (reply := await self.coordinator.management.radio.answer(pod, user_input.text)) is not None:
+                return self.done(pod) if reply == CONFIRMED else reply
             if command := volume_command(user_input.text):
                 return await self.set_volume(pod, *command, user_input.context)
             if (command := warmth_command(user_input.text)) and (

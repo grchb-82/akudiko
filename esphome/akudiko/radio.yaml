@@ -1,0 +1,206 @@
+# Radio, loaded by firmware.yaml.
+# The player "Radio" has its own volume and an own input of the mixer. Whatever is more important
+# silences it for a while, and an alarm ends it, see radio_sound.h. The integration finds the
+# stations and starts them; the page "Radio" shows the chosen one and passes the keys on, see radio.h.
+
+esphome:
+  on_boot:
+    # After the mixer and before the player (400), which uses this output from the beginning.
+    - priority: 500
+      then:
+        - lambda: |-
+            akudiko_radio::sound = new akudiko_radio::Output(id(radio_speaker));
+            akudiko_radio::sound->memory.open();
+            id(radio_player).set_announcement_speaker(akudiko_radio::sound);
+
+media_player:
+  - platform: speaker
+    id: radio_player
+    name: Radio
+    volume_initial: 40%
+    announcement_pipeline:
+      speaker: radio_speaker
+      format: WAV
+      sample_rate: 16000
+      num_channels: 1
+
+globals:
+  # The page is on the display, so its levels may be drawn alone.
+  - id: radio_drawn
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  # A tone or the voice assistant is about to begin.
+  - id: radio_quiet_until
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  # Beginning of what the public player is playing
+  - id: player_since
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+
+text:
+  # Chosen station from the integration; the last one is known again after a restart.
+  - platform: template
+    id: radio_station
+    name: AKUDIKO Radio
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 100
+    initial_value: ""
+    restore_value: true
+    entity_category: diagnostic
+    on_value:
+      - lambda: |-
+          const auto station = akudiko_radio::parse_station(x);
+          if (station == akudiko_radio::station) return;
+          if (station.name != akudiko_radio::station.name) akudiko_radio::session.changed(millis());
+          akudiko_radio::station = station;
+          if (id(radio_drawn)) id(screen).update();
+  # Search terms from the integration, for the choice in the settings of the display
+  - platform: template
+    id: radio_terms
+    name: AKUDIKO Radio Begriffe
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_radio::terms = akudiko_radio::parse_terms(x);
+  # Only the stations of this term; empty means all.
+  - platform: template
+    id: radio_choice
+    name: AKUDIKO Radio Auswahl
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 40
+    initial_value: ""
+    restore_value: true
+    entity_category: config
+
+event:
+  - platform: template
+    id: radio_key
+    name: AKUDIKO Radio Taste
+    event_types: [play, stop, next, previous, ended]
+
+script:
+  - id: press_radio
+    mode: queued
+    parameters:
+      x: int
+      y: int
+    then:
+      - lambda: |-
+          using akudiko_radio::Key, akudiko_radio::session;
+          const Key key = akudiko_radio::key_at(x, y);
+          if (key == Key::louder || key == Key::quieter) {
+            id(radio_player).make_call().set_command(key == Key::louder ? esphome::media_player::MEDIA_PLAYER_COMMAND_VOLUME_UP
+                                                                        : esphome::media_player::MEDIA_PLAYER_COMMAND_VOLUME_DOWN).perform();
+          } else if (key == Key::toggle && session.on()) {
+            id(stop_radio).execute();
+          } else if (akudiko_radio::station.count > 0) {
+            if (key == Key::toggle) session.request(millis());
+            id(radio_key).trigger(key == Key::toggle ? "play" : "next");
+          }
+      - component.update: screen
+
+  # By a key or by an alarm. The integration then does not start it again.
+  - id: stop_radio
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: return akudiko_radio::session.on();
+          then:
+            - lambda: |-
+                akudiko_radio::session.stop(millis());
+                id(radio_key).trigger("stop");
+            - media_player.stop: {id: radio_player}
+
+  # For what begins only while the speaker is silent. Does nothing without a radio.
+  - id: quiet_radio
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: return !akudiko_radio::sound->quiet();
+          then:
+            - lambda: |-
+                id(radio_quiet_until) = (millis() + 2500U) | 1U;
+                akudiko_radio::sound->hush(true);
+            - wait_until:
+                condition:
+                  lambda: return akudiko_radio::sound->quiet();
+                timeout: 800ms
+            # By itself the speaker would wait for more sound for another half a second.
+            - if:
+                condition:
+                  and:
+                    - lambda: return akudiko_radio::sound->quiet();
+                    - speaker.is_stopped: ha_audio_speaker
+                    - speaker.is_stopped: assist_reply_speaker
+                    - speaker.is_stopped: mic_test_speaker
+                    - speaker.is_stopped: alarm_speaker
+                    - speaker.is_stopped: call_speaker
+                then:
+                  - speaker.stop: {id: local_speaker}
+            - wait_until:
+                condition:
+                  speaker.is_stopped: local_speaker
+                timeout: 1000ms
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using namespace akudiko_radio;
+          using esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+          const uint32_t now = millis();
+          const bool alarm = akudiko_alarm::runtime.ringing || id(alert_level).current_option() != "Normal";
+          if (alarm && session.on()) id(stop_radio).execute();
+          if (id(radio_quiet_until) && int32_t(now - id(radio_quiet_until)) >= 0) id(radio_quiet_until) = 0;
+          const bool busy = alarm || id(radio_quiet_until) || id(tone_active) || id(va).is_running() ||
+              id(player).state == MEDIA_PLAYER_STATE_ANNOUNCING || id(assist_reply_player).state == MEDIA_PLAYER_STATE_ANNOUNCING ||
+              id(alarm_player).state == MEDIA_PLAYER_STATE_ANNOUNCING || !id(ha_audio_speaker).is_stopped() ||
+              !id(assist_reply_speaker).is_stopped() || !id(mic_test_speaker).is_stopped() || !id(alarm_speaker).is_stopped() ||
+              !id(call_speaker).is_stopped() || id(start_assist_with_cue).is_running() || id(play_feedback_tone).is_running() ||
+              id(diagnostic_audio).is_running() || akudiko_call::session.active() || akudiko_mic_test::controller.active() ||
+              akudiko_recording_pages::active() || id(screen_page) == int(akudiko_lcars::View::microphone);
+          // The end of an answer and the next question belong together.
+          static uint32_t busy_at = 0;
+          if (busy) busy_at = now;
+          sound->hush(busy || (sound->hushed() && now - busy_at < 700U));
+          sound->tick();
+          const bool was_on = session.on(), was_playing = session.playing();
+          const Ending ending = session.tick(id(radio_player).state == MEDIA_PLAYER_STATE_ANNOUNCING, sound->sounding(), now);
+          if (ending == Ending::broken) id(radio_key).trigger("ended");
+          if (id(radio_drawn) && (session.on() != was_on || session.playing() != was_playing)) id(screen).update();
+
+  # Levels of the page "Radio", at the pace of the sound
+  - interval: 40ms
+    then:
+      - lambda: |-
+          using namespace akudiko_radio;
+          static uint32_t before = 0;
+          if (!id(radio_drawn) || !session.playing() || !id(backlight).remote_values.is_on()) return;
+          const uint32_t now = millis();
+          const uint32_t passed = std::min<uint32_t>(now - before, 200);
+          if (sound->sounding()) spectrum.update(sound->memory, sound->heard(now), passed);
+          else spectrum.sink(passed);
+          before = now;
+          using akudiko_screens::RadioScreen;
+          static akudiko_screens::Strip strip(RadioScreen::levels_x, RadioScreen::levels_y, RadioScreen::levels_width,
+                                              RadioScreen::levels_height);
+          akudiko_night::Display red(strip);
+          esphome::display::Display &target = id(night_mode) ? static_cast<esphome::display::Display &>(red) : strip;
+          strip.clear();
+          RadioScreen(target, {}, {}).levels(true);
+          strip.send(*id(screen));

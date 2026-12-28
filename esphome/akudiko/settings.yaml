@@ -27,6 +27,8 @@ script:
           if (menu.item() == Item::comparison) akudiko_comparison::session.open(millis());
           if (menu.item() == Item::phone) akudiko_phone::session.open(millis());
           if (menu.item() == Item::doorbell) akudiko_doorbell::session.open();
+          if (menu.item() == Item::radio)
+            id(radio_choice).make_call().set_value(akudiko_radio::next_term(akudiko_radio::terms, id(radio_choice).state)).perform();
           if (menu.item() == Item::screens) menu.enter_screens();
       - component.update: screen
 

@@ -1,7 +1,9 @@
-# fix: keep one opponent per mission and let it refuse orders
+# feat: radio with its own page, voice control and levels that follow the sound
 
-- Begin a new conversation with the language model for every mission, so that it does not mix up peoples
-- Discard stories and openings that name a people which is not the opponent, and always name the opponent at the beginning
-- Treat sentences to the opponent as radio messages that it may refuse, never as orders
-- Leave it to the rules whether an opponent gives up, flees or lowers its shields
-- Answer questions about the battle with the real values
+- Let the alarm clock and house alerts end a sound that has been playing for more than 20 seconds, so that it can no longer hold them back
+- Add a player "Radio" with its own volume and the lowest priority in the mixer
+- Mute the radio during talks, announcements, tones and calls, end it at an alarm, and keep the wake word active while it plays
+- Add the page "Radio" in all designs, with stations, volume and levels that follow the sound
+- Offer the stations of Radio Browser whose names contain the search terms from the options, and let each device choose one term
+- Play, stop and change stations by voice and through the language model
+- Start a station again when its stream breaks off

@@ -41,6 +41,7 @@ from .phones import Phones
 from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
+from .radio import Radio
 from .recent_actions import RecentActions
 from .reminders import Reminders
 from .scope import Scope
@@ -101,6 +102,7 @@ class Management:
         self.doorbell = Doorbell(self)
         self.cameras = Cameras(self)
         self.battles = Battles(self)
+        self.radio = Radio(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -118,6 +120,7 @@ class Management:
         self.doorbell.clear()
         self.cameras.clear()
         self.battles.clear()
+        self.radio.clear()
         self.filter_comparison.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()
@@ -325,6 +328,7 @@ class Management:
         await self.wake_word.update()
         await self.doorbell.update()
         await self.cameras.update()
+        await self.radio.update()
         self.filter_comparison.update()
 
     async def _update_summaries(self):

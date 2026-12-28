@@ -69,6 +69,7 @@ packages:
   doorbell: !include doorbell.yaml
   camera: !include camera.yaml
   battle: !include battle.yaml
+  radio: !include radio.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -153,6 +154,9 @@ esphome:
     - assets/battle_fleet.h
     - assets/battle_effects.h
     - assets/battle_screen.h
+    - assets/radio_sound.h
+    - assets/radio.h
+    - assets/radio_screen.h
     - assets/filter_playback.h
     - assets/filter_comparison.h
     - assets/filter_comparison_screen.h
@@ -717,7 +721,7 @@ select:
     id: screen_select
     name: AKUDIKO Bildschirm
     # Order of page_order in lcars.h.
-    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Warnungen", "Mathemarch", "Kalender", "Kamera", "Anker", "Mikrofontest", "Über"]
+    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Warnungen", "Mathemarch", "Kalender", "Kamera", "Radio", "Anker", "Mikrofontest", "Über"]
     update_interval: 250ms
     lambda: |-
       const std::string page = id(screen_select).option_at(akudiko_lcars::order_index(id(screen_page)));
@@ -917,6 +921,7 @@ display:
     update_interval: 1s
     lambda: |-
       using namespace akudiko_lcars;
+      id(radio_drawn) = false;
       auto &alarm = akudiko_alarm::runtime;
       const uint32_t ms = millis();
       const bool online = id(ha_api).is_connected_with_state_subscription();
@@ -1073,6 +1078,7 @@ display:
           values.noise_filter = id(noise_filter).current_option();
           values.hidden = id(hidden_pages);
           values.design = id(design).active_index().value_or(0);
+          values.radio = id(radio_choice).state;
           akudiko_screens::SettingsScreen(view_target, fonts, state, akudiko_settings::menu, values).draw();
         } else {
           akudiko_screens::AboutScreen(view_target, fonts, state, id(lettering)).draw(ESPHOME_PROJECT_VERSION, ESPHOME_VERSION);
@@ -1093,6 +1099,10 @@ display:
         akudiko_screens::CalendarScreen(view_target, fonts, state, akudiko_calendar::pages).draw();
       } else if (active == View::camera) {
         akudiko_screens::CameraScreen(view_target, fonts, state).draw(akudiko_camera::page);
+      } else if (active == View::radio) {
+        id(radio_drawn) = true;
+        akudiko_screens::RadioScreen(view_target, fonts, state)
+            .draw(akudiko_radio::station, akudiko_radio::session, id(radio_player).volume);
       } else if (active == View::learning) {
         const auto &page = akudiko_learning::page;
         if (!page.plan.children.empty() && akudiko_learning::tasks.shown(page.index()))
@@ -1288,11 +1298,19 @@ touchscreen:
             akudiko_calendar::pages.turn(id(touch_signed_dy) < 0 ? 1 : -1, shown_events(), millis());
             return;
           }
+          if (id(screen_page) == int(View::radio) && dy >= 50 && dy * 4 >= dx * 5) {
+            if (akudiko_radio::station.count > 1) id(radio_key).trigger(id(touch_signed_dy) < 0 ? "next" : "previous");
+            return;
+          }
           if(!tap) return;
           // Within a ring the button of these pages is below the contents.
           const Box &foot = ringed ? akudiko_ring::foot : footer_button;
           if (id(screen_page) == int(View::camera)) {
             id(press_camera).execute(x, y);
+            return;
+          }
+          if (id(screen_page) == int(View::radio)) {
+            id(press_radio).execute(x, y);
             return;
           }
           if (id(screen_page) == calendar_page) {
@@ -1505,6 +1523,9 @@ speaker:
         buffer_duration: 100ms
       - id: call_speaker
         buffer_duration: 500ms
+      # Last, so that everything else is played first, see radio.yaml.
+      - id: radio_speaker
+        buffer_duration: 200ms
 
 media_player:
   - platform: speaker
@@ -1521,7 +1542,9 @@ media_player:
     on_unmute:
       - script.execute: sync_assist_volume
     on_announcement:
-      - lambda: akudiko_mic_test::controller.cancel();
+      - lambda: |-
+          id(player_since) = millis();
+          akudiko_mic_test::controller.cancel();
       - micro_wake_word.stop: {id: computer_detector}
     announcement_pipeline:
       speaker: ha_audio_speaker
@@ -1836,7 +1859,8 @@ interval:
                   script.is_running: diagnostic_audio
               - not:
                   media_player.is_announcing: player
-              - speaker.is_stopped: local_speaker
+              # The detector also listens while the radio plays.
+              - lambda: return id(local_speaker).is_stopped() || akudiko_radio::sound->sounding();
               - speaker.is_stopped: mic_test_speaker
               - speaker.is_stopped: ha_audio_speaker
               - speaker.is_stopped: assist_reply_speaker
@@ -1940,6 +1964,11 @@ interval:
           // All players share one output. Alarms sound even if the public
           // player is muted; afterwards its mute and volume apply again.
           const bool alarm_active=alarm.ringing || id(alert_level).current_option()!="Normal";
+          // Only one sound is played at a time. An announcement may end, an endless programme must not hold the alarm back.
+          constexpr uint32_t longest_announcement=20000;
+          if(alarm_active && id(player).state==esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING &&
+             ms-id(player_since)>=longest_announcement)
+            id(player).make_call().set_command(esphome::media_player::MEDIA_PLAYER_COMMAND_STOP).set_announcement(true).perform();
           // An answered call is audible like an alarm.
           const bool muted=!alarm_active && !akudiko_call::session.active() && id(player).is_muted();
           if(id(local_speaker).get_mute_state()!=muted) id(local_speaker).set_mute_state(muted);
@@ -2365,6 +2394,8 @@ script:
     parameters:
       detected_word: string
     then:
+      - script.execute: quiet_radio
+      - script.wait: quiet_radio
       - if:
           condition:
             and:
@@ -2501,6 +2532,8 @@ script:
   - id: diagnostic_audio
     mode: single
     then:
+      - script.execute: quiet_radio
+      - script.wait: quiet_radio
       - if:
           condition:
             and:

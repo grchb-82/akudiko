@@ -357,7 +357,7 @@ class ShowTool(PodTool):
         "Wecker (alarm clock), Ortung (where persons and beacons are), "
         "Wetter (weather and forecast), Warnungen (official warnings of NINA), "
         "Mathemarch (learning plan of the children), Kalender (appointments of the family), "
-        "Kamera (live picture of a camera), Anker (reception of the beacons), "
+        "Kamera (live picture of a camera), Radio (stations of the radio), Anker (reception of the beacons), "
         "Mikrofontest (microphone test), Über (firmware version and settings). "
         "Only for Ortung: own_location shows the person who is speaking, person shows the named one. "
         "Only for Kamera: camera is the wanted one, omit it if the user named none."
