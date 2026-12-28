@@ -15,7 +15,8 @@ PROMPT_HISTORY = (
 PROMPT_WEATHER = " For the weather call akudiko_weather without akudiko_list."
 PROMPT_LISTS = " For the shopping list and other to-do lists call akudiko_lists without akudiko_list."
 PROMPT_CALENDAR = (
-    " For appointments, birthdays, holidays and the waste collection call akudiko_calendar without akudiko_list. To add an "
+    " For appointments, birthdays, holidays and the day of the waste collection, but not for who takes out the waste, call "
+    "akudiko_calendar without akudiko_list. To add an "
     "appointment call akudiko_calendar_add once; it adds nothing yet: ask the user exactly the returned question. The "
     "confirmation is handled without you. Appointments can neither be changed nor deleted; say so if asked."
 )

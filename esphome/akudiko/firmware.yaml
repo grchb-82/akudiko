@@ -1,6 +1,8 @@
-# DODENA AKUDIKO Desktop 0.6.1 — shared firmware package
+# DODENA AKUDIKO Desktop — shared firmware package
 
-# Load only through a device profile in the parent ESPHome directory.
+# Load only through a device profile, either from GitHub or as a copy in the ESPHome directory.
+# Paths beginning with "assets/" are next to this file. Those beginning with "akudiko/assets/" are
+# private files, which always come from the ESPHome directory.
 
 # ---------------------------------------------------------------------
 # Project and local configuration
@@ -10,20 +12,19 @@ substitutions:
   device_name: akudiko-pod
   device_label: AKUDIKO
   pod_profile: unassigned
-  # Override with akudiko/assets/wake.wav for the private installation.
   readiness_sound: akudiko/assets/wake.wav
-  confirm_sound: akudiko/assets/confirm.wav
-  red_alert_sound: akudiko/assets/red-alert.wav
-  yellow_alert_sound: akudiko/assets/yellow-alert.wav
-  private_sound: akudiko/assets/private.wav
-  display_off_sound: akudiko/assets/display-off.wav
-  night_sound: akudiko/assets/night.wav
-  call_sound: akudiko/assets/call.wav
-  warning_sound: akudiko/assets/warning.wav
+  confirm_sound: assets/confirm.wav
+  red_alert_sound: assets/red-alert.wav
+  yellow_alert_sound: assets/yellow-alert.wav
+  private_sound: assets/private.wav
+  display_off_sound: assets/display-off.wav
+  night_sound: assets/night.wav
+  call_sound: assets/call.wav
+  warning_sound: assets/warning.wav
   # Two local manifests with distinct TFLite filenames.
   computer_model: akudiko/assets/computer.json
   computer_en_model: akudiko/assets/computer_en.json
-  hey_akudiko_model: akudiko/assets/hey_akudiko.json
+  hey_akudiko_model: assets/hey_akudiko.json
   # Optional first-install defaults. Overrides entered in HA are stored on each device.
   # Leave blank if no source is installed.
   room_temperature_entity: ""
@@ -42,6 +43,7 @@ substitutions:
 # BLE measurements, location, weather page and greeting. Beacons, rooms, the weather source
 # and permissions are configured in the Home Assistant integration.
 packages:
+  version: !include version.yaml
   ble_anchor: !include ble_anchor.yaml
   location: !include location.yaml
   weather: !include weather.yaml
@@ -71,80 +73,80 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.6.1
+    version: ${firmware_version}
   name_add_mac_suffix: true
   includes:
-    - akudiko/assets/boot_animation.h
-    - akudiko/assets/mic_level.h
-    - akudiko/assets/mic_test.h
-    - akudiko/assets/voice_feedback.h
-    - akudiko/assets/listen_cue.h
-    - akudiko/assets/room_climate.h
-    - akudiko/assets/tone_level.h
-    - akudiko/assets/alarm_schedule.h
-    - akudiko/assets/alarm_editor.h
-    - akudiko/assets/beacon_scan.h
-    - akudiko/assets/smooth.h
-    - akudiko/assets/lcars.h
-    - akudiko/assets/skin.h
-    - akudiko/assets/spelling.h
-    - akudiko/assets/twin_angles.h
-    - akudiko/assets/screens.h
-    - akudiko/assets/plain_screens.h
-    - akudiko/assets/clock_screen.h
-    - akudiko/assets/location.h
-    - akudiko/assets/location_screens.h
-    - akudiko/assets/weather.h
-    - akudiko/assets/weather_screen.h
-    - akudiko/assets/weather_forecast.h
-    - akudiko/assets/weather_forecast_screen.h
-    - akudiko/assets/about_screen.h
-    - akudiko/assets/greeting.h
-    - akudiko/assets/back_button.h
-    - akudiko/assets/night.h
-    - akudiko/assets/call.h
-    - akudiko/assets/call_packet.h
-    - akudiko/assets/call_level.h
-    - akudiko/assets/call_audio.h
-    - akudiko/assets/call_link.h
-    - akudiko/assets/call_log.h
-    - akudiko/assets/call_screen.h
-    - akudiko/assets/settings.h
-    - akudiko/assets/settings_screen.h
-    - akudiko/assets/warnings.h
-    - akudiko/assets/warnings_screen.h
-    - akudiko/assets/learning.h
-    - akudiko/assets/learning_screen.h
-    - akudiko/assets/learning_tasks.h
-    - akudiko/assets/learning_tasks_screen.h
-    - akudiko/assets/climate_presets.h
-    - akudiko/assets/climate_presets_screen.h
-    - akudiko/assets/calendar.h
-    - akudiko/assets/calendar_screen.h
-    - akudiko/assets/reminder.h
-    - akudiko/assets/reminder_screen.h
-    - akudiko/assets/high_pass.h
-    - akudiko/assets/voice_filter.h
-    - akudiko/assets/bulk_cipher.h
-    - akudiko/assets/transfer.h
-    - akudiko/assets/training.h
-    - akudiko/assets/training_screen.h
-    - akudiko/assets/phone_keys.h
-    - akudiko/assets/phone_cipher.h
-    - akudiko/assets/phone_enrolling.h
-    - akudiko/assets/phone_pairing.h
-    - akudiko/assets/phone_screen.h
-    - akudiko/assets/doorbell_sound.h
-    - akudiko/assets/doorbell.h
-    - akudiko/assets/doorbell_screen.h
-    - akudiko/assets/camera.h
-    - akudiko/assets/camera_screen.h
-    - akudiko/assets/filter_playback.h
-    - akudiko/assets/filter_comparison.h
-    - akudiko/assets/filter_comparison_screen.h
-    - akudiko/assets/okay_akudiko.h
-    - akudiko/assets/battery.h
-    - akudiko/assets/wake_source.h
+    - assets/boot_animation.h
+    - assets/mic_level.h
+    - assets/mic_test.h
+    - assets/voice_feedback.h
+    - assets/listen_cue.h
+    - assets/room_climate.h
+    - assets/tone_level.h
+    - assets/alarm_schedule.h
+    - assets/alarm_editor.h
+    - assets/beacon_scan.h
+    - assets/smooth.h
+    - assets/lcars.h
+    - assets/skin.h
+    - assets/spelling.h
+    - assets/twin_angles.h
+    - assets/screens.h
+    - assets/plain_screens.h
+    - assets/clock_screen.h
+    - assets/location.h
+    - assets/location_screens.h
+    - assets/weather.h
+    - assets/weather_screen.h
+    - assets/weather_forecast.h
+    - assets/weather_forecast_screen.h
+    - assets/about_screen.h
+    - assets/greeting.h
+    - assets/back_button.h
+    - assets/night.h
+    - assets/call.h
+    - assets/call_packet.h
+    - assets/call_level.h
+    - assets/call_audio.h
+    - assets/call_link.h
+    - assets/call_log.h
+    - assets/call_screen.h
+    - assets/settings.h
+    - assets/settings_screen.h
+    - assets/warnings.h
+    - assets/warnings_screen.h
+    - assets/learning.h
+    - assets/learning_screen.h
+    - assets/learning_tasks.h
+    - assets/learning_tasks_screen.h
+    - assets/climate_presets.h
+    - assets/climate_presets_screen.h
+    - assets/calendar.h
+    - assets/calendar_screen.h
+    - assets/reminder.h
+    - assets/reminder_screen.h
+    - assets/high_pass.h
+    - assets/voice_filter.h
+    - assets/bulk_cipher.h
+    - assets/transfer.h
+    - assets/training.h
+    - assets/training_screen.h
+    - assets/phone_keys.h
+    - assets/phone_cipher.h
+    - assets/phone_enrolling.h
+    - assets/phone_pairing.h
+    - assets/phone_screen.h
+    - assets/doorbell_sound.h
+    - assets/doorbell.h
+    - assets/doorbell_screen.h
+    - assets/camera.h
+    - assets/camera_screen.h
+    - assets/filter_playback.h
+    - assets/filter_comparison.h
+    - assets/filter_comparison_screen.h
+    - assets/okay_akudiko.h
+    - assets/battery.h
+    - assets/wake_source.h
   on_boot:
     # Template text preferences are restored at hardware priority (800).
     # Subscribe once before Wi-Fi/API clients can connect. The selected ID
@@ -852,7 +854,7 @@ font:
 
 image:
   - platform: file
-    file: akudiko/assets/logo_dark.png
+    file: assets/logo_dark.png
     id: lettering
     type: RGB565
     transparency: alpha_channel
@@ -1463,7 +1465,7 @@ media_player:
       - id: readiness_tone
         file: ${readiness_sound}
       - id: denial_tone
-        file: akudiko/assets/denybeep1.wav
+        file: assets/denybeep1.wav
       - id: confirm_tone
         file: ${confirm_sound}
       - id: private_tone
@@ -1494,7 +1496,7 @@ media_player:
       - id: yellow_tone
         file: ${yellow_alert_sound}
       - id: alarm_tone
-        file: akudiko/assets/alarm.wav
+        file: assets/alarm.wav
   # Only Assist's own replies use this input. Muting a reply replaced by a tone must
   # never mute the public HA announcement path or the diagnostic playback.
   - platform: speaker

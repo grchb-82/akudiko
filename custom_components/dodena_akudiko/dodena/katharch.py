@@ -27,7 +27,7 @@ SUPPLIES = ("fresh_water", "dirty_water", "dust_bag", "detergent", "filter", "ma
 class Katharch(Source):
     key = "katharch"
     title = "DODENA KATHARCH"
-    topics = "cleaning of rooms, robot vacuum and its maintenance"
+    topics = "robot vacuum: when it cleans or has cleaned which room, and its maintenance; no duties of the family"
     domain = "dodena_cleaning_manager"
     keys = ("last_vacuum", "last_mop", "last_success", "due", "due_at", "vacuum_due_at", "mop_due_at", "pending",
             "immediate", "active", "running_room_names", "waiting_room_names", "review_room_names",

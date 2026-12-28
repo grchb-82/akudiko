@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.6.1**
-- Home Assistant custom integration: **0.6.1**
+- ESPHome desktop firmware: **0.6.2**
+- Home Assistant custom integration: **0.6.2**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -9,10 +9,29 @@ Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und e
 
 Voraussetzungen: ESPHome 2026.11.2 oder neuer, Home Assistant Core 2026.12 oder neuer für die Integration.
 
-1. Den **Inhalt** von `esphome/` in den ESPHome-Konfigurationsordner kopieren. `akudiko/firmware.yaml` lädt alle weiteren Dateien des Ordners selbst.
-2. Diese Dateien sind **nicht im GitHub-Paket** und müssen in `akudiko/assets/` liegen: `wake.wav`, `test-tone.wav`, `computer.json`, `computer_en.json` und die darin genannten TFLite-Modelle. Die übrigen Töne gehören zur Firmware.
-3. Je Gerät ein kleines YAML-Profil nach dem Muster `akudiko-wohnzimmer.yaml` anlegen, mit eindeutigem Namen und eigenen API- und OTA-Secrets in der privaten `secrets.yaml`. Paket und Assets werden gemeinsam genutzt.
-4. Gerät flashen, in Home Assistant hinzufügen und ihm seinen Bereich zuweisen.
+1. Im ESPHome-Konfigurationsordner den Ordner `akudiko/assets/` anlegen. Diese Dateien sind **nicht auf GitHub** und müssen dort liegen: `wake.wav`, `test-tone.wav`, `computer.json`, `computer_en.json` und die darin genannten TFLite-Modelle.
+2. Je Gerät ein kleines YAML-Profil nach dem Muster `esphome/akudiko-wohnzimmer.yaml` anlegen, mit eindeutigem Namen und eigenen API- und OTA-Secrets in der privaten `secrets.yaml`. Die Firmware lädt ESPHome selbst von GitHub.
+3. Gerät flashen, in Home Assistant hinzufügen und ihm seinen Bereich zuweisen.
+
+### Firmware von GitHub laden
+
+Dieser Abschnitt im Geräteprofil holt bei jedem Bauen den aktuellen Stand:
+
+```yaml
+packages:
+  firmware:
+    url: https://github.com/grchb-82/akudiko
+    ref: main
+    path: esphome/akudiko
+    files: [firmware.yaml]
+    refresh: 0s
+```
+
+- **Neue Version installieren:** in ESPHome **Install → Wirelessly** drücken oder das Update am Gerät in Home Assistant starten (Abschnitt 5).
+- **Auf einer Version bleiben oder zurückgehen:** statt `main` den vollständigen Commit-Hash dieser Version eintragen.
+- **Ohne Internet** baut ESPHome mit dem zuletzt geladenen Stand.
+- Eigene Töne im Profil angeben, z. B. unter `substitutions:` die Zeile `call_sound: akudiko/assets/mein-anruf.wav`. Solche Pfade gelten ab dem ESPHome-Konfigurationsordner.
+- Wer die Firmware lieber kopiert, legt den Ordner `esphome/akudiko/` in den ESPHome-Konfigurationsordner und schreibt `firmware: !include akudiko/firmware.yaml`.
 
 ## 2. Integration installieren
 
@@ -54,7 +73,17 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 | Lesen, z. B. „Wer hat Mülldienst?“ aus einem Dropdown | Gerätetyp genügt, hier `input_select` |
 | Ändern | Entität **einzeln** auswählen |
 
-Soll ein Helfer auch aus anderen Räumen ohne Raumangabe gefunden werden, seinen Alltagsnamen in Home Assistant als Alias eintragen, z. B. „Mülldienst“. Soll ein Helfer auch nicht gelesen werden, ihn sperren. Ausnahme beim Ändern: Ein Schalter oder eine Steckdose, als Licht angezeigt („Als anderen Gerätetyp anzeigen“), gehört zu seinem Gerät und wird wie eine Lampe behandelt.
+**Dropdowns mit Namen oder anderen Wörtern** beantwortet AKUDIKO direkt, wenn der Name oder ein Alias des Helfers im Satz vorkommt. Den Alltagsnamen deshalb in Home Assistant als Alias eintragen, z. B. „Mülldienst“ für „Müllzuständigkeit“:
+
+| Gesagt | Antwort |
+|---|---|
+| „Wer hat Mülldienst?“, „Wer bringt den Müll raus?“ | „Lukas.“ |
+| „Wer ist mit der Spülmaschine dran?“ | „Anna.“, wenn der Helfer z. B. „Zuständigkeit Spülmaschine“ heißt |
+| „Was steht bei Müllzuständigkeit?“ | „Müllzuständigkeit: Lukas.“ |
+
+AKUDIKO kennt nur den jetzigen Wert. Fragen nach morgen oder gestern beantwortet das Sprachmodell.
+
+ Soll ein Helfer auch nicht gelesen werden, ihn sperren. Ausnahme beim Ändern: Ein Schalter oder eine Steckdose, als Licht angezeigt („Als anderen Gerätetyp anzeigen“), gehört zu seinem Gerät und wird wie eine Lampe behandelt.
 
 **Bedeutung von An und Aus:** Bei manchen Helfern sagt „an“ nichts aus, z. B. bei einer Tablette, die noch genommen werden muss. In den AKUDIKO-Optionen **Bedeutung von An und Aus** die Entität wählen und beide Zustände beschreiben:
 
@@ -67,7 +96,7 @@ Soll ein Helfer auch aus anderen Räumen ohne Raumangabe gefunden werden, seinen
 | Gesagt | Antwort |
 |---|---|
 | „Wurde die Tablette von Anna genommen?“ | „Tablette Anna: genommen, seit heute um 08:12 Uhr.“ |
-| „Sind die Tabletten genommen?“ | Alle Helfer mit diesem Wort im Namen |
+| „Sind die Tabletten genommen?“ | Alle Helfer mit diesem Wort im Namen, auch in der Einzahl |
 | „Anna hat die Tablette genommen“ | „Tablette Anna: genommen. Soll ich das eintragen?“; eingetragen wird erst nach „Ja“ |
 
 Diese Sätze beantwortet AKUDIKO ohne Sprachmodell. Der Zeitpunkt kommt aus dem Verlauf von Home Assistant und stimmt auch nach einem Neustart; ist er dort nicht aufgezeichnet, fehlt er. Jeder an einem AKUDIKO kann fragen und eintragen. Bei Medikamenten im Zweifel immer selbst nachsehen: AKUDIKO weiß nur, was eingetragen wurde.
@@ -250,17 +279,37 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 ### Fragen nach früheren Werten
 
-„Wie warm war es gestern im Bad?“, „Wann lief die Spülmaschine zuletzt?“ oder „Wie viel Strom haben wir letzte Woche verbraucht?“ beantwortet das Sprachmodell mit dem Verlauf aus Home Assistant. Es gelten dieselben Freigaben und Räume wie für aktuelle Werte.
+„Wie warm war es gestern im Bad?“, „Wann lief die Spülmaschine zuletzt?“ oder „Wie lange war das Fenster heute offen?“ beantwortet das Sprachmodell mit dem Verlauf aus Home Assistant. Es gelten dieselben Freigaben und Räume wie für aktuelle Werte.
 
 - Home Assistant hebt Zustände standardmäßig zehn Tage auf (`purge_keep_days` des Recorders). Sensoren mit Langzeitstatistik reichen weiter zurück.
 - Was der Recorder nicht aufzeichnet, ist nicht bekannt.
+- Verbrauch und Kosten kommen aus dem Energiedashboard (Abschnitt 20).
 - Eigene frühere Aufenthaltsorte und SOMA-Werte gibt es nur mit Autorisierungscode (Abschnitt 8), die anderer Personen nie. „Wo ist Anna?“ braucht keinen Code.
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.6.1
+## 5. Update
 
-Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen.
+### Auf 0.6.2
+
+1. Zuerst die Integration aktualisieren und Home Assistant neu starten.
+2. In jedem Geräteprofil den Abschnitt `packages:` ersetzen, siehe „Firmware von GitHub laden“ in Abschnitt 1. Name, Schlüssel und WLAN bleiben.
+3. In ESPHome je Gerät **Install → Wirelessly** drücken.
+
+Vom Ordner `akudiko/` im ESPHome-Konfigurationsordner werden danach nur noch die privaten Dateien aus Abschnitt 1 und eigene Töne gebraucht.
+
+Das Energiedashboard ist danach abfragbar (Abschnitt 20). Wer das nicht möchte, schaltet es in den AKUDIKO-Optionen unter **Energiedashboard** aus.
+
+### Ab 0.6.3
+
+1. **Integration:** in HACS aktualisieren und Home Assistant neu starten. Dafür einmalig in HACS über das Menü oben rechts unter **Benutzerdefinierte Repositories** `https://github.com/grchb-82/akudiko` als Integration eintragen.
+2. **Firmware:** in ESPHome **Install → Wirelessly** drücken oder das Update in Home Assistant starten.
+
+**Update in Home Assistant:** Jeder AKUDIKO hat eine Entität „Firmware“. Sie vergleicht alle sechs Stunden die installierte Version mit der auf GitHub und installiert nur auf Knopfdruck. Dafür muss ESPHome als Add-on in Home Assistant laufen und das Geräteprofil enthalten; sonst fehlt der Knopf. Das Bauen dauert je nach Rechner viele Minuten, danach startet der AKUDIKO neu. Während ein Wecker klingelt oder ein Alarm aktiv ist, wird nicht installiert. Wer keine Abfragen bei GitHub möchte, deaktiviert die Entitäten.
+
+### Von älteren Versionen
+
+Beim Update von einer Version vor 0.6.1 außerdem:
 
 - Weitere Kameras für die Ansicht „Kamera“ unter **Kameras** auswählen (Abschnitt 19). Die Kamera der Haustürklingel ist schon dabei. Wer sie auf einem AKUDIKO nicht zeigen will, wählt ihn dort ab.
 - Die neuen Designs `LCARS VOY` und `LCARS LD` stehen im Menü des AKUDIKOs und in Home Assistant zur Auswahl (Abschnitt 6).
@@ -527,7 +576,7 @@ Bei 0 % ist der Ton aus. Eine Stummschaltung unterdrückt Bereitschafts-, Bestä
 
 ### Begrüßung nach dem Einschalten
 
-Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens etwa 2 m entfernt, begrüßt der AKUDIKO die Person mit Namen, z. B. „Guten Morgen, Geoffrey.“ Mehrere Personen werden gemeinsam begrüßt. Der Captain wird mit „Captain“ und Nummer 1 mit „Commander“ statt mit dem Namen begrüßt.
+Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens etwa 2 m entfernt, begrüßt der AKUDIKO die Person mit Namen, z. B. „Guten Morgen, Anna.“ Mehrere Personen werden gemeinsam begrüßt. Der Captain wird mit „Captain“ und Nummer 1 mit „Commander“ statt mit dem Namen begrüßt.
 
 | Uhrzeit | Begrüßung |
 |---|---|
@@ -859,7 +908,7 @@ Der Hinweis erscheint auf der Uhr, bis der Termin beginnt oder jemand das Displa
 
 ## 17. Aktivierungswort „Hey Akudiko“
 
-Das Modell ist Teil der Firmware (`akudiko/assets/hey_akudiko.json` und `hey_akudiko.tflite`), dafür ist nichts einzurichten. Reagiert ein AKUDIKO auf ähnliche Sätze, die mit „Hey“ beginnen, die Schwelle erhöhen, z. B. auf 65 %.
+Das Modell ist Teil der Firmware, dafür ist nichts einzurichten. Reagiert ein AKUDIKO auf ähnliche Sätze, die mit „Hey“ beginnen, die Schwelle erhöhen, z. B. auf 65 %.
 
 ### Eigenes Modell verwenden
 
@@ -947,3 +996,26 @@ Jeder AKUDIKO zeigt bis zu acht Kameras. Ohne gewählten AKUDIKO wird eine Kamer
 - Im Night Mode ist das Bild rot.
 - Jeder, der einen AKUDIKO erreicht, kann dessen Kameras sehen. Kameras aus Innenräumen deshalb nur mit Einverständnis der Bewohner freigeben.
 - Die Bilder kommen verschlüsselt von Home Assistant; es gelten dieselben Bedingungen für das Netz wie in Abschnitt 17.
+
+## 20. Energiedashboard
+
+AKUDIKO beantwortet Fragen zu allem, was im Energiedashboard von Home Assistant eingerichtet ist. Zähler brauchen dafür weder einen Bereich noch eine Freigabe. Was dort später dazukommt, ist ohne weitere Einstellung abfragbar.
+
+| Gesagt | Antwort |
+|---|---|
+| „Wie viel Strom haben wir heute verbraucht?“ | „Stromverbrauch heute bisher: 8,4 Kilowattstunden.“ |
+| „Wie viel Gas haben wir letzte Woche verbraucht?“, „Wie viel Wasser haben wir im November verbraucht?“ | Verbrauch des Zeitraums |
+| „Haben wir diese Woche mehr Strom verbraucht als letzte Woche?“, danach auch „Ist das mehr als letzte Woche?“ | Unterschied in Menge und Prozent. Ein laufender Zeitraum wird mit dem gleichen Teil des anderen verglichen |
+| „Was hat der Strom diesen Monat gekostet?“ | Kosten, wenn im Dashboard ein Preis oder eine Kostenstatistik hinterlegt ist |
+| „Was hat gestern am meisten verbraucht?“ | Die drei größten der dort eingetragenen Einzelgeräte |
+| „Wie viel Strom hat die Waschmaschine gestern verbraucht?“ | Verbrauch eines Einzelgeräts |
+| „Wie viel Strom brauchen wir gerade?“ | Leistung, wenn für alle Quellen ein Leistungssensor eingetragen ist, sonst der Verbrauch von heute |
+| „Wie viel Solarstrom haben wir heute erzeugt?“, „Wie viel Strom haben wir gestern eingespeist?“ | Ertrag und Einspeisung; für heute und morgen auch die Vorhersage, falls eingerichtet |
+| „Wie voll ist der Stromspeicher?“ | Geladen, entladen und Ladestand |
+
+- Der Stromverbrauch wird wie im Dashboard berechnet: Netzbezug, Solarertrag und Entladung, abzüglich Einspeisung und Ladung.
+- Diese Sätze versteht AKUDIKO ohne Sprachmodell, andere Formulierungen und Zeiträume mit ihm. Gerechnet wird immer in AKUDIKO.
+- Die Statistik von Home Assistant entsteht stündlich. Die laufende Stunde fehlt deshalb noch.
+- Kosten einzelner Geräte kennt das Dashboard nicht.
+- Jeder an einem AKUDIKO kann fragen. Einzelgeräte in einem Privatquartier werden nur dort genannt, gesperrte Entitäten gar nicht; im Gesamtverbrauch sind sie enthalten.
+- Abschalten lässt sich das in den AKUDIKO-Optionen unter **Energiedashboard**.

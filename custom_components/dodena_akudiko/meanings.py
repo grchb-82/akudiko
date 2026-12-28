@@ -10,10 +10,12 @@ from datetime import datetime, timedelta
 import re
 import time
 
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import CONFIRMED, MEANINGS_OPTION
 from .dodena.values import MISSING, listing, moment, plain
+from .scope import akin
 from .sentences import is_question, words
 
 CONFIRM_WITHIN = 60.0
@@ -51,21 +53,30 @@ class Meanings:
     # Which helper is meant
 
     def spoken_of(self, pod: str, sentence: str) -> list[str]:
-        """Helpers that everybody may hear here and whose whole name was said, or a word that several of them share."""
+        """Helpers that everybody may hear here and whose whole name or alias was said, or a word that several of them share."""
         said, known = set(sentence.replace("-", " ").split()), {}
         for entity_id in self.options:
             if self.c.hass.states.get(entity_id) and self.m.personal_reminders.conditions.readable_at(pod, entity_id):
-                name = words(self.c.hass.states.get(entity_id).name)
-                known[entity_id] = [word for word in name.replace("-", " ").split() if len(word) > 2]
+                known[entity_id] = [self.own_words(title) for title in self.titles(entity_id)]
 
         def heard(word: str) -> bool:
-            return any(self.m.scope.same(spoken, word) for spoken in said)
-        whole = [entity_id for entity_id, name in known.items() if name and all(map(heard, name))]
+            return any(akin(spoken, word) for spoken in said)
+        whole = [entity_id for entity_id, titles in known.items() if any(title and all(map(heard, title)) for title in titles)]
         if whole:
             return whole
-        shared = {word for name in known.values() for word in name if sum(word in other for other in known.values()) > 1}
+
+        def shared(word: str) -> bool:
+            return sum(any(akin(word, other) for title in titles for other in title) for titles in known.values()) > 1
         # "Anna" alone says nothing about the tablet.
-        return [entity_id for entity_id, name in known.items() if any(word in shared and heard(word) for word in name)]
+        return [entity_id for entity_id, titles in known.items() if any(heard(word) and shared(word) for title in titles for word in title)]
+
+    def titles(self, entity_id: str) -> list[str]:
+        entity = er.async_get(self.c.hass).async_get(entity_id)
+        return self.m.scope.titles(entity) if entity else [self.c.hass.states.get(entity_id).name]
+
+    @staticmethod
+    def own_words(title: str) -> list[str]:
+        return [word for word in words(title).replace("-", " ").split() if len(word) > 2]
 
     async def answer(self, pod: str, text: str) -> str | None:
         """Answer to a question or a report about a helper, or None if the sentence is about something else."""
@@ -123,9 +134,12 @@ class Meanings:
     def chosen(self, offered: list[str], sentence: str) -> str | None:
         """The one helper whose own word is in the answer, for example "die von Anna"."""
         said = set(sentence.replace("-", " ").split())
-        found = [entity_id for entity_id in offered if (state := self.c.hass.states.get(entity_id))
-                 and any(self.m.scope.same(spoken, word) for spoken in said for word in words(state.name).split()
-                         if not all(word in words(self.c.hass.states.get(other).name).split() for other in offered))]
+        names = {entity_id: self.own_words(state.name) for entity_id in offered if (state := self.c.hass.states.get(entity_id))}
+
+        def common(word: str) -> bool:
+            return all(any(akin(word, other) for other in name) for name in names.values())
+        found = [entity_id for entity_id, name in names.items()
+                 if any(akin(spoken, word) for spoken in said for word in name if not common(word))]
         return found[0] if len(found) == 1 else None
 
     def is_done(self, entity_id: str, operation: str) -> bool:

@@ -31,6 +31,7 @@
           "alarm": "House alerts and corridor lights",
           "crew": "Captain and Number One",
           "sources": "DODENA integrations",
+          "energy": "Energy dashboard",
           "dashboard": "Dashboard cards",
           "person": "Persons: authorization code, private quarters, calendars",
           "calendar": "Family calendar",
@@ -223,6 +224,16 @@
         "description": "These integrations may be asked by voice as soon as they are installed. SOMA answers only the captain, Zyxel only the captain and Number One. All others answer everybody. For free questions the language model receives the values it needs.",
         "data": {
           "dodena_sources": "Released integrations"
+        }
+      },
+      "energy": {
+        "title": "Energy dashboard",
+        "description": "Electricity, gas, water, solar panels and battery as they are set up in the energy dashboard of Home Assistant.",
+        "data": {
+          "energy_dashboard": "Read out the energy dashboard"
+        },
+        "data_description": {
+          "energy_dashboard": "Everybody at an AKUDIKO can then ask for consumption and costs. Devices in private quarters are only named there."
         }
       },
       "dashboard": {

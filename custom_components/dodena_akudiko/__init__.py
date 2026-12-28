@@ -20,7 +20,7 @@ from .personal_reminders import store as reminder_store
 from .policy import Denied
 
 
-PLATFORMS = [Platform.CONVERSATION, Platform.DEVICE_TRACKER]
+PLATFORMS = [Platform.CONVERSATION, Platform.DEVICE_TRACKER, Platform.UPDATE]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

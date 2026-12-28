@@ -5,7 +5,13 @@ substitutions:
   pod_profile: wohnzimmer
 
 packages:
-  firmware: !include akudiko/firmware.yaml
+  # Always the present state of the branch. To stay on an older version, enter its full commit hash as "ref".
+  firmware:
+    url: https://github.com/grchb-82/akudiko
+    ref: main
+    path: esphome/akudiko
+    files: [firmware.yaml]
+    refresh: 0s
 
 api:
   encryption:

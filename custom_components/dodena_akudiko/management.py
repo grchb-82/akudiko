@@ -18,6 +18,7 @@ from .crew import Crew
 from .daylight import Daylight
 from .dodena import Dodena
 from .doorbell import Doorbell
+from .energy import Energy
 from .forecast import WeatherReport
 from .family_calendar import FamilyCalendar
 from .filter_comparison import FilterComparison
@@ -29,6 +30,7 @@ from .location import Location
 from .meanings import Meanings
 from .messages import Messages
 from .movement import Movement
+from .named_helpers import NamedHelpers
 from .nina import Nina
 from .outcome import Outcomes
 from .own_volume import OwnVolume
@@ -78,9 +80,11 @@ class Management:
         self.thermostats = Thermostats(self)
         self.lists = Lists(self)
         self.meanings = Meanings(self)
+        self.named_helpers = NamedHelpers(self)
         self.own_volume = OwnVolume(self)
         self.dodena = Dodena(self)
         self.history = History(self)
+        self.energy = Energy(self)
         self.calendar = FamilyCalendar(self)
         self.reminders = Reminders(self)
         self.personal_reminders = PersonalReminders(self)

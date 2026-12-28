@@ -37,6 +37,12 @@ class Outcomes:
         if (steps := self.open.get(pod)) is not None:
             steps.done = True
 
+    def unknown(self, pod: str | None, speech: str | None) -> bool:
+        """Whether the model has found nothing, without a refusal by the rules."""
+        steps = self.open.get(pod)
+        return (steps is not None and not steps.refused and not steps.done
+                and ((speech or "").strip() == NO_DATA or DENIED in (speech or "")))
+
     def end(self, pod: str | None, speech: str | None, question: bool = False) -> tuple[str | None, str]:
         """Answer for the device and the reason of a refusal.
 

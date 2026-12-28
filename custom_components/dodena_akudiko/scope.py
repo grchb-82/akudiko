@@ -55,6 +55,22 @@ def name_words(name: str) -> frozenset[str]:
     return frozenset(plain(name).replace("-", " ").split())
 
 
+def same(word: str, name: str) -> bool:
+    """Equal, a genitive, a plural, the same appliance or the beginning of a longer word."""
+    if word in (name, f"{name}s") or any(word in group and name in group for group in SAME):
+        return True
+    return len(name) > MIN_WORD and (word.startswith(name) and len(word) - len(name) <= 2
+                                     or name.startswith(word) and len(word) > MIN_WORD)
+
+
+def akin(word: str, other: str) -> bool:
+    """The same word in singular and plural, whichever of them was said."""
+    return word == other or min(len(word), len(other)) > 2 and (
+        any(word in group and other in group for group in SAME)
+        or word.startswith(other) and len(word) - len(other) <= 2 and len(other) >= MIN_WORD
+        or other.startswith(word) and len(other) - len(word) <= 2 and len(word) >= MIN_WORD)
+
+
 def goes_on(sentence: str) -> bool:
     """Whether a sentence is only complete together with the one before."""
     return not HERE.search(sentence) and bool(GOES_ON.match(sentence) or ABOUT_IT.fullmatch(sentence))
@@ -83,6 +99,7 @@ class Request:
     question: bool = False
     before: Talk | None = None                                 # the sentence that this one goes on with
     devices_wanted: bool = True
+    listed: bool = False                                       # the model has looked at the released entities
     found: tuple[set[str], set[str]] | None = None             # rooms and single devices
     elsewhere: dict[str, str] = field(default_factory=dict)    # devices with such a name in several other rooms -> area
 
@@ -181,17 +198,12 @@ class Scope:
 
     def names(self, entity) -> frozenset[str]:
         """Words in the name and the aliases of an entity."""
-        state = self.c.hass.states.get(entity.entity_id)
-        titles = [state.name if state else "", *(alias for alias in entity.aliases or () if isinstance(alias, str))]
-        return name_words(" ".join(titles))
+        return name_words(" ".join(self.titles(entity)))
 
-    @staticmethod
-    def same(word: str, name: str) -> bool:
-        """Equal, a genitive, a plural, the same appliance or the beginning of a longer word."""
-        if word in (name, f"{name}s") or any(word in group and name in group for group in SAME):
-            return True
-        return len(name) > MIN_WORD and (word.startswith(name) and len(word) - len(name) <= 2
-                                         or name.startswith(word) and len(word) > MIN_WORD)
+    def titles(self, entity) -> list[str]:
+        """Name of an entity and its aliases."""
+        state = self.c.hass.states.get(entity.entity_id)
+        return [state.name if state else "", *(alias for alias in entity.aliases or () if isinstance(alias, str))]
 
     def single(self, request: Request) -> set[str]:
         """Entities that the request names and that exist in one single other room."""
@@ -204,7 +216,7 @@ class Scope:
                     and (area := self.c.clear_area(entity.entity_id) or self.c.without_room(entity.entity_id))] if spoken else []
         result, known = set(), {name for _, _, names in entities for name in names}
         for word in spoken:
-            meant = {name for name in known if self.same(word, name)}
+            meant = {name for name in known if same(word, name)}
             if not meant and len(word) >= SHORTEST:
                 # Slightly misheard
                 meant = set(get_close_matches(word, known, 1, ALIKE))
@@ -221,6 +233,16 @@ class Scope:
         return (found is None or not write or area in found[0] or entity_id in found[1]
                 or entity_id.partition(".")[0] in HOUSEHOLD)
 
+    def looked(self, pod: str) -> None:
+        """The model gets the list of the released entities."""
+        if request := self.requests.get(pod):
+            request.listed = True
+
+    def overlooked(self, pod: str) -> bool:
+        """Whether the model has answered without having seen this list."""
+        request = self.requests.get(pod)
+        return request is not None and not request.listed
+
     def whole_house(self, pod: str) -> bool:
         """Whether the list for the model shall contain the values of all rooms."""
         request = self.requests.get(pod)
@@ -229,7 +251,7 @@ class Scope:
     def spoken(self, pod: str, name: str) -> bool:
         """Whether a word of a name was said."""
         request = self.requests.get(pod)
-        return request is not None and any(self.same(word, part) for word in request.sentence.split() if len(word) >= MIN_WORD
+        return request is not None and any(same(word, part) for word in request.sentence.split() if len(word) >= MIN_WORD
                                            for part in plain(name).split())
 
     def elsewhere(self, pod: str) -> dict[str, str]:

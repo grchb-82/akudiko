@@ -31,6 +31,7 @@
           "alarm": "Hausalarm und Flurlicht",
           "crew": "Captain und Nummer 1",
           "sources": "DODENA-Integrationen",
+          "energy": "Energiedashboard",
           "dashboard": "Dashboard-Karten",
           "person": "Personen: Autorisierungscode, Privatquartier, Kalender",
           "calendar": "Familienkalender",
@@ -223,6 +224,16 @@
         "description": "Diese Integrationen dürfen per Sprache gefragt werden, sobald sie installiert sind. SOMA antwortet nur dem Captain, Zyxel nur dem Captain und Nummer 1. Alle anderen antworten jedem. Bei freien Fragen erhält das Sprachmodell die dafür nötigen Werte.",
         "data": {
           "dodena_sources": "Freigegebene Integrationen"
+        }
+      },
+      "energy": {
+        "title": "Energiedashboard",
+        "description": "Strom, Gas, Wasser, Solaranlage und Batterie, wie sie im Energiedashboard von Home Assistant eingerichtet sind.",
+        "data": {
+          "energy_dashboard": "Energiedashboard vorlesen"
+        },
+        "data_description": {
+          "energy_dashboard": "Jeder an einem AKUDIKO kann dann Verbrauch und Kosten abfragen. Geräte in einem Privatquartier werden nur dort genannt."
         }
       },
       "dashboard": {

@@ -205,7 +205,8 @@ class Coordinator:
         """What the language model may use: for a command its rooms, for a question the whole house."""
         self.verify_origin(pod_id)
         scope, items, others = self.management.scope, [], []
-        for entity_id in sorted({e.entity_id for e in er.async_get(self.hass).entities.values()}):
+        scope.looked(pod_id)
+        for entity_id, entity in sorted((e.entity_id, e) for e in er.async_get(self.hass).entities.values()):
             try:
                 state = self.require(pod_id, entity_id, write=False)
             except Denied:
@@ -223,12 +224,14 @@ class Coordinator:
                 item["state"] = self.management.personal_reminders.conditions.shown(state, state.state)
             if entity_id in self.light_switches:
                 item["used_as"] = "light"
+            if aliases := scope.titles(entity)[1:]:
+                item["also_called"] = aliases
             if near:
                 items.append(item)
             else:
                 others.append({**item, "other_room": True})
         # A long list costs time; what was named in the sentence comes first.
-        others.sort(key=lambda item: not scope.spoken(pod_id, item["name"]))
+        others.sort(key=lambda item: not scope.spoken(pod_id, " ".join((item["name"], *item.get("also_called", ())))))
         return items + others[:max(0, MOST_ENTITIES - len(items))]
 
     def name_and_room(self, entity_id: object) -> str | None:

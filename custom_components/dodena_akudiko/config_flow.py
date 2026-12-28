@@ -12,7 +12,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
 from .beacons import IBEACON, IPHONE, MAX_BEACONS, identity
-from .const import (AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, LIGHT_SWITCHES_OPTION, LOCATION_USERS_OPTION, READ_DOMAINS,
+from .const import (AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, ENERGY_OPTION, LIGHT_SWITCHES_OPTION, LOCATION_USERS_OPTION, READ_DOMAINS,
                     SOURCES_OPTION, VOICE_LOG_OPTION)
 from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
@@ -96,7 +96,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "calendar", "reminder", "wake_word", "doorbell", "camera", "night", "dashboard"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "calendar", "reminder", "wake_word", "doorbell", "camera", "night", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -567,6 +567,15 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
         return self.async_show_form(step_id="sources", data_schema=vol.Schema({
             vol.Optional(SOURCES_OPTION, default=[key for key in options.get(SOURCES_OPTION, known) if key in known]):
                 choices(CHOICES, multiple=True)}))
+
+    async def async_step_energy(self, user_input=None):
+        """Whether the energy dashboard may be asked by voice."""
+        options = self.current
+        if user_input is not None:
+            options[ENERGY_OPTION] = user_input[ENERGY_OPTION]
+            return self.async_create_entry(title="", data=options)
+        return self.async_show_form(step_id="energy", data_schema=vol.Schema({
+            vol.Required(ENERGY_OPTION, default=options.get(ENERGY_OPTION, True)): bool}))
 
     async def async_step_dashboard(self, user_input=None):
         """Users who see the location card in addition to the administrators."""

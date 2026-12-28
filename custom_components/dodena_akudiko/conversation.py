@@ -36,6 +36,7 @@ from .voice_code import REQUIRED, spoken_code
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
 HIDDEN = "(persönliche Werte, nicht gespeichert)"
+LOOK_AGAIN = "Sieh jetzt mit akudiko_list nach und beantworte dann diese Frage: {}"
 
 
 def own_agent(hass: HomeAssistant) -> str | None:
@@ -144,6 +145,11 @@ class AkudikoAgent(conversation.ConversationEntity):
         try:
             result = await self.ask_model(user_input)
             speech = result.response.speech.get("plain", {}).get("speech")
+            if management.outcomes.unknown(pod, speech) and is_question(user_input.text) and management.scope.overlooked(pod):
+                # It has looked in the wrong place. Nothing is unknown before the released entities were seen.
+                voice_log.write(self.coordinator, pod, "Das Sprachmodell soll in den freigegebenen Entitäten nachsehen")
+                result = await self.ask_model(replace(user_input, text=LOOK_AGAIN.format(user_input.text)))
+                speech = result.response.speech.get("plain", {}).get("speech")
         finally:
             management.scope.end(pod, speech)
             answer, notice = management.outcomes.end(pod, speech, is_question(user_input.text))
@@ -236,8 +242,12 @@ class AkudikoAgent(conversation.ConversationEntity):
                     return self.call(pod, name)
             if (reply := await self.coordinator.management.meanings.answer(pod, user_input.text)) is not None:
                 return reply
+            if (reply := self.coordinator.management.named_helpers.answer(pod, user_input.text)) is not None:
+                return reply
             if (reply := await self.coordinator.management.dodena.answer(pod, user_input.text)) is not None:
                 return self.done(pod) if reply == CONFIRMED else reply
+            if (reply := await self.coordinator.management.energy.answer(pod, user_input.text)) is not None:
+                return reply
             if question := calendar_question(user_input.text, dt_util.now().date()):
                 return await self.coordinator.management.calendar.answer(pod, question)
             if nearly_red_alert(user_input.text):

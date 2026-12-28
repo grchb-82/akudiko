@@ -1,20 +1,19 @@
-# DODENA AKUDIKO — Firmware 0.6.1, Integration 0.6.1
+# DODENA AKUDIKO — Firmware 0.6.2, Integration 0.6.2
 
 ## Fixed
-- **Every person only once.** Somebody with several beacons no longer appears twice on the display and on the dashboard card.
-- **The moving beacon is remembered.** After a restart of Home Assistant, the beacon that moved last still counts.
-- **Since when.** Asked right after a change, AKUDIKO now also tells since when a helper has its state.
+- **Helpers by name.** "Wer hat Mülldienst?" is answered from the helper with this name or alias. The same goes for "Wer ist mit der Spülmaschine dran?".
+- **Singular and plural.** "Tablette" and "Tabletten" count as the same word, so no helper is left out of an answer.
+- **The right place.** Questions about duties no longer end up in the calendar or at the robot vacuum.
+- **No premature "Dazu habe ich keine Daten."** The language model first has to look into the released entities.
+- **Misheard wake word.** A mere greeting such as "Hi, Joe Rose" is shown as "NICHT VERSTANDEN" instead of being answered.
+- **Energy dashboard.** Electricity, gas, water, solar panels, battery and single devices can be asked for: consumption, costs, comparisons, the largest consumers and the present power.
 
 ## New
-- **Messages.** "Sag Anna, das Essen ist fertig" is read aloud by the AKUDIKO next to Anna. If she is not reachable, the message waits.
-- **Quiet at night.** During the Night Mode only the sender is shown on the clock. The message is read aloud afterwards. It expires 24 hours after it was sent.
-- **Camera page.** Live pictures of the cameras you select, in a frame or on the whole display. NÄCHSTE switches the camera, and the picture pauses after two minutes without a touch. The camera of the doorbell is included from the start.
-- **Cameras by voice.** "Zeige mir die Haustür" opens the camera with this name.
-- **LCARS VOY.** Two angles, one from above and one from below, in the warm colours. What applies now is highlighted in the calendar, the weather, the learning plan and the location.
-- **LCARS LD.** The same layout in blue.
+- **Firmware from GitHub.** ESPHome loads the firmware itself. Copying the folder is no longer necessary.
+- **Updates in Home Assistant.** Every AKUDIKO shows when a new firmware is available. It is only installed when you press the button.
 
 ## Upgrade notes
-- Update the integration, restart Home Assistant and flash all devices.
-- Select further cameras in the options under "Kameras", and the devices that may show them. Everybody who can reach a device can see its cameras. Deselect devices there that shall not show the camera of the doorbell.
-- Choose the design in the menu of the device under DESIGN, or in Home Assistant with "AKUDIKO Design".
-- Messages need a registered beacon for the person they are for. Everybody in the room hears them.
+- Update the integration first and restart Home Assistant.
+- Replace the section `packages:` in every device profile as shown in `esphome/akudiko-wohnzimmer.yaml`, then install once with ESPHome. Keep `wake.wav`, `test-tone.wav` and the models for "Computer" in `akudiko/assets/` of the ESPHome directory.
+- The button for updates needs the ESPHome add-on in Home Assistant. The first firmware that is offered there is 0.6.3.
+- The energy dashboard can be asked by everybody at an AKUDIKO. Switch it off in the options under "Energiedashboard" if you do not want this. Devices in private quarters are only named there.

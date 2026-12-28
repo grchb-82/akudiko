@@ -1,9 +1,10 @@
-# feat: messages for persons, a camera page, and two further LCARS designs
+# feat: energy dashboard by voice, firmware from GitHub, and updates in Home Assistant
 
-- Show every person only once, and remember over a restart which beacon has moved last
-- Tell since when a helper has its state, even right after it has changed
-- Send messages by voice with "Sag Anna, …", spoken by the AKUDIKO next to the person
-- Hold messages back during the Night Mode and drop them 24 hours after they were sent
-- Add the page "Kamera" with the live pictures of selected cameras, in a frame or on the whole display
-- Open a camera by voice under its own name
-- Add the designs "LCARS VOY" and "LCARS LD" with two angles and their own layout for all pages
+- Answer questions about a helper by its name or alias, for example "Wer hat Mülldienst?"
+- Treat singular and plural in the names of helpers as the same word
+- Send only fitting questions to the calendar and to KATHARCH
+- Let the language model look into the released entities before AKUDIKO says that there is no data
+- Do not greet back when the wake word was misheard as a greeting
+- Read consumption, costs, yields, the largest consumers and the present power from the energy dashboard
+- Load the firmware from GitHub through the device profile
+- Add an update entity for every AKUDIKO that installs a new firmware with ESPHome on request
