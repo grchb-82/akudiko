@@ -98,6 +98,7 @@ constexpr size_t answer_size = picture_size + 1;                    // the first
 class Visitor {
  public:
   bool shown() const { return shown_; }
+  bool fetching() const { return waiting_; }
   bool has_camera() const { return camera_; }
   // nullptr until the first picture has arrived.
   uint8_t *picture() { return received_ ? picture_.data() : nullptr; }

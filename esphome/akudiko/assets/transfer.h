@@ -17,15 +17,15 @@
 
 // One encrypted exchange with the integration: a recording or the key of a phone is sent and
 // answered with one byte, or the model of the wake word, a filtered recording, the keys of
-// the registered phones or a picture of the door are fetched. Home Assistant passes address and key through the
-// encrypted ESPHome connection. The main loop never waits for the network.
+// the registered phones or a picture of a camera are fetched. Home Assistant passes address and key
+// through the encrypted ESPHome connection. The main loop never waits for the network.
 //
 // Request: 'A','K', kind, person, size (4 bytes) | nonce | encrypted content | tag
 // Answer:  nonce | encrypted content | tag, bound to the nonce of the request
 namespace akudiko_transfer {
 using akudiko_call::header_size, akudiko_call::nonce_size, akudiko_call::tag_size;
 constexpr uint8_t model = 'M', sample = 'S', comparison = 'C', playback = 'P', phone = 'I', phone_keys = 'K',
-                  picture = 'B';
+                  picture = 'B', camera = 'V';
 constexpr uint32_t patience_ms = 10000;
 
 // Large buffers belong into the external memory.

@@ -11,6 +11,7 @@
 #include "alarm_editor.h"
 #include "skin.h"
 #include "spelling.h"
+#include "twin_angles.h"
 
 // Contents of all views. The firmware fills State from its entities; this file
 // only draws and never reads or changes device state.
@@ -102,6 +103,10 @@ inline const char *weekday_name(int weekday) {
   static constexpr const char *names[] = {"MO", "DI", "MI", "DO", "FR", "SA", "SO"};
   return weekday >= 0 && weekday < 7 ? names[weekday] : "--";
 }
+inline const char *long_weekday(int weekday) {
+  static constexpr const char *names[] = {"MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG", "SONNTAG"};
+  return weekday >= 0 && weekday < 7 ? names[weekday] : "--";
+}
 
 class Screen {
  public:
@@ -160,6 +165,7 @@ class Screen {
     }
     if (reduced) return plain_frame(title, corner, action, side, side_active, connection, &color == &red_palette);
     const Color side_color = side_active ? color.accent : connection ? offline : inactive;
+    if (twin_angles) return twin_frame(title, corner, action, side, side_color);
     draw_angle(it_, color, side_color);
     text(154, 42, font_.label, ground, TextAlign::BASELINE_RIGHT, title, color.primary);
     text(166, 42, font_.label, ground, TextAlign::BASELINE_LEFT, corner, color.secondary);
@@ -172,10 +178,15 @@ class Screen {
       side_key(148, highlight, color_->value);
       return bottom_key(54, footer);
     }
+    if (twin_angles) {
+      text(42, 153, font_.label, ground, TextAlign::BASELINE_RIGHT, highlight, color_->highlight);
+      return twin_key(akudiko_twin::first_key, footer, color_->secondary);
+    }
     text(42, 149, font_.label, ground, TextAlign::BASELINE_RIGHT, highlight, color_->highlight);
     text(112, 214, font_.label, ground, TextAlign::BASELINE_RIGHT, footer, color_->secondary);
   }
   void heading(const std::string &value, const std::string &note = "") {
+    if (twin_angles) return twin_heading(value, note);
     // Without a frame there is more space on the right.
     const int end = reduced ? 216 : right;
     const int available = end - left - (note.empty() ? 0 : width(font_.label, note) + 6);
@@ -187,6 +198,11 @@ class Screen {
     text(left, 123, font_.big, color_->value, TextAlign::BASELINE_LEFT, value);
     if (!unit.empty())
       text(left + width(font_.big, value) + 8, 123, font_.value, color_->unit, TextAlign::BASELINE_LEFT, unit);
+  }
+  // Where the header has to keep the name of the page.
+  void subheading(const std::string &title, const std::string &value, const std::string &note = "") {
+    if (twin_angles) twin_heading(title, value);
+    else heading(value, note);
   }
   // Words instead of a number; long texts use the smaller font.
   void words(const std::string &value) {
@@ -201,6 +217,58 @@ class Screen {
     text(left, 184, font, color_->value, TextAlign::BASELINE_LEFT, cut(font, first, available));
     text(right, 184, small, color_->detail, TextAlign::BASELINE_RIGHT, second);
   }
+  // ---- Two angles --------------------------------------------------------------------
+  void twin_frame(const std::string &title, const std::string &corner, const std::string &action, const char *side,
+                  Color side_color) {
+    akudiko_twin::draw_frame(it_, *color_, side_color);
+    text(42, 115, font_.label, ground, TextAlign::BASELINE_RIGHT, side, side_color);
+    corner_ = corner;
+    twin_heading(title, "");
+    // What only informs is no button and gets no field.
+    if (informs(action)) text(126, 211, font_.label, color_->detail, TextAlign::BASELINE_LEFT, action);
+    else twin_key(akudiko_twin::second_key, action, color_->primary);
+  }
+  void twin_key(const Box &box, const std::string &label, Color color) {
+    if (label.empty()) return;
+    akudiko_smooth::box(it_, box.x, box.y, box.width, box.height, 11, color, ground);
+    text(box.x + box.width / 2, box.y + 16, font_.label, ground, TextAlign::BASELINE_CENTER, cut(font_.label, label, box.width - 6), color);
+  }
+  // The header takes the heading; a note replaces the time or date.
+  void twin_heading(const std::string &value, const std::string &note) {
+    using namespace akudiko_twin;
+    header.draw(it_, ground);
+    std::string corner = note.empty() ? corner_ : note;
+    const auto available = [&] { return header_right - header_left - (corner.empty() ? 0 : width(font_.label, corner) + 5); };
+    // A long heading is more important than the time.
+    if (note.empty() && width(font_.label, value) > available()) corner.clear();
+    Font *font = width(font_.value, value) <= available() ? font_.value : font_.label;
+    text(header_left, header_line, font, color_->label, TextAlign::BASELINE_LEFT, shorten(font, value, available()));
+    text(header_right, header_line, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, corner);
+  }
+  // One entry: title and a small line below it. What applies now has a field behind it.
+  enum class Mark { none, now, past, late };
+  void twin_row(int y, Mark mark, const std::string &title, const std::string &detail, const std::string &end = "") {
+    constexpr int height = 37, dot = 56, begin = 68, field = 63;
+    const bool now = mark == Mark::now, past = mark == Mark::past, late = mark == Mark::late;
+    const Color back = now ? shades.marked : ground;
+    if (now) akudiko_smooth::box(it_, field, y, 230 - field, height, 3, back, ground);
+    akudiko_smooth::disc(it_, dot, y + 11, 3, past ? shades.past : late ? offline : color_->label, ground);
+    const int available = 226 - begin - (end.empty() ? 0 : width(font_.value, end) + 8);
+    Font *font = width(font_.value, title) <= available ? font_.value : font_.label;
+    const Color main = past ? shades.past : now ? white : color_->value;
+    text(begin, y + 17, font, main, TextAlign::BASELINE_LEFT, shorten(font, title, available), back);
+    text(begin, y + 33, font_.label, past ? shades.past : late ? offline : now ? color_->bar : color_->detail,
+         TextAlign::BASELINE_LEFT, shorten(font_.label, detail, 226 - begin), back);
+    if (!end.empty()) text(224, y + 17, font_.value, main, TextAlign::BASELINE_RIGHT, end, back);
+  }
+  // A shortened text ends with a dot.
+  std::string shorten(Font *font, const std::string &value, int available) {
+    if (width(font, value) <= available) return value;
+    std::string part = cut(font, value, available - width(font, "."));
+    while (!part.empty() && part.back() == ' ') part.pop_back();
+    return part + ".";
+  }
+
   // ---- Without a frame -------------------------------------------------------------
   // The buttons have the same places as the segments of the frame. A disc marks a button;
   // a label without a disc only informs.
@@ -274,6 +342,7 @@ class Screen {
   }
 
   void climate() {
+    if (twin_angles) return twin_climate();
     const Palette &color = standard_palette;
     draw_double_angle(it_, color);
     text(62, 37, font_.label, color.accent, TextAlign::BASELINE_LEFT, "RAUMKLIMA");
@@ -296,9 +365,7 @@ class Screen {
       sign_button(climate_minus, color.accent, false);
       sign_button(climate_plus, color.primary, true);
     } else {
-      text(68, 190, font_.value, color.value, TextAlign::BASELINE_LEFT,
-           !s_.online ? "HA OFFLINE" : s_.climate_busy ? "ÜBERTRAGUNG" : s_.climate_switchable && !s_.climate_on ? "AUSGESCHALTET"
-                      : !target ? "KEIN SOLLWERT" : "NUR ANZEIGE");
+      text(68, 190, font_.value, color.value, TextAlign::BASELINE_LEFT, climate_status(target));
     }
     if (s_.climate_switchable) {
       const Color power = s_.climate_on ? color.highlight : inactive;
@@ -306,6 +373,39 @@ class Screen {
       text(46, 191, font_.label, ground, TextAlign::BASELINE_RIGHT, s_.climate_on ? "AN" : "AUS", power);
     }
     text(130, 222, font_.label, color.accent, TextAlign::BASELINE_CENTER, clock());
+  }
+
+  const char *climate_status(bool target) const {
+    return !s_.online ? "HA OFFLINE" : s_.climate_busy ? "ÜBERTRAGUNG" : s_.climate_switchable && !s_.climate_on ? "AUSGESCHALTET"
+                      : !target ? "KEIN SOLLWERT" : "NUR ANZEIGE";
+  }
+  void twin_climate() {
+    const bool preset = !s_.climate_preset.empty();
+    frame(standard_palette, "RAUMKLIMA", clock(), "", preset ? "MODUS" : "");
+    segment_labels(s_.climate_switchable ? s_.climate_on ? "AN" : "AUS" : "", "");
+    if (s_.climate_switchable && !s_.climate_on) {
+      akudiko_twin::highlight.draw(it_, inactive);
+      text(42, 153, font_.label, ground, TextAlign::BASELINE_RIGHT, "AUS", inactive);
+    }
+    const std::string value = s_.climate_ready && std::isfinite(s_.actual) ? decimal(s_.actual) : "--,-";
+    text(56, 130, font_.big, color_->value, TextAlign::BASELINE_LEFT, value);
+    text(56 + width(font_.big, value) + 8, 130, font_.value, color_->unit, TextAlign::BASELINE_LEFT, "°C");
+    if (preset) text(218, 104, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, cut(font_.label, upper(s_.climate_preset), 60));
+
+    const bool target = s_.climate_ready && std::isfinite(s_.target), notice = !s_.climate_notice.empty();
+    const bool adjustable = target && s_.climate_adjustable && !s_.climate_busy && !notice;
+    const auto &fields = climate_fields();
+    const Box field{54, 146, 170, 48};
+    akudiko_smooth::box(it_, field.x, field.y, field.width, field.height, 6, shades.marked, ground);
+    const int middle = field.x + field.width / 2;
+    const auto line = [&](int y, Font *font, Color color, const std::string &value) {
+      text(middle, y, font, color, TextAlign::BASELINE_CENTER, cut(font, value, field.width - 12), shades.marked);
+    };
+    line(165, font_.label, notice ? offline : color_->label, notice ? s_.climate_notice : adjustable ? "SOLL" : climate_status(target));
+    line(187, font_.value, white, (adjustable ? "" : "SOLL ") + (target ? decimal(s_.target) + "°" : std::string("--,-°")));
+    if (!adjustable) return;
+    sign_button(fields.minus, color_->accent, false);
+    sign_button(fields.plus, color_->primary, true);
   }
 
   void microphone() {
@@ -334,12 +434,15 @@ class Screen {
     const int days = s_.alarm_days;
     frame(standard_palette, format("WECKER %d/3", s_.slot + 1), clock(), s_.alarm_enabled ? "AN" : "AUS",
           s_.alarm_beacon ? "BLE" : "HIER");
-    if (!s_.alarm_enabled && !reduced) {
+    if (!s_.alarm_enabled && twin_angles) {
+      twin_key(akudiko_twin::second_key, "AUS", inactive);
+    } else if (!s_.alarm_enabled && !reduced) {
       action_button.draw(it_, inactive);
       text(130, 214, font_.label, ground, TextAlign::BASELINE_LEFT, "AUS", inactive);
     }
     segment_labels("TAGE", "");
-    heading(days == 0 ? "EINMALIG" : days == 127 ? "TÄGLICH" : days == 31 ? "MO–FR" : days == 96 ? "SA–SO" : "WOCHENTAGE");
+    subheading(format("WECKER %d", s_.slot + 1), days == 0 ? "EINMALIG" : days == 127 ? "TÄGLICH" : days == 31 ? "MO–FR"
+                                                                        : days == 96 ? "SA–SO" : twin_angles ? "" : "WOCHENTAGE");
     alarm_time();
     // Seven weekday segments, Monday first.
     for (int day = 0; day < 7 && reduced; ++day) {
@@ -362,8 +465,8 @@ class Screen {
     const std::string distance = field(summary, 2), count = field(summary, 3);
     const bool measured = std::isfinite(s_.rssi);
     segment_labels(count.empty() ? "-" : count.c_str(), "");
-    heading(!s_.online ? "HA OFFLINE" : summary.empty() ? "WARTE AUF HA" : upper(field(summary, 0)),
-            measured ? format("%u S", static_cast<unsigned>(s_.rssi_age_ms / 1000)) : "");
+    subheading("ANKER", !s_.online ? "HA OFFLINE" : summary.empty() ? "WARTE AUF HA" : upper(field(summary, 0)),
+               measured ? format("%u S", static_cast<unsigned>(s_.rssi_age_ms / 1000)) : "");
     if (!measured) big("--", "DBM");
     else if (distance.empty()) big(format("%.0f", s_.rssi), "DBM");
     else big(distance, "M");
@@ -375,12 +478,32 @@ class Screen {
   }
 
   void voice() {
+    if (twin_angles) return twin_voice();
     frame(standard_palette, "ASSIST", clock(), "STOPP");
     heading("SPRACHASSISTENT");
     const int phase = s_.voice_phase;
     words(phase == 1 ? "ICH HÖRE ZU" : phase == 2 ? "VERARBEITUNG" : phase == 3 ? "ANTWORT" : "MOMENT");
     draw_bar(it_, *color_, phase == 1 ? 4 : phase == 2 ? 7 : phase == 3 ? 10 : 1);
     row("TIPPEN", "BEENDET");
+  }
+
+  void twin_voice() {
+    const int phase = s_.voice_phase;
+    const bool sound = phase == 1 || phase == 3;
+    frame(standard_palette, "ASSIST", clock(), "STOPP");
+    akudiko_smooth::box(it_, 54, 78, 172, 40, 4, shades.marked, ground);
+    text(64, 109, font_.title, white, TextAlign::BASELINE_LEFT,
+         phase == 1 ? "ICH HÖRE ZU" : phase == 2 ? "VERARBEITUNG" : phase == 3 ? "ANTWORT" : "MOMENT", shades.marked);
+    // The wave moves while somebody speaks; it does not show the real level.
+    static constexpr uint8_t wave[] = {4, 8, 14, 22, 30, 20, 34, 44, 36, 24, 40, 30, 18, 26, 14, 20, 10, 6, 8, 4};
+    constexpr int count = sizeof(wave), step = 8;
+    const int beat = s_.now_ms / 250 % count;
+    for (int i = 0; i < count; ++i) {
+      const int height = !sound ? 4 : std::max(4, wave[i] * (3 + wave[(i + beat) % count] % 5) / 7);
+      const bool passed = phase == 2 && i % 5 == beat % 5;
+      it_.filled_rectangle(58 + i * step, 150 - height / 2, 5, height, sound || passed ? i < 13 ? color_->label : color_->accent : color_->bar_off);
+    }
+    text(58, 186, font_.label, color_->detail, TextAlign::BASELINE_LEFT, phase == 1 ? "SPRICH JETZT" : "TIPPEN BEENDET");
   }
 
   void authorization() {
@@ -430,6 +553,7 @@ class Screen {
   const State &s_;
   const Palette *color_{&standard_palette};
   bool fault_{false};
+  std::string corner_;               // right end of the header with two angles
 };
 
 inline void render(Display &it, const Fonts &fonts, const State &state, View view) {

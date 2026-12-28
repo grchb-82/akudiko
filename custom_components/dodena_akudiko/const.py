@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.6.0"  # as in manifest.json
+VERSION = "0.6.1"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -36,8 +36,9 @@ GREETING_OPEN_NAME = "AKUDIKO Begruessung offen"
 SCREEN_NAME = "AKUDIKO Bildschirm"
 # Options of the pod's select entity, in the order of its pages.
 LOCATION_SCREEN = "Ortung"
+CAMERA_SCREEN = "Kamera"
 SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Warnungen", "Mathemarch", "Kalender",
-           "Anker", "Mikrofontest", "Über")
+           CAMERA_SCREEN, "Anker", "Mikrofontest", "Über")
 DENIED = "AKUDIKO_DENIED"
 UNCLEAR = "AKUDIKO_UNCLEAR"                 # only from the language model, never sent to a device
 CONFIRMED = "AKUDIKO_OK"
@@ -52,6 +53,7 @@ NEW_EVENTS_OPTION = "calendar_for_new_events"
 REMINDERS_OPTION = "reminders"              # calendar -> lead time and evening before
 DAYLIGHT_OPTION = "daylight_lux"
 DOORBELL_OPTION = "doorbell"
+CAMERAS_OPTION = "cameras"                 # camera -> name, section and devices that show it
 LIGHT_SWITCHES_OPTION = "light_switches"    # switches whose load is a lamp
 CONFIRM_VOLUME_NAME = "Bestaetigungston Lautstaerke"
 MAX_EVENT_AGE = 5
@@ -64,6 +66,8 @@ MODEL_NAME = "AKUDIKO Aktivierungswort Modell"
 MEANINGS_OPTION = "meanings"          # helper -> what "on" and "off" mean and which of them is "done"
 PHONE_KEYS_NAME = "AKUDIKO iPhone Schluessel"
 DOORBELL_NAME = "AKUDIKO Klingel"
+CAMERA_VIEW_NAME = "AKUDIKO Kamera Ansicht"
+CAMERA_TARGET_NAME = "AKUDIKO Kamera Ziel"
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts, locks, alarm panels,
 # groups, device/area targets, configuration or administrative APIs.

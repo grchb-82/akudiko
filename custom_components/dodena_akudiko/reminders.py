@@ -181,14 +181,16 @@ class Reminders:
         when = "MORGEN" if reminder.evening else f"{event.start:%H:%M}"
         await self.note(pod, self.end(reminder), when, event.title, event.place)
 
-    async def note(self, pod: str, end: datetime, when: str, title: str, place: str = "") -> None:
-        """Format described in reminder.h; the device removes the note by itself."""
+    async def note(self, pod: str, end: datetime, when: str, title: str, place: str = "") -> str:
+        """Format described in reminder.h; the device removes the note by itself. Returns what was sent."""
         if not self.m.offers(pod, "text", REMINDER_NAME):
-            return
+            return ""
         title, place = (clean(printable(text).replace(",", " "), 40) for text in (title, place))
         # After midnight the minutes of the day continue, so that the end stays in the future.
         minute = (end.date() - dt_util.now().date()).days * 1440 + end.hour * 60 + end.minute
+        value = f"{minute},{when},{title},{place}"
         try:
-            await self.m.set_pod_entity(pod, "text", REMINDER_NAME, "set_value", value=f"{minute},{when},{title},{place}")
+            await self.m.set_pod_entity(pod, "text", REMINDER_NAME, "set_value", value=value)
         except (Denied, HomeAssistantError, TimeoutError):
             _LOGGER.debug("Reminder could not be shown")
+        return value

@@ -1,32 +1,24 @@
 """Doorbell: when a device has recognised its sound, all devices show the camera at the door.
 
-The devices learn and recognise the sound themselves, see doorbell_sound.h of the firmware. One
-ffmpeg process reads the stream of the camera, cuts out a square and hands over finished pictures.
-Every device fetches the latest one over the encrypted connection of wake_word.py as soon as it
-has shown the one before. Pictures are kept in memory only, and only the last one.
+The devices learn and recognise the sound themselves, see doorbell_sound.h of the firmware.
+camera_reader.py reads the camera; every device fetches the latest picture over the encrypted
+connection of wake_word.py as soon as it has shown the one before.
 """
 from __future__ import annotations
 
 import asyncio
 from functools import partial
 import io
-import logging
-import time
 
-from homeassistant.exceptions import HomeAssistantError
-
+from .camera_reader import START, CameraReader, ffmpeg_arguments, rgb565
 from .const import DOORBELL_NAME, DOORBELL_OPTION
 from .policy import Denied
-from .wake_word import COMPARISON, PHONE, PICTURE, SAMPLE, NotReady
+from .wake_word import COMPARISON, PHONE, PICTURE, SAMPLE
 
-_LOGGER = logging.getLogger(__name__)
 SIZE = 240                              # width and height of the display
 PICTURE_BYTES = SIZE * SIZE * 2         # RGB565, high byte first
-PICTURES_PER_SECOND = 4
 DEFAULTS = {"camera": "", "seconds": 30, "x": 50, "y": 50, "zoom": 100, "keep_open": False}
-START = 15.0                            # seconds a camera may need until its first picture
 AGAIN = 15.0                            # seconds in which further devices hear the same ringing
-WAIT = 7.0                              # seconds a device waits for a new picture
 RETRY = 30.0                            # seconds until a stream that shall stay open is opened again
 
 
@@ -38,9 +30,7 @@ def arguments(source: str, config: dict) -> list[str]:
     """Arguments for ffmpeg: a square of the picture in the size of the display."""
     side = f"min(iw,ih)*100/{int(config['zoom'])}"
     square = f"crop=w='{side}':h='{side}':x='(iw-ow)*{int(config['x'])}/100':y='(ih-oh)*{int(config['y'])}/100'"
-    transport = ["-rtsp_transport", "tcp"] if source.startswith(("rtsp://", "rtsps://")) else []
-    return ["-nostdin", "-loglevel", "quiet", *transport, "-i", source, "-an", "-vf",
-            f"{square},scale={SIZE}:{SIZE},fps={PICTURES_PER_SECOND}", "-pix_fmt", "rgb565be", "-f", "rawvideo", "pipe:1"]
+    return ffmpeg_arguments(source, f"{square},scale={SIZE}:{SIZE}", "rgb565be")
 
 
 def convert(image: bytes, config: dict) -> bytes:
@@ -51,37 +41,29 @@ def convert(image: bytes, config: dict) -> bytes:
         left = (opened.width - side) * config["x"] // 100
         top = (opened.height - side) * config["y"] // 100
         pixels = opened.convert("RGB").resize((SIZE, SIZE), box=(left, top, left + side, top + side)).tobytes()
-    result = bytearray(PICTURE_BYTES)
-    red, green, blue = pixels[0::3], pixels[1::3], pixels[2::3]
-    result[0::2] = bytes((r & 0xF8) | (g >> 5) for r, g in zip(red, green))
-    result[1::2] = bytes(((g & 0x1C) << 3) | (b >> 3) for g, b in zip(green, blue))
-    return bytes(result)
+    return rgb565(pixels)
 
 
-class Doorbell:
+class Doorbell(CameraReader):
+    title = "Doorbell"
+    picture_bytes = PICTURE_BYTES
+
     def __init__(self, management):
+        super().__init__(management.c)
         self.m = management
-        self.c = management.c
-        self.clock = time.monotonic
+        self.config = DEFAULTS
         self.heard = float("-inf")           # time of the last ringing
         self.until = float("-inf")           # until then pictures are needed
-        self.opened = float("-inf")          # time of the last attempt to open the camera
-        self.task: asyncio.Task | None = None
-        self.picture = b""
-        self.number = 0                      # 1 to 255, changes with every picture
-        self.arrived = asyncio.Condition()
 
     def clear(self) -> None:
-        if self.task:
-            self.task.cancel()
-            self.task = None
-        self.picture, self.until = b"", float("-inf")
+        self.stop()
+        self.until = float("-inf")
 
     async def update(self) -> None:
         """Keep the stream open if the administrator wants that."""
         config = settings(self.c.options)
         if config["camera"] and config["keep_open"] and self.clock() - self.opened >= RETRY:
-            self.watch(config)
+            self.open(config)
 
     async def ring(self, pod: str, test: bool = False) -> None:
         """A device has recognised the doorbell, or somebody wants to see the picture of the camera."""
@@ -97,9 +79,14 @@ class Doorbell:
         config = settings(self.c.options)
         self.until = max(self.until, now + config["seconds"] + START)
         if config["camera"]:
-            self.watch(config)
+            self.open(config)
         pods = [pod] if test else list(self.c.options.get("pods", {}))
         await asyncio.gather(*(self.show(target, config) for target in pods))
+
+    def open(self, config: dict) -> None:
+        """An open stream goes on; changed options end it, see "clear"."""
+        self.config = config
+        self.watch(config["camera"])
 
     async def show(self, pod: str, config: dict) -> None:
         wake_word = self.m.wake_word
@@ -112,66 +99,19 @@ class Doorbell:
 
     async def fetch(self, pod: str, number: int, _content: bytes) -> bytes:
         """The latest picture for a device that has shown the one with this number."""
-        try:
-            async with asyncio.timeout(WAIT), self.arrived:
-                await self.arrived.wait_for(lambda: self.picture and self.number != number)
-                return bytes((self.number,)) + self.picture
-        except TimeoutError as err:
-            raise NotReady from err
+        latest, picture = await self.latest(number)
+        return bytes((latest,)) + picture
 
-    # Camera
+    # Camera, see camera_reader.py
 
-    def watch(self, config: dict) -> None:
-        if self.task and not self.task.done():
-            return
-        self.opened = self.clock()
-        self.picture = b""
-        self.task = self.c.hass.async_create_background_task(self.run(config), "akudiko_doorbell")
+    def wanted(self) -> bool:
+        return self.clock() < self.until
 
-    def needed(self, config: dict) -> bool:
-        return self.c.active and (config["keep_open"] or self.clock() < self.until)
+    def needed(self) -> bool:
+        return self.config["keep_open"] or self.wanted()
 
-    async def run(self, config: dict) -> None:
-        from homeassistant.components import camera
-        try:
-            # Some addresses are valid only once, so an interrupted stream needs a new one.
-            while self.needed(config) and (source := await camera.async_get_stream_source(self.c.hass, config["camera"])):
-                if not await self.stream(source, config):
-                    # The address may contain a password, so it is not mentioned.
-                    _LOGGER.warning("Doorbell: the stream of the camera cannot be used, trying single pictures")
-                    break
-                await asyncio.sleep(1)
-            while self.c.active and self.clock() < self.until:
-                image = await camera.async_get_image(self.c.hass, config["camera"])
-                await self.store(await self.c.hass.async_add_executor_job(convert, image.content, config))
-                await asyncio.sleep(1)
-        except (HomeAssistantError, OSError, ValueError) as err:
-            _LOGGER.warning("Doorbell: no picture from the camera: %s", type(err).__name__)
-        finally:
-            self.picture = b""
+    def arguments(self, source: str) -> list[str]:
+        return arguments(source, self.config)
 
-    async def stream(self, source: str, config: dict) -> bool:
-        """Read pictures until they are no longer needed. Tells whether there was one."""
-        from homeassistant.components.ffmpeg import get_ffmpeg_manager
-        process = await asyncio.create_subprocess_exec(
-            get_ffmpeg_manager(self.c.hass).binary, *arguments(source, config), stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=PICTURE_BYTES)
-        received = False
-        try:
-            while self.needed(config):
-                async with asyncio.timeout(START):
-                    picture = await process.stdout.readexactly(PICTURE_BYTES)
-                await self.store(picture)
-                received = True
-        except (asyncio.IncompleteReadError, TimeoutError):
-            pass
-        finally:
-            if process.returncode is None:
-                process.kill()
-            await process.wait()
-        return received
-
-    async def store(self, picture: bytes) -> None:
-        async with self.arrived:
-            self.picture, self.number = picture, self.number % 255 + 1
-            self.arrived.notify_all()
+    def convert(self, image: bytes) -> bytes:
+        return convert(image, self.config)

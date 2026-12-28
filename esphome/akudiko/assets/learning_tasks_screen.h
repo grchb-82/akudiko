@@ -22,11 +22,20 @@ class TasksScreen : public Screen {
       return draw_bar(it_, *color_, 10);
     }
     const size_t first = size_t(shown - 1) * akudiko_learning::tasks_on_page;
+    if (twin_angles) return rows(tasks.list, first);
     for (size_t i = first; i < tasks.list.size() && i < first + akudiko_learning::tasks_on_page; ++i)
       task(78 + int(i - first) * 37, tasks.list[i]);
   }
 
  private:
+  // With two angles: what is overdue is red, and the next task is marked.
+  void rows(const std::vector<akudiko_learning::Task> &tasks, size_t first) {
+    size_t next = 0;
+    while (next < tasks.size() && tasks[next].kind == 'o') ++next;
+    for (size_t i = first; i < tasks.size() && i < first + akudiko_learning::tasks_on_page; ++i)
+      twin_row(76 + int(i - first) * 38, tasks[i].kind == 'o' ? Mark::late : i == next ? Mark::now : Mark::none,
+               upper(tasks[i].subject), upper(tasks[i].activity), tasks[i].minutes.empty() ? "HA" : tasks[i].minutes);
+  }
   void task(int y, const akudiko_learning::Task &task) {
     constexpr int height = 33, radius = 7, text_left = 102, available = 112;
     const bool overdue = task.kind == 'o';
@@ -34,8 +43,8 @@ class TasksScreen : public Screen {
       // The minutes stand out if the task is overdue.
       text(60, y + 20, font_.value, overdue ? signal_color : color_->value, TextAlign::BASELINE_LEFT,
            task.minutes.empty() ? "HA" : task.minutes);
-      text(94, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(task.subject, available));
-      return text(94, y + 29, font_.label, color_->detail, TextAlign::BASELINE_LEFT, shorten(task.activity, available));
+      text(94, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(font_.label, task.subject, available));
+      return text(94, y + 29, font_.label, color_->detail, TextAlign::BASELINE_LEFT, shorten(font_.label, task.activity, available));
     }
     const Color color = overdue ? offline : task.kind == 'l' ? color_->primary : color_->accent;
     // Block rounded on the left, followed by a narrow bar
@@ -45,16 +54,9 @@ class TasksScreen : public Screen {
     it_.filled_circle(left + radius, y + height - radius - 1, radius, color);
     it_.filled_rectangle(94, y, 3, height, color);
     text(88, y + 28, font_.value, ground, TextAlign::BASELINE_RIGHT, task.minutes.empty() ? "HA" : task.minutes, color);
-    text(text_left, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(upper(task.subject), available));
+    text(text_left, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(font_.label, upper(task.subject), available));
     text(text_left, y + 31, font_.label, overdue ? offline : color_->detail, TextAlign::BASELINE_LEFT,
-         shorten(upper(task.activity), available));
-  }
-  // A shortened text ends with a dot.
-  std::string shorten(const std::string &value, int available) {
-    if (width(font_.label, value) <= available) return value;
-    std::string part = cut(font_.label, value, available - width(font_.label, "."));
-    while (!part.empty() && part.back() == ' ') part.pop_back();
-    return part + ".";
+         shorten(font_.label, upper(task.activity), available));
   }
 };
 }  // namespace akudiko_screens

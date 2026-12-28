@@ -13,13 +13,15 @@ class WeatherScreen : public Screen {
       : Screen(it, fonts, state), w_(weather) {}
 
   void draw() {
-    frame(standard_palette, "WETTER", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "", clock());
+    frame(standard_palette, "WETTER", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "", twin_angles ? "" : clock());
+    if (twin_angles) twin_key(akudiko_twin::second_key, "TAGE", color_->primary);
     segment_labels("", "JETZT");
     if (!s_.online || !w_.valid) {
       heading("WETTER");
       return words(!s_.online ? "HA OFFLINE" : w_.message.empty() ? "WARTE AUF HA" : upper(w_.message));
     }
     heading(name(w_.condition));
+    if (twin_angles) return rows();
     icon(w_.condition, 76, 93, 14);
     text(100, 105, font_.title, color_->value, TextAlign::BASELINE_LEFT, degrees(w_.temperature));
     hours();
@@ -43,6 +45,31 @@ class WeatherScreen : public Screen {
       "STARKREGEN", "REGEN", "SCHNEE", "SCHNEEREGEN", "SONNIG", "WINDIG", "WINDIG, WOLKEN", "UNBEKANNT"};
     return names[static_cast<int>(condition)];
   }
+  // With two angles: now and the next hours, one row each.
+  void rows() {
+    row_of(0, s_.time_valid ? s_.hour : -1, w_.condition, w_.temperature);
+    for (size_t i = 0; i < w_.hours.size() && i < 3; ++i)
+      row_of(int(i) + 1, w_.hours[i].hour, w_.hours[i].condition, w_.hours[i].temperature);
+  }
+  void row_of(int index, int hour, Condition condition, const Temperature &temperature) {
+    constexpr int blocks = 7;
+    const int y = 76 + index * 28;
+    const bool now = index == 0;
+    const Color back = now ? shades.marked : ground, color = now ? white : color_->value;
+    if (now) akudiko_smooth::box(it_, 58, y, 168, 26, 3, back, ground);
+    text(84, y + 21, font_.value, color, TextAlign::BASELINE_RIGHT, hour < 0 ? "--" : format("%02d", hour), back);
+    icon(condition, 104, y + 11, 9);
+    text(150, y + 21, font_.value, color, TextAlign::BASELINE_RIGHT, degrees(temperature), back);
+    const float rain = rain_at(hour);
+    if (!std::isfinite(rain)) return;
+    // Half a millimetre for each block.
+    const int lit = rain < 0.05f ? 0 : std::min(blocks, 1 + int(rain / 0.5f));
+    for (int i = 0; i < blocks; ++i)
+      it_.filled_rectangle(160 + i * 9, y + 8, 7, 10, i < lit ? water : now ? shades.marked_off : color_->bar_off);
+  }
+  // Rain in millimetres during this hour if the source supplies it.
+  virtual float rain_at(int) const { return NAN; }
+
   void hours() {
     constexpr int column = 30;
     for (size_t i = 0; i < w_.hours.size(); ++i) {

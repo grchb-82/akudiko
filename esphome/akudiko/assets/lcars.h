@@ -34,6 +34,15 @@ inline bool reduced{false};
 inline Color signal_color(255, 153, 102);
 // The night mode exchanges these colours, see night.h.
 inline Color white(255, 255, 255), offline(255, 85, 68), inactive(110, 100, 130);
+// Two angles that meet near the top instead of the usual frame, see twin_angles.h.
+inline bool twin_angles{false};
+// Further shades: planes and lines of the location, and rows of the frame with two angles.
+struct Shades {
+  Color plane, net, edge, front, muted;       // location
+  Color marked, marked_off, past;             // row that applies now, its unlit segments, and what is over
+};
+inline Shades shades{Color(61, 51, 80), Color(79, 67, 112), Color(138, 111, 156), Color(204, 153, 204), Color(183, 148, 196),
+                     Color(82, 56, 112), Color(116, 86, 148), Color(128, 108, 138)};
 inline Color clock_minutes(153, 153, 255);  // minutes of the clock if they have an own line
 inline Color orange(255, 153, 102), purple(204, 153, 204), blue(153, 153, 255), peach(255, 204, 153);
 inline Palette standard_palette{orange, purple, blue, peach, purple, peach, orange, blue, peach, Color(61, 51, 80)};
@@ -97,6 +106,13 @@ constexpr Box beacon_button{0, 172, 118, 68};     // location: next beacon, bott
 constexpr Box footer_button{beacon_button};       // settings, warnings, learning plan and weather
 constexpr Box menu_next{days_button};             // settings: next entry
 constexpr Box level_bar{60, 141, 147, 12};        // settings: tap or drag to change the value
+// The room climate of the frame with two angles has its own places.
+struct ClimateFields { Box minus, plus, power, preset; };
+inline const ClimateFields &climate_fields() {
+  static constexpr ClimateFields usual{climate_minus, climate_plus, climate_power, climate_preset};
+  static constexpr ClimateFields twin{{58, 150, 46, 40}, {174, 150, 46, 40}, days_button, mode_button};
+  return twin_angles ? twin : usual;
+}
 
 inline void draw_angle(Display &it, const Palette &color, Color accent) {
   using namespace angle;
@@ -161,12 +177,12 @@ inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10)
 }
 
 // ---- View selection -----------------------------------------------------------
-constexpr int pages = 11;  // the first views are the pages
+constexpr int pages = 12;  // the first views are the pages
 enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about, warnings, learning, calendar,
-                  voice, authorization, red_alert, yellow_alert, wake_alarm,
+                  camera, voice, authorization, red_alert, yellow_alert, wake_alarm,
                   startup, denied, connection };
 // All pages in the swipe order. Clock and about, which leads to the settings, cannot be hidden.
-constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 10, 4, 2, 7};
+constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 10, 11, 4, 2, 7};
 constexpr uint32_t never_hidden = 1u << 0 | 1u << 7;
 inline int order_index(int page) {
   for (int i = 0; i < pages; ++i)

@@ -102,8 +102,9 @@ class Meanings:
             now = dt_util.utcnow()
             rows = [row for row in await history.states(state.entity_id, now - LOOK_BACK, now) if row.state not in MISSING]
             before = next((i for i in range(len(rows) - 1, -1, -1) if rows[i].state != state.state), None)
-            if before is not None and before + 1 < len(rows):
-                since = rows[before + 1].last_changed
+            if before is not None:
+                # The recorder writes a few seconds later: a change that is still missing there has just happened.
+                since = rows[before + 1].last_changed if before + 1 < len(rows) else state.last_changed
         self.changes[state.entity_id] = state.state, state.last_changed, since
         return since
 

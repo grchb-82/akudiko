@@ -8,6 +8,9 @@
 // Sent as "end,time,title,place"; the end is a minute counted from midnight of today and
 // can lie on the next day. The clock page shows it until then or until it is touched.
 namespace akudiko_reminder {
+// Instead of a time: somebody has left a message, "title" is the sender.
+constexpr const char *message = "NACHRICHT";
+
 class Note {
  public:
   std::string when, title, place;

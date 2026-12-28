@@ -16,11 +16,11 @@ constexpr uint32_t idle_time = 30000;  // ms without a touch until the menu clos
 
 // Names of the pages in the order of akudiko_lcars::page_order.
 constexpr const char *page_names[] = {"UHR", "RAUMKLIMA", "WECKER", "ORTUNG", "WETTER",
-                                      "WARNUNGEN", "MATHEMARCH", "KALENDER", "ANKER", "MIKROFONTEST", "ÜBER"};
+                                      "WARNUNGEN", "MATHEMARCH", "KALENDER", "KAMERA", "ANKER", "MIKROFONTEST", "ÜBER"};
 static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages);
 
 // Options of the entity "AKUDIKO Design", in the order of akudiko_skin::Skin.
-constexpr const char *design_names[] = {"LCARS", "HELL", "DUNKEL"};
+constexpr const char *design_names[] = {"LCARS", "HELL", "DUNKEL", "LCARS VOY", "LCARS LD"};
 
 struct Values {
   float voice_volume{0};                                                // dB

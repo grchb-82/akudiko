@@ -13,7 +13,8 @@ class ForecastScreen : public WeatherScreen {
   void draw() {
     if (p_.shown() == akudiko_weather::Page::now) return WeatherScreen::draw();
     const bool hours = p_.shown() == akudiko_weather::Page::hours;
-    frame(standard_palette, "WETTER", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "", clock());
+    frame(standard_palette, "WETTER", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "", twin_angles ? "" : clock());
+    if (twin_angles) twin_key(akudiko_twin::second_key, hours ? "JETZT" : "SCAN", color_->primary);
     segment_labels(reduced ? "" : hours ? "24 H" : "°C", hours ? "SCAN" : "TAGE");
     if (!s_.online || (hours ? h_.empty() : d_.empty())) {
       heading(hours ? "24 STUNDEN" : "VORSCHAU");
@@ -23,6 +24,12 @@ class ForecastScreen : public WeatherScreen {
   }
 
  private:
+  float rain_at(int hour) const override {
+    for (const auto &value : h_)
+      if (value.hour == hour) return value.rain;
+    return NAN;
+  }
+
   static constexpr int top = 84, floor = 170, curve_top = 90, curve_bottom = 150;
 
   static std::string number(float value) {
@@ -62,7 +69,11 @@ class ForecastScreen : public WeatherScreen {
     high_ = std::max(low_ + 10, int(std::ceil(h_[warm].temperature / 5)) * 5);
     const int chosen = p_.chosen();
     if (chosen < 0) heading("TEMPERATUR", rain_text(h_));
-    else for (int i = 0; i < 6; ++i) icon(h_[i * 4 + 2].condition, scan_column(i * 4 + 2) - 2, 66, 7);
+    else {
+      // With two angles the symbols take the place of the heading.
+      if (twin_angles) akudiko_twin::header.draw(it_, ground);
+      for (int i = 0; i < 6; ++i) icon(h_[i * 4 + 2].condition, scan_column(i * 4 + 2) - 2, twin_angles ? 36 : 66, 7);
+    }
     ruler();
     field();
     if (chosen >= 0) return values(chosen);

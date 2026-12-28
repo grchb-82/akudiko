@@ -99,14 +99,14 @@ class SettingsScreen : public Screen {
     title("DESIGN");
     if (!reduced) {
       words(akudiko_settings::design_names[v_.design]);
-      return hint("REDUKTION: HELL, DUNKEL");
+      return hint("ÄNDERN: NÄCHSTES");
     }
-    int y = 98;
+    int y = 92;
     for (const char *name : akudiko_settings::design_names) {
       const bool chosen = name == akudiko_settings::design_names[v_.design];
       disc(left + 8, y - 6, chosen ? 6.5f : 3.5f, chosen ? signal_color : color_->bar_off);
       text(left + 26, y, font_.value, chosen ? color_->value : color_->detail, TextAlign::BASELINE_LEFT, name);
-      y += 30;
+      y += 22;
     }
   }
   void screen() {

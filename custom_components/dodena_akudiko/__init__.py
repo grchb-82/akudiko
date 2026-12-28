@@ -14,6 +14,8 @@ from . import dashboard
 from .const import DOMAIN
 from .coordinator import Coordinator
 from .dodena_tools import DodenaAPI
+from .messages import store as message_store
+from .movement import store as movement_store
 from .personal_reminders import store as reminder_store
 from .policy import Denied
 
@@ -103,5 +105,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The reminders of the family do not stay behind."""
-    await reminder_store(hass).async_remove()
+    """Nothing about the family stays behind."""
+    for store in (message_store, movement_store, reminder_store):
+        await store(hass).async_remove()

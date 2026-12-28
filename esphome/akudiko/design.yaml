@@ -1,4 +1,5 @@
-# Design of the views, loaded by firmware.yaml: LCARS, or "Reduktion" on a light or dark ground.
+# Design of the views, loaded by firmware.yaml: LCARS, "Reduktion" on a light or dark ground, or LCARS
+# with two angles in the usual colours ("VOY") or in blue ("LD").
 # It is chosen in the settings of the display or in Home Assistant, see skin.h.
 
 globals:
@@ -15,7 +16,17 @@ select:
     icon: mdi:palette-swatch
     entity_category: config
     # The device stores the position: append new options at the end only.
-    options: ["LCARS", "Reduktion hell", "Reduktion dunkel"]
+    options: ["LCARS", "Reduktion hell", "Reduktion dunkel", "LCARS VOY", "LCARS LD"]
     initial_option: "LCARS"
     restore_value: true
     optimistic: true
+
+interval:
+  # The wave while somebody speaks moves with two angles.
+  - interval: 250ms
+    then:
+      - if:
+          condition:
+            lambda: return akudiko_lcars::twin_angles && (id(voice_phase) == 1 || id(voice_phase) == 3);
+          then:
+            - component.update: screen

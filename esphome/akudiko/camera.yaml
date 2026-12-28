@@ -1,0 +1,73 @@
+# Page "Kamera", loaded by firmware.yaml.
+# While the page is visible, the integration offers the pictures of the released cameras. They are
+# fetched one after the other over the encrypted connection of okay_akudiko.yaml, see camera.h.
+
+number:
+  # Camera to be shown, set when somebody asks for one by voice.
+  - platform: template
+    name: AKUDIKO Kamera Ziel
+    entity_category: diagnostic
+    min_value: 0
+    max_value: 7
+    step: 1
+    set_action:
+      - lambda: akudiko_camera::page.select(static_cast<int>(x), millis());
+
+text_sensor:
+  # "offen" while pictures are wanted.
+  - platform: template
+    id: camera_view
+    name: AKUDIKO Kamera Ansicht
+    entity_category: diagnostic
+    update_interval: 250ms
+    lambda: |-
+      const std::string state = akudiko_camera::page.wanted() ? "offen" : "";
+      if (id(camera_view).has_state() && state == id(camera_view).state) return {};
+      return state;
+
+script:
+  # Taps on the page: next camera, frame or whole display, and going on after a pause.
+  - id: press_camera
+    mode: restart
+    parameters:
+      x: int
+      y: int
+    then:
+      - lambda: |-
+          using akudiko_camera::Phase;
+          auto &page = akudiko_camera::page;
+          const uint32_t ms = millis();
+          page.touched(ms);
+          const Phase phase = page.phase();
+          if (!page.full() && akudiko_lcars::footer_button.contains(x, y)) page.next(ms);
+          else if (phase == Phase::live) page.toggle(ms);
+          else if (phase == Phase::paused || phase == Phase::missing) page.resume(ms);
+      - component.update: screen
+
+interval:
+  - interval: 20ms
+    then:
+      - lambda: |-
+          using akudiko_okay::exchange;
+          using akudiko_transfer::State;
+          const uint32_t ms = millis();
+          struct Hardware {
+            uint32_t now;
+            bool request(const akudiko_transfer::Target &target, const uint8_t *content, size_t size, uint8_t number,
+                         size_t expected) {
+              return !exchange.busy() && !akudiko_okay::fetching() && akudiko_phone::expected_version.empty() &&
+                     !akudiko_doorbell::visitor.fetching() &&
+                     akudiko_okay::begin(target, akudiko_transfer::camera, number, content, size, expected, now);
+            }
+            int answer() { return exchange.busy() ? 0 : exchange.state() == State::done ? 1 : -1; }
+            const uint8_t *received() { return exchange.answer(); }
+            size_t answer_size() { return exchange.answer_size(); }
+            void release() { exchange.close(); }
+          } hardware{ms};
+          // Everything that covers the page, or a dark display, ends the pictures.
+          const bool visible = id(screen_page) == int(akudiko_lcars::View::camera) && !id(boot_animation_active) &&
+              id(backlight).remote_values.is_on() && !akudiko_doorbell::visitor.shown() && !id(voice_phase) &&
+              !akudiko_call::session.shown(ms) && !akudiko_alarm::runtime.ringing &&
+              id(alert_level).current_option() == "Normal";
+          const auto box = akudiko_screens::camera_box();
+          if (akudiko_camera::page.tick(ms, visible, {box.width, box.height}, hardware)) id(screen).update();

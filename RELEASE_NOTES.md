@@ -1,21 +1,20 @@
-# DODENA AKUDIKO — Firmware 0.6.0, Integration 0.6.0
-
-## New
-- **It helps instead of refusing.** Remarks like "Mir ist kalt" or "Es ist zu dunkel hier" are understood as wishes. If something is unclear, AKUDIKO asks a short question and listens again without the wake word.
-- **The whole house.** Questions such as "Sind noch Fenster offen?" cover all permitted rooms. Commands work for "überall", for a floor, and for "oben" and "unten".
-- **It keeps the thread.** "Und jetzt wieder aus" or "Mach es heller" refer to the room of the sentence before.
-- **Misheard names.** Rooms and devices are found even if their names were not recognized exactly.
-- **More devices.** Blinds, television and music, fans, scenes, shopping and to-do lists, spoken weather, and the volume of AKUDIKO itself.
-- **Helpers with a meaning.** Describe what "on" and "off" stand for, for example whether a tablet was taken. AKUDIKO answers in these words, tells since when, and enters it as done after you have confirmed.
-- **The beacon that moves.** If a person has several beacons, only the one that has moved last counts. A watch on its charger no longer stands for its owner.
-- **Last known room.** A beacon that falls silent keeps its last room with the time since then, on the display, in answers and on the dashboard card.
-- **iPhones ready at once.** After the pairing, the device asks whether to show the place and whether to share the room with Home Assistant.
+# DODENA AKUDIKO — Firmware 0.6.1, Integration 0.6.1
 
 ## Fixed
-- "Wurde …", "Hab ich …" and "Sag mir …" are recognized as questions. They no longer end with "NICHT VERSTANDEN" if there is no data.
+- **Every person only once.** Somebody with several beacons no longer appears twice on the display and on the dashboard card.
+- **The moving beacon is remembered.** After a restart of Home Assistant, the beacon that moved last still counts.
+- **Since when.** Asked right after a change, AKUDIKO now also tells since when a helper has its state.
+
+## New
+- **Messages.** "Sag Anna, das Essen ist fertig" is read aloud by the AKUDIKO next to Anna. If she is not reachable, the message waits.
+- **Quiet at night.** During the Night Mode only the sender is shown on the clock. The message is read aloud afterwards. It expires 24 hours after it was sent.
+- **Camera page.** Live pictures of the cameras you select, in a frame or on the whole display. NÄCHSTE switches the camera, and the picture pauses after two minutes without a touch. The camera of the doorbell is included from the start.
+- **Cameras by voice.** "Zeige mir die Haustür" opens the camera with this name.
+- **LCARS VOY.** Two angles, one from above and one from below, in the warm colours. What applies now is highlighted in the calendar, the weather, the learning plan and the location.
+- **LCARS LD.** The same layout in blue.
 
 ## Upgrade notes
 - Update the integration, restart Home Assistant and flash all devices.
-- Release the new device types in the options under "Entitäten freigeben". Scenes have to be released one by one. Garage doors, gates and locks are never moved by voice.
-- For a question, the language model receives the states of the released entities of all permitted rooms.
-- The device tracker of a beacon that lies still reports "unknown" while another beacon of the same person counts. A silent beacon stays in its last room as long as another tracker of the person reports "home". Check automations that rely on this.
+- Select further cameras in the options under "Kameras", and the devices that may show them. Everybody who can reach a device can see its cameras. Deselect devices there that shall not show the camera of the doorbell.
+- Choose the design in the menu of the device under DESIGN, or in Home Assistant with "AKUDIKO Design".
+- Messages need a registered beacon for the person they are for. Everybody in the room hears them.

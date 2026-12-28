@@ -26,9 +26,9 @@ class LocationScreen : public Screen {
   }
 
  private:
-  const Color plane{reduced ? inactive : Color(61, 51, 80)}, net{reduced ? inactive : Color(79, 67, 112)};
-  const Color edge{reduced ? purple : Color(138, 111, 156)}, front{reduced ? blue : Color(204, 153, 204)};
-  const Color muted{reduced ? blue : Color(183, 148, 196)};
+  const Color plane{reduced ? inactive : shades.plane}, net{reduced ? inactive : shades.net};
+  const Color edge{reduced ? purple : shades.edge}, front{reduced ? blue : shades.front};
+  const Color muted{reduced ? blue : shades.muted};
 
   // ---- Common parts -------------------------------------------------------------
   void location_frame(const std::string &side, const std::string &action) {
@@ -101,11 +101,12 @@ class LocationScreen : public Screen {
   // ---- Rotating cube ---------------------------------------------------------------
   // House coordinates 0..1, z upwards. Seen slightly from above.
   Pixel project(float x, float y, float z) const {
-    constexpr float side = 62, sin_pitch = 0.3894f, cos_pitch = 0.9211f;
+    constexpr float sin_pitch = 0.3894f, cos_pitch = 0.9211f;
+    const float side = twin_angles ? 54 : 62;
     const float u = x - 0.5f, v = y - 0.5f;
     const float across = u * cos_yaw_ - v * sin_yaw_, depth = u * sin_yaw_ + v * cos_yaw_;
     return {116 + int(std::lround(side * across)),
-            118 + int(std::lround(side * (depth * sin_pitch - (z - 0.5f) * cos_pitch)))};
+            (twin_angles ? 124 : 118) + int(std::lround(side * (depth * sin_pitch - (z - 0.5f) * cos_pitch)))};
   }
   struct Vertex { float x, y, z; };
   void edge_line(Vertex a, Vertex b, Color color) {
@@ -195,6 +196,7 @@ class LocationScreen : public Screen {
   void list() {
     location_frame("3D", "KARTE");
     location_heading();
+    if (twin_angles) return rows();
     constexpr int decks = akudiko_location::decks;
     for (int i = 0; i < decks; ++i) {
       const int y = 76 + (decks - 1 - i) * 18;
@@ -231,6 +233,28 @@ class LocationScreen : public Screen {
                              bar < pos_.levels[i] ? (active ? color_->bar : color_->accent) : color_->bar_off);
     }
     place();
+  }
+
+  // With two angles: one row for each deck; the one of the beacon or the chosen one is marked.
+  void rows() {
+    constexpr int decks = akudiko_location::decks, height = 22, bars = 184;
+    for (int i = 0; i < decks; ++i) {
+      const int y = 75 + (decks - 1 - i) * height;
+      const bool here = i == pos_.deck && (pos_.heard || pos_.remembered()), marked = i == page_.shown_deck();
+      const Color back = marked ? shades.marked : ground, color = marked ? white : pos_.levels[i] || here ? color_->detail : shades.past;
+      if (marked) akudiko_smooth::box(it_, 63, y, 163, height - 1, 3, back, ground);
+      akudiko_smooth::disc(it_, 56, y + 10, here ? 4 : 2.5f, here ? white : shades.past, ground);
+      const bool named = here && !pos_.room.empty();
+      const std::string name = !named ? deck_name(i) : (pos_.heard ? "" : "ZULETZT ") + upper(pos_.room);
+      const int end = named && pos_.heard ? bars - 8 - width(font_.label, deck_name(i)) : pos_.heard ? bars : 226;
+      Font *font = marked && width(font_.value, name) <= end - 74 ? font_.value : font_.label;
+      text(68, y + (font == font_.value ? 18 : 16), font, color, TextAlign::BASELINE_LEFT, shorten(font, name, end - 74), back);
+      if (!pos_.heard) continue;
+      if (named) text(bars - 8, y + 16, font_.label, marked ? color_->bar : color_->detail, TextAlign::BASELINE_RIGHT, deck_name(i), back);
+      for (int bar = 0; bar < 5; ++bar)
+        it_.filled_rectangle(bars + bar * 8, y + 5, 6, 11,
+                             bar < pos_.levels[i] ? (marked ? white : color_->label) : marked ? shades.marked_off : color_->bar_off);
+    }
   }
 
   // ---- Map of the beacon's or the chosen deck ---------------------------------------------------------
@@ -308,7 +332,8 @@ class LocationScreen : public Screen {
       words("ZU WENIGE ANKER");
       return place();
     }
-    constexpr int cx = 140, cy = 120, radius = 68, rings = 4;
+    constexpr int cx = 140, rings = 4;
+    const int cy = twin_angles ? 132 : 120, radius = twin_angles ? 55 : 68;
     std::vector<Box> occupied{{cx - 12, cy - 12, 24, 24}};
     float farthest = 1;
     for (size_t i = 0; i < plan_.anchors.size(); ++i) farthest = std::max(farthest, received(i) ? distance(i) : 0.0f);
@@ -329,7 +354,8 @@ class LocationScreen : public Screen {
       zoom_label(p, anchor.code + " " + decimal(pos_.ranges[i]), occupied);
     }
     target({cx, cy}, std::max(6, std::min(30, int(pos_.error * scale))));
-    text(58, 67, font_.label, color_->label, TextAlign::BASELINE_LEFT, upper(pos_.room));
+    if (twin_angles) heading(upper(pos_.room), age());
+    else text(58, 67, font_.label, color_->label, TextAlign::BASELINE_LEFT, upper(pos_.room));
     text(58, 187, font_.label, color_->accent, TextAlign::BASELINE_LEFT, format("RING %.0f M", step));
   }
   // Next to the star on the first free side; without space the label is omitted.
@@ -340,7 +366,7 @@ class LocationScreen : public Screen {
                           {p.x - wide / 2, p.y - space - height, wide, height}, {p.x - wide / 2, p.y + space, wide, height}};
     for (const Box &place : places) {
       const int right_edge = place.x + place.width, bottom = place.y + place.height;
-      bool free = place.x >= 56 && right_edge <= 226 && place.y >= 56 && bottom <= 190;
+      bool free = place.x >= 56 && right_edge <= 226 && place.y >= (twin_angles ? 74 : 56) && bottom <= 190;
       for (const Box &other : occupied)
         free = free && (right_edge <= other.x || other.x + other.width <= place.x || bottom <= other.y ||
                         other.y + other.height <= place.y);

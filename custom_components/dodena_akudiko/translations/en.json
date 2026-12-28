@@ -37,6 +37,7 @@
           "reminder": "Calendar reminders",
           "wake_word": "Wake word \"Hey Akudiko\"",
           "doorbell": "Doorbell",
+          "camera": "Cameras",
           "night": "End night mode by daylight"
         }
       },
@@ -303,6 +304,28 @@
           "keep_open": "The picture appears at once. This is a permanent load for Home Assistant and the camera."
         }
       },
+      "camera": {
+        "title": "Cameras",
+        "description": "Cameras for the page \"Kamera\". The camera of the doorbell is included from the start.",
+        "data": {
+          "camera": "Camera"
+        }
+      },
+      "camera_details": {
+        "title": "Camera on the displays",
+        "description": "{camera}: name and section apply to the page \"Kamera\", not to the doorbell. Everybody who can reach one of the chosen AKUDIKOs can see the picture.",
+        "data": {
+          "name": "Name on the display",
+          "pods": "AKUDIKOs that show this camera",
+          "x": "Horizontal position",
+          "y": "Vertical position",
+          "zoom": "Zoom"
+        },
+        "data_description": {
+          "name": "At most 12 characters. The camera is also opened by voice with this name.",
+          "pods": "Without a selection the camera is shown nowhere."
+        }
+      },
       "meaning": {
         "title": "Meaning of on and off",
         "description": "For helpers and switches whose state means something, for example whether a tablet was taken. AKUDIKO then answers in these words and tells the time.",
@@ -355,7 +378,8 @@
       "calendar_read_only": "This calendar does not accept new appointments.",
       "calendar_not_chosen": "The calendar for new appointments must also be chosen for reading.",
       "meaning_missing": "Please enter both meanings.",
-      "meaning_read_only": "This sensor cannot be switched."
+      "meaning_read_only": "This sensor cannot be switched.",
+      "camera_name": "Please enter a name."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",

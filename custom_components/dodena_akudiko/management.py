@@ -12,6 +12,7 @@ from .anchors import Anchors, distance
 from .authorization import Authorizations
 from .beacons import IBEACON, IPHONE, decode_measurements, encode_list, ibeacon_payload
 from .calls import Calls
+from .cameras import Cameras
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .crew import Crew
 from .daylight import Daylight
@@ -26,6 +27,7 @@ from .learning import LearningPlan
 from .lists import Lists
 from .location import Location
 from .meanings import Meanings
+from .messages import Messages
 from .movement import Movement
 from .nina import Nina
 from .outcome import Outcomes
@@ -82,11 +84,13 @@ class Management:
         self.calendar = FamilyCalendar(self)
         self.reminders = Reminders(self)
         self.personal_reminders = PersonalReminders(self)
+        self.messages = Messages(self)
         self.daylight = Daylight(self)
         self.wake_word = WakeWord(self)
         self.filter_comparison = FilterComparison(self)
         self.phones = Phones(self)
         self.doorbell = Doorbell(self)
+        self.cameras = Cameras(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -102,6 +106,7 @@ class Management:
         self.codes.clear()
         self.wake_word.clear()
         self.doorbell.clear()
+        self.cameras.clear()
         self.filter_comparison.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()
@@ -292,6 +297,7 @@ class Management:
                             except Exception:
                                 _LOGGER.debug("Could not reconcile alert endpoint")
             await self._update_summaries()
+        await self.movement.load()
         self.movement.update()
         self.presence.update()
         await self.location.update()
@@ -302,10 +308,12 @@ class Management:
         await self.calendar.update()
         await self.reminders.update()
         await self.personal_reminders.update()
+        await self.messages.update()
         await self.daylight.update()
         await self.phones.update()
         await self.wake_word.update()
         await self.doorbell.update()
+        await self.cameras.update()
         self.filter_comparison.update()
 
     async def _update_summaries(self):

@@ -20,10 +20,6 @@ class CalendarScreen : public Screen {
   }
 
  private:
-  static const char *long_name(int weekday) {
-    static constexpr const char *names[] = {"MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG", "SONNTAG"};
-    return weekday >= 0 && weekday < 7 ? names[weekday] : "--";
-  }
   int minute() const { return s_.time_valid ? s_.hour * 60 + s_.minute : 0; }
   void head(const std::string &action, const char *highlight, const char *footer) {
     frame(standard_palette, "KALENDER", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "", action);
@@ -37,12 +33,13 @@ class CalendarScreen : public Screen {
     const int count = int(events.size()), page = p_.page(count);
     head(events.empty() ? clock() : format("%d/%d", page + 1, p_.count(count)), std::to_string(count).c_str(),
          p_.from_week() ? "ZURÜCK" : "HEUTE");
-    heading(today ? "HEUTE" : long_name(day.weekday),
+    heading(!today ? long_weekday(day.weekday) : twin_angles ? "KALENDER" : "HEUTE",
             !today ? day.date : count < day.total ? format("%d VON %d", count, day.total) : "");
     if (events.empty()) {
       words(today && day.total ? "ALLES VORBEI" : "KEINE TERMINE");
       return draw_bar(it_, *color_, 0);
     }
+    if (twin_angles) return rows(events, page, today);
     bool next_found = false;
     for (int i = 0; i < count; ++i) {
       const auto &event = events[i];
@@ -54,15 +51,35 @@ class CalendarScreen : public Screen {
             running ? offline : event.whole_day() ? color_->secondary : next ? color_->primary : color_->accent);
     }
   }
+  // With two angles: what is running now is marked, otherwise the next appointment.
+  void rows(const std::vector<akudiko_calendar::Event> &events, int page, bool today) {
+    int marked = -1;
+    for (int i = 0; i < int(events.size()) && today; ++i) {
+      if (events[i].whole_day()) continue;
+      if (marked < 0) marked = i;
+      if (events[i].running(minute())) {
+        marked = i;
+        break;
+      }
+    }
+    using akudiko_calendar::events_on_page;
+    for (int i = page * events_on_page; i < int(events.size()) && i < (page + 1) * events_on_page; ++i) {
+      const auto &event = events[i];
+      const std::string span = event.whole_day() ? "GANZTÄGIG" : event.from == event.to ? "UM " + time(event.from)
+                                                 : time(event.from) + " BIS " + time(event.to);
+      twin_row(76 + i % events_on_page * 38, i == marked ? Mark::now : Mark::none, upper(event.title),
+               event.place.empty() ? span : span + ", " + upper(event.place));
+    }
+  }
   void entry(int y, const akudiko_calendar::Event &event, bool running, Color color) {
     constexpr int height = 33, text_left = 119, available = 95;
     if (reduced) return plain_entry(y, event, running, color == color_->primary);
     block(58, y, 50, height, 7, color);
     it_.filled_rectangle(111, y, 3, height, color);
     text(104, y + 26, font_.value, ground, TextAlign::BASELINE_RIGHT, event.whole_day() ? "TAG" : time(event.from), color);
-    text(text_left, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(upper(event.title), available));
+    text(text_left, y + 13, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(font_.label, upper(event.title), available));
     text(text_left, y + 31, font_.label, running ? offline : color_->detail, TextAlign::BASELINE_LEFT,
-         shorten(note(event, running), available));
+         shorten(font_.label, note(event, running), available));
   }
   static std::string note(const akudiko_calendar::Event &event, bool running) {
     return running ? "LÄUFT BIS " + time(event.to) : !event.place.empty() ? upper(event.place)
@@ -74,8 +91,8 @@ class CalendarScreen : public Screen {
     constexpr int text_left = 108, available = 104;
     text(58, y + 15, font_.value, running || next ? signal_color : color_->value, TextAlign::BASELINE_LEFT,
          event.whole_day() ? "TAG" : time(event.from));
-    text(text_left, y + 14, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(event.title, available));
-    text(text_left, y + 29, font_.label, color_->detail, TextAlign::BASELINE_LEFT, shorten(note(event, running), available));
+    text(text_left, y + 14, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(font_.label, event.title, available));
+    text(text_left, y + 29, font_.label, color_->detail, TextAlign::BASELINE_LEFT, shorten(font_.label, note(event, running), available));
   }
   static std::string time(int minute) { return format("%02d:%02d", minute / 60 % 24, minute % 60); }
 
@@ -123,14 +140,6 @@ class CalendarScreen : public Screen {
     it_.filled_circle(x + radius, y + radius, radius, color);
     it_.filled_circle(x + radius, y + height - radius - 1, radius, color);
   }
-  // A shortened text ends with a dot.
-  std::string shorten(const std::string &value, int available) {
-    if (width(font_.label, value) <= available) return value;
-    std::string part = cut(font_.label, value, available - width(font_.label, "."));
-    while (!part.empty() && part.back() == ' ') part.pop_back();
-    return part + ".";
-  }
-
   const akudiko_calendar::Pages &p_;
 };
 }  // namespace akudiko_screens

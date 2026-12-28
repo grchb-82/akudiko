@@ -3,11 +3,12 @@
 #include "lcars.h"
 #include "night.h"
 
-// Appearance of the views: LCARS, or without a frame ("Reduktion") on a light or a dark ground.
+// Appearance of the views: LCARS, without a frame ("Reduktion") on a light or a dark ground, or LCARS
+// with two angles in the usual colours ("VOY") or in blue ("LD").
 // Without a frame one colour marks what applies at the moment, everything else is ink or grey.
 namespace akudiko_skin {
 using esphome::Color;
-enum class Skin { lcars, light, dark };  // in the order of the setting
+enum class Skin { lcars, light, dark, voy, ld };  // in the order of the setting
 
 struct Colours {
   Color ground, ink, muted, middle, field, signal;
@@ -39,11 +40,35 @@ inline void fill_with(const Colours &c) {
   standard_palette = Palette{c.ink, c.middle, c.muted, c.field, c.muted, c.ink, c.muted, c.muted, c.ink, c.field};
 }
 
+// Shades of the three LCARS designs.
+inline const akudiko_lcars::Shades violet = akudiko_lcars::shades;
+inline const akudiko_lcars::Shades navy{Color(24, 42, 78), Color(44, 74, 124), Color(82, 124, 178), Color(126, 166, 226),
+                                        Color(134, 170, 212), Color(34, 66, 138), Color(62, 92, 152), Color(98, 122, 156)};
+inline const akudiko_lcars::Shades dark_red{violet.plane, violet.net, violet.edge, violet.front, violet.muted,
+                                            Color(40, 0, 0), Color(70, 0, 0), Color(120, 0, 0)};
+
+// The frames in blue; what is red or yellow for a reason stays as it is.
+inline void fill_with_blue() {
+  using namespace akudiko_lcars;
+  const Color cyan(110, 218, 236), ice(214, 243, 255);
+  inactive = Color(70, 92, 122);
+  orange = Color(74, 140, 224);
+  purple = Color(116, 138, 176);
+  blue = Color(128, 146, 248);
+  peach = Color(176, 206, 244);
+  clock_minutes = cyan;
+  standard_palette = Palette{orange, purple, blue, peach, cyan, ice, cyan, Color(142, 170, 214), Color(150, 228, 242),
+                             Color(30, 48, 84)};
+}
+
 // Called before each view is drawn.
 inline void use(Skin skin, bool at_night) {
   akudiko_night::use(at_night);
   is_night = at_night;
-  akudiko_lcars::reduced = skin != Skin::lcars;
+  akudiko_lcars::reduced = skin == Skin::light || skin == Skin::dark;
+  akudiko_lcars::twin_angles = skin == Skin::voy || skin == Skin::ld;
+  akudiko_lcars::shades = at_night ? dark_red : skin == Skin::ld ? navy : violet;
+  if (skin == Skin::ld && !at_night) fill_with_blue();
   if (akudiko_lcars::reduced) fill_with(at_night ? night : skin == Skin::light ? light : dark);
 }
 }  // namespace akudiko_skin

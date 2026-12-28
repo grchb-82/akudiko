@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.6.0**
-- Home Assistant custom integration: **0.6.0**
+- ESPHome desktop firmware: **0.6.1**
+- Home Assistant custom integration: **0.6.1**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -159,6 +159,22 @@ Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Die 
 - **Einmalig:** Jede Erinnerung kommt genau einmal und übersteht einen Neustart von Home Assistant. Wiederholungen sind nicht möglich, dafür den Wecker oder den Kalender verwenden.
 - **Freigaben:** Für „wenn …“ gelten dieselben Räume und Freigaben wie sonst. Zustände aus einem Privatquartier werden nur dort angesagt, persönliche Werte aus SOMA gar nicht. Den Text einer Erinnerung hört jeder im Raum.
 
+### Nachrichten an andere
+
+„Sag Anna, das Essen ist fertig“, „Richte Anna aus, dass wir losfahren“ oder „Sag Anna Bescheid, dass das Paket da ist“: Der AKUDIKO, der Annas Beacon am stärksten empfängt, liest ihr die Nachricht vor. Der Vorname genügt, ebenso „Captain“ und „Nummer 1“. Sätze wie „Sag Anna, sie soll essen kommen“ oder „Frag Anna, ob sie Hunger hat“ formuliert das Sprachmodell um.
+
+| Lage | Verhalten |
+|---|---|
+| Anna wird empfangen | Die Nachricht wird sofort vorgelesen. Bei einer Anfrage, einem Anruf oder einem Alarm folgt sie danach |
+| Night Mode an diesem AKUDIKO | Auf der Uhr steht nur „NACHRICHT VON“ mit dem Namen. Vorgelesen wird nach dem Ende des Night Modes |
+| Anna ist nicht erreichbar | Die Nachricht wartet, bis ihr Beacon wieder empfangen wird |
+| 24 Stunden nach dem Senden | Die Nachricht verfällt |
+
+- Wer die Nachricht schickt, erkennt AKUDIKO am nächsten Beacon, nicht an der Stimme. Ist keiner in der Nähe, fehlt der Name.
+- Nach mehr als fünf Minuten nennt die Ansage, wann die Nachricht gesendet wurde.
+- Jeder im Raum hört die Nachricht. Bis zum Vorlesen liegt sie in Home Assistant, auch über einen Neustart hinweg, danach wird sie gelöscht.
+- Eine bestimmte Uhrzeit oder Bedingung ist nicht möglich, und ein Handy bekommt keine Nachricht.
+
 ### Thermostat per Sprache
 
 | Befehl | Wirkung |
@@ -210,7 +226,7 @@ Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und
 
 ### Ansichten per Sprache öffnen
 
-„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet.
+„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
 
 Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, z. B. für eigene Automationen.
 
@@ -220,7 +236,7 @@ Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, 
 
 ### Fragen nach anderen Personen
 
-„Wo ist Anna?“ wird gesprochen beantwortet, „Zeige mir, wo Anna ist“ öffnet die Ortung mit ihrem Beacon. Der Vorname genügt, solange er eindeutig ist. „Captain“, „Commander“ und „Nummer 1“ stehen für die Personen aus den Optionen „Captain und Nummer 1“, auch bei Anrufen. Bei mehreren Beacons zählt der mit dem besten Empfang.
+„Wo ist Anna?“ wird gesprochen beantwortet, „Zeige mir, wo Anna ist“ öffnet die Ortung mit ihrem Beacon. Der Vorname genügt, solange er eindeutig ist. „Captain“, „Commander“ und „Nummer 1“ stehen für die Personen aus den Optionen „Captain und Nummer 1“, auch bei Anrufen. Welcher von mehreren Beacons zählt, beschreibt Abschnitt 9.
 
 | Lage | Antwort |
 |---|---|
@@ -242,9 +258,14 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
-## 5. Update auf 0.6.0
+## 5. Update auf 0.6.1
 
 Zuerst den Ordner `custom_components/dodena_akudiko/` kopieren und Home Assistant neu starten, danach `esphome/akudiko/` kopieren und alle AKUDIKOs flashen.
+
+- Weitere Kameras für die Ansicht „Kamera“ unter **Kameras** auswählen (Abschnitt 19). Die Kamera der Haustürklingel ist schon dabei. Wer sie auf einem AKUDIKO nicht zeigen will, wählt ihn dort ab.
+- Die neuen Designs `LCARS VOY` und `LCARS LD` stehen im Menü des AKUDIKOs und in Home Assistant zur Auswahl (Abschnitt 6).
+
+Beim Update von einer Version vor 0.6.0 außerdem:
 
 - Neue Gerätetypen unter **Entitäten freigeben** auswählen, z. B. `cover` und `media_player`. Ohne Freigabe ändert sich nichts.
 - Hat eine Person mehrere Beacons, zählt nur noch der zuletzt bewegte (Abschnitt 9). Der Gerätetracker eines liegenden Beacons meldet „Unbekannt“, sein Raum steht im Attribut `room`.
@@ -314,6 +335,7 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 | Warnungen | Amtliche Warnungen der NINA-Integration; WEITER zeigt die nächste, siehe Abschnitt 12 |
 | Mathemarch | Lernzeit heute, offene Aufgaben und nächste Klassenarbeit je Kind; WEITER zeigt das nächste, hoch oder runter wischen den Lernplan, siehe Abschnitt 13 |
 | Kalender | Termine von heute und der nächsten sieben Tage, siehe Abschnitt 16 |
+| Kamera | Livebild der freigegebenen Kameras, siehe Abschnitt 19 |
 | Anker | Empfang der Beacons an diesem Gerät; anfangs ausgeblendet |
 | Mikrofontest | Aufnahme und Wiedergabe zum Prüfen; anfangs ausgeblendet |
 | Über | Firmwareversion und ESPHome-Version; MENÜ öffnet die Einstellungen |
@@ -362,7 +384,7 @@ In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **
 | Sprachausgabe | −27 bis +12 dB in Schritten von 3 dB |
 | Wecker | 30–100 % |
 | Helligkeit | 10–100 %, im Night Mode dessen eigene Helligkeit |
-| Design | LCARS, Hell oder Dunkel, siehe „Design“ |
+| Design | LCARS, Hell, Dunkel, LCARS VOY oder LCARS LD, siehe „Design“ |
 | Aktivierungswort | „Hey Akudiko“ (Vorgabe), „Computer“ oder beide |
 | Computer | Aussprache Deutsch, Englisch oder beide |
 | Schwelle Computer, Schwelle Akudiko | 20–95 %, siehe „Aktivierungswort“ |
@@ -429,36 +451,48 @@ Private Mode und Night Mode bleiben nach einem Neustart erhalten. Bei **dunklem 
 | KARTE (unten rechts) | Grundriss des aktuellen Decks; dort öffnet Tippen auf den Grundriss den Zoom |
 | ZURÜCK / KARTE (unten rechts) | Eine Ebene zurück |
 
-Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an der vermuteten Position. Hat eine Person mehrere Beacons, erscheint nur der zuletzt bewegte (Abschnitt 9). Wird ein Beacon nicht empfangen, stehen unten sein letzter Raum und oben die Zeit seit dem Empfang, z. B. „ZULETZT KÜCHE“ und „VOR 12 MIN“. Ein gewähltes Deck bleibt stehen, bis erneut gewischt, der Beacon gewechselt oder die Ansicht verlassen wird. Unten steht dann, auf welchem Deck sich das Ziel befindet.
+Ist der Beacon einer Person zugeordnet, steht deren Name statt der Beacon-ID an der vermuteten Position. Jede Person erscheint nur einmal, auch mit mehreren Beacons (Abschnitt 9). Wird ein Beacon nicht empfangen, stehen unten sein letzter Raum und oben die Zeit seit dem Empfang, z. B. „ZULETZT KÜCHE“ und „VOR 12 MIN“. Ein gewähltes Deck bleibt stehen, bis erneut gewischt, der Beacon gewechselt oder die Ansicht verlassen wird. Unten steht dann, auf welchem Deck sich das Ziel befindet.
 
 Das blaue Feld links zeigt, wie viele Anker den Beacon empfangen, z. B. 4/6. Gefüllte Sterne sind empfangende Anker, leere empfangen den Beacon gerade nicht. Ein Ziel mit weißem Punkt ist eine gemessene Position, ein leerer Ring nur eine Näherung. Nach zwei Minuten ohne Berührung kehrt die Anzeige zur Uhr zurück. Die Einrichtung beschreibt Abschnitt 9.
 
 ### Design
 
-Neben LCARS gibt es das Design „Reduktion“ auf hellem oder dunklem Grund: ohne Rahmen, in Grautönen und mit nur einer Signalfarbe. Orange zeigt, was gerade gilt, etwa den aktuellen Wert, den laufenden Termin oder die Sekunde. Eine runde Fläche neben einem Wort ist eine Taste, ein Wort ohne Fläche ist nur eine Angabe.
+| Auswahl | Aussehen |
+|---|---|
+| `LCARS` | Farbiges Band oben, links und unten |
+| `LCARS VOY` | Zwei Winkel, die sich oben treffen: Einer kommt von oben, einer von unten. In den bekannten warmen Farben |
+| `LCARS LD` | Dieselbe Anordnung in Blau |
+| `Reduktion hell`, `Reduktion dunkel` | Ohne Rahmen, in Grautönen und mit nur einer Signalfarbe |
 
-Die Auswahl steht am AKUDIKO unter **Über → MENÜ → DESIGN** und in Home Assistant als „AKUDIKO Design“ (`LCARS`, `Reduktion hell`, `Reduktion dunkel`). Sie gilt je AKUDIKO und bleibt nach einem Neustart erhalten. Eine Automation kann zum Beispiel abends auf „Reduktion dunkel“ wechseln.
+Die Auswahl steht am AKUDIKO unter **Über → MENÜ → DESIGN** und in Home Assistant als „AKUDIKO Design“. Sie gilt je AKUDIKO und bleibt nach einem Neustart erhalten. Eine Automation kann zum Beispiel abends auf „Reduktion dunkel“ wechseln. Der Night Mode zeichnet jedes Design in dunklem Rot auf Schwarz.
 
-- Alle Tasten liegen in jedem Design an derselben Stelle.
+**LCARS VOY und LCARS LD:**
+
+- Der Titel steht oben im Winkel. Tasten sind abgerundete Flächen am unteren Rand oder beschriftete Felder links.
+- Was gerade gilt, ist hinterlegt: der laufende oder nächste Termin, die aktuelle Stunde, die nächste Aufgabe, das Deck. Überfällige Aufgaben sind rot.
+- Das Wetter zeigt jetzt und die nächsten drei Stunden mit Regenstufe. Die zweite Taste führt eine Ansicht zurück.
+- Beim Raumklima liegen Minus und Plus neben dem Sollwert, MODUS und AN/AUS links.
+
+**Reduktion:** Orange zeigt, was gerade gilt, etwa den aktuellen Wert, den laufenden Termin oder die Sekunde. Eine runde Fläche neben einem Wort ist eine Taste, ein Wort ohne Fläche ist nur eine Angabe.
+
+- Alle Tasten liegen an derselben Stelle wie bei `LCARS`.
 - Roter und gelber Alarm füllen das ganze Display. Amtliche Warnungen ab „Mittel“ erscheinen auf gelbem Grund.
-- Der Night Mode zeichnet jedes Design in dunklem Rot auf Schwarz.
 - Hoch- oder Runterwischen auf der Uhr wechselt hier zwischen Zeigern und großen Ziffern. Datum und Wecker stehen bei den Zeigern immer dort, wo sie nicht verdeckt werden.
 
 ### Uhr-Ansichten
 
-Diese Ansichten gehören zum Design LCARS.
-
+Diese Ansichten gehören zu den drei LCARS-Designs.
 
 Nach oben oder unten wischen wechselt auf der Uhr zwischen vier Ansichten. Jeder AKUDIKO merkt sich seine Auswahl, auch nach einem Neustart.
 
 | Ansicht | Ziffern | Nächster Wecker bei mehreren aktiven |
 |---|---|---|
-| Standard | Mit Profilname, Wochentag und Wecker | Feld unter WLAN antippen |
+| Standard | Mit Wochentag, Datum und Wecker | Feld unter WLAN antippen |
 | Schlanker Winkel | 1,6-mal so hoch | Weckzeit antippen |
 | Volle Breite | Doppelt so hoch, eine Zeile | Weckzeit antippen |
 | Stunden über Minuten | Doppelt so hoch und breiter, am weitesten lesbar | Weckzeit antippen |
 
-In den drei großen Ansichten steht der Profilname nicht. Fehlt die Verbindung zu Home Assistant, wird ein sonst blaues Feld rot, und es erscheint OFFLINE.
+Der Profilname steht nur in der Standard-Ansicht von `LCARS`. Fehlt die Verbindung zu Home Assistant, wird ein sonst blaues Feld rot, und es erscheint OFFLINE.
 
 ### Lautstärke der Sprache
 
@@ -687,7 +721,7 @@ Ohne Daten nennt der AKUDIKO den Grund:
 1. Im Beacon-Dialog „Gerätetracker mit dem Raum als Aufenthaltsort bereitstellen“ aktivieren. Es entsteht die Entität `device_tracker.beacon_<Beacon-ID>`.
 2. In Home Assistant unter **Einstellungen → Personen** die Person öffnen und diesen Gerätetracker hinzufügen. Eine Person kann mehrere Beacons haben.
 
-**Mehrere Beacons einer Person:** Es zählt nur der Beacon, der sich zuletzt wirklich bewegt hat, z. B. das Handy in der Tasche und nicht die Uhr auf der Ladeschale. Das gilt für Ortung, „Wo ist …?“, Begrüßung, Erinnerungen, Anrufe und den roten Alarm. Beacons melden keine Bewegung; AKUDIKO schließt darauf aus deutlichen Änderungen des Signals über mehrere Messungen. Das dauert etwa eine bis zwei Minuten, und kleine Bewegungen im selben Raum bleiben unbemerkt. Ein anderer Beacon übernimmt erst, wenn der bisherige mindestens eine Minute still lag. Nach einem Neustart von Home Assistant zählen alle, bis sich der erste bewegt.
+**Mehrere Beacons einer Person:** Eine Person erscheint auf Display und Karte immer nur einmal. Es zählt der Beacon, der sich zuletzt wirklich bewegt hat, z. B. das Handy in der Tasche und nicht die Uhr auf der Ladeschale. Das gilt für Ortung, „Wo ist …?“, Begrüßung, Erinnerungen, Anrufe und den roten Alarm. Beacons melden keine Bewegung; AKUDIKO schließt darauf aus deutlichen Änderungen des Signals über mehrere Messungen. Das dauert etwa eine bis zwei Minuten, und kleine Bewegungen im selben Raum bleiben unbemerkt. Ein anderer Beacon übernimmt erst, wenn der bisherige mindestens eine Minute still lag. AKUDIKO merkt sich den zuletzt bewegten Beacon über einen Neustart von Home Assistant hinweg. Hat sich noch keiner bewegt, zählt der mit dem besten Empfang.
 
 | Zustand | Bedeutung |
 |---|---|
@@ -707,7 +741,7 @@ Die Person übernimmt den Raum als Zustand und zählt weiterhin zur Zone „Zuha
 
 In den AKUDIKO-Optionen „Wetterquelle für die AKUDIKOs“ eine Wetter-Entität wählen, z. B. die der Integration Open-Meteo. Sie muss eine stündliche und eine tägliche Vorhersage liefern. Die Integration überträgt die Daten an alle AKUDIKOs; die AKUDIKOs selbst rufen nichts aus dem Internet ab.
 
-Hoch oder runter wischen oder das Feld unten links antippen wechselt die Ansicht; nach zwei Minuten ohne Berührung erscheint wieder JETZT.
+Hoch oder runter wischen oder das Feld unten links antippen wechselt die Ansicht. Nach zwei Minuten ohne Berührung erscheint wieder JETZT.
 
 | Ansicht | Anzeige |
 |---|---|
@@ -889,3 +923,27 @@ Erkannt wird die Klingel nur, solange das Mikrofon läuft, also bei eingeschalte
 ### Datenschutz
 
 Der AKUDIKO nimmt nichts auf. Gespeichert wird nur auf dem Gerät, welche Tonhöhen in welcher Reihenfolge klingen. Die Kamerabilder gehen verschlüsselt von Home Assistant an die AKUDIKOs und werden nirgends gespeichert.
+
+## 19. Kameras
+
+Die Ansicht „Kamera“ zeigt das Livebild der Kameras aus Home Assistant. Die Kamera der Haustürklingel ist von selbst dabei.
+
+1. In den AKUDIKO-Optionen **Kameras** öffnen und eine Kamera wählen.
+2. Name auf dem Display (höchstens 12 Zeichen), AKUDIKOs und Ausschnitt festlegen. Für eine weitere Kamera die Option erneut öffnen.
+
+Jeder AKUDIKO zeigt bis zu acht Kameras. Ohne gewählten AKUDIKO wird eine Kamera nirgends gezeigt.
+
+| Bedienung | Wirkung |
+|---|---|
+| NÄCHSTE (unten links) | Nächste Kamera; das Feld links zeigt z. B. 1/2 |
+| VOLLBILD (unten rechts) oder Tippen aufs Bild | Bild auf dem ganzen Display; erneutes Tippen führt zurück |
+| WEITER | Nach ANGEHALTEN geht es weiter |
+| NOCHMAL | Neuer Versuch nach KEIN BILD |
+| „Hey Akudiko, zeige mir die Haustür“ | Öffnet die Kamera mit diesem Namen |
+
+- Ein Kamerastrom wird nur gelesen, solange jemand die Ansicht geöffnet hat. Bis zum ersten Bild vergehen je nach Kamera einige Sekunden. Zwei Minuten ohne Berührung halten das Bild an.
+- Das Bild wird bis zu viermal je Sekunde erneuert, je nach Kamera und WLAN auch seltener. Ton wird nicht übertragen, und nichts wird aufgezeichnet.
+- Klingel, Alarm, Wecker, Anruf und Sprachdialog haben Vorrang.
+- Im Night Mode ist das Bild rot.
+- Jeder, der einen AKUDIKO erreicht, kann dessen Kameras sehen. Kameras aus Innenräumen deshalb nur mit Einverständnis der Bewohner freigeben.
+- Die Bilder kommen verschlüsselt von Home Assistant; es gelten dieselben Bedingungen für das Netz wie in Abschnitt 17.

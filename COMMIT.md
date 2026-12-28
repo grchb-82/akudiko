@@ -1,10 +1,9 @@
-# feat: a more helpful voice assistant, more devices, and the beacon that really moves
+# feat: messages for persons, a camera page, and two further LCARS designs
 
-- Recognize further forms of questions, for example "Wurde …", "Hab ich …" and "Sag mir …"
-- Answer questions about the whole house, and carry out commands for a floor or the whole house
-- Ask back instead of refusing, keep the thread of a talk and tolerate misheard names of rooms and devices
-- Control blinds, players, fans and released scenes, keep lists, tell the weather and change the own volume by voice
-- Describe what "on" and "off" of a helper mean, tell since when, and enter by voice that something is done
-- Let only the beacon of a person count that has moved last
-- Keep the last room of a silent beacon together with the time since its reception
-- Ask after the pairing of an iPhone whether its place is shown and its room is shared with Home Assistant
+- Show every person only once, and remember over a restart which beacon has moved last
+- Tell since when a helper has its state, even right after it has changed
+- Send messages by voice with "Sag Anna, …", spoken by the AKUDIKO next to the person
+- Hold messages back during the Night Mode and drop them 24 hours after they were sent
+- Add the page "Kamera" with the live pictures of selected cameras, in a frame or on the whole display
+- Open a camera by voice under its own name
+- Add the designs "LCARS VOY" and "LCARS LD" with two angles and their own layout for all pages

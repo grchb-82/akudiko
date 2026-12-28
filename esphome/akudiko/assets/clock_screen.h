@@ -24,7 +24,7 @@ class ClockScreen : public Screen {
       : Screen(it, fonts, state), digits_(digits) {}
 
   void draw(ClockView view) {
-    if (view == ClockView::standard) return home();
+    if (view == ClockView::standard) return twin_angles ? twin_home() : home();
     it_.fill(ground);
     // One field turns red while the connection to Home Assistant is missing.
     connection_ = s_.online ? color_->accent : offline;
@@ -58,6 +58,18 @@ class ClockScreen : public Screen {
       if (upwards) it_.filled_rectangle(area.x, area.y + area.height - offset - segment, area.width, segment, color);
       else it_.filled_rectangle(area.x + offset, area.y, segment, area.height, color);
     }
+  }
+
+  // The first view of the designs with two angles.
+  void twin_home() {
+    frame(standard_palette, long_weekday(s_.time_valid ? s_.weekday : -1), date(), s_.status);
+    if (s_.alarm_count > 1) segment_labels(format("%d/%d", s_.alarm_index + 1, s_.alarm_count).c_str(), "");
+    text(58, 146, digits_.angle, color_->value, TextAlign::BASELINE_LEFT, clock());
+    seconds({58, 153, 160, 6}, 20, false);
+    if (!alarm()) return;
+    akudiko_smooth::disc(it_, 62, 175, 3, color_->label, ground);
+    text(70, 182, font_.value, color_->label, TextAlign::BASELINE_LEFT, alarm_name());
+    text(216, 182, font_.value, color_->value, TextAlign::BASELINE_RIGHT, next_time());
   }
 
   // The usual angle with a slim frame.

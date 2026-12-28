@@ -2,7 +2,7 @@
 #include "reminder.h"
 #include "screens.h"
 
-// Reminder of an appointment on the clock page. Only drawing.
+// Reminder of an appointment, or hint at a message, on the clock page. Only drawing.
 namespace akudiko_screens {
 class ReminderScreen : public Screen {
  public:
@@ -10,6 +10,7 @@ class ReminderScreen : public Screen {
       : Screen(it, fonts, state), n_(note) {}
 
   void draw() {
+    if (n_.when == akudiko_reminder::message) return message();
     frame(standard_palette, "TERMIN", clock(), "OK");
     const bool tomorrow = n_.when == "MORGEN";
     const int minutes = n_.minutes(s_.now_ms);
@@ -25,6 +26,16 @@ class ReminderScreen : public Screen {
   }
 
  private:
+  // During the night mode only the sender is named; the message is spoken afterwards.
+  void message() {
+    frame(standard_palette, "NACHRICHT", clock(), "OK");
+    heading("NACHRICHT VON");
+    words(cut(font_.value, upper(n_.title), 158));
+    it_.filled_rectangle(left, 134, right - left, 3, color_->primary);
+    text(left, 160, font_.label, color_->detail, TextAlign::BASELINE_LEFT, "ANSAGE NACH DEM");
+    text(left, 184, font_.label, color_->detail, TextAlign::BASELINE_LEFT, "NIGHT MODE");
+  }
+
   const akudiko_reminder::Note &n_;
 };
 }  // namespace akudiko_screens

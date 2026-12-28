@@ -21,6 +21,7 @@ from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR
 from .dodena.sentences import confirmed, declined
 from .light_sentences import light_setting, wrong_light
 from .light_settings import STEP, LightSetting
+from .message_sentences import MessageOrder, message_order
 from .own_volume import volume_command
 from .places import plain
 from .policy import Denied
@@ -204,6 +205,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return self.done(pod)
             if (start := alert_command(user_input.text)) is not None:
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
+            if order := message_order(user_input.text, self.coordinator.management.messages.recipient):
+                return await self.pass_on(pod, order)
             # Several rooms at once, or the room of the sentence before
             areas, text = self.reach(pod, user_input.text)
             if command := light_command(text):
@@ -357,6 +360,12 @@ class AkudikoAgent(conversation.ConversationEntity):
         if order.operation == "delete":
             return await reminders.delete(pod, order.about, order.everything)
         return await reminders.add(pod, order.about, order.due)
+
+    async def pass_on(self, pod: str, order: MessageOrder) -> str | None:
+        """Message to a person; the language model words it if the sentence only reports what shall be said."""
+        if order.indirect and self.model:
+            return None
+        return await self.coordinator.management.messages.send(pod, order.person, order.text, order.reported)
 
     async def set_alarm(self, pod: str, slot: int | None, operation: str, minute: int | None) -> str:
         alarms = self.coordinator.management.alarms

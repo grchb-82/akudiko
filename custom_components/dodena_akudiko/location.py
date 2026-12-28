@@ -149,10 +149,12 @@ class Location:
         self.fast_scan_at = -math.inf
         self.sent: dict[str, str] = {}    # plan last accepted by a pod with an open view
         self.decks: dict[str, int] = {}   # beacon -> deck shown last
+        self.chosen: dict[str, str] = {}  # person -> beacon shown last
 
     def clear(self):
         self.sent.clear()
         self.decks.clear()
+        self.chosen.clear()
 
     async def release(self, pod):
         """Remove the location from a pod that is about to be removed."""
@@ -297,21 +299,25 @@ class Location:
     def visible(self, beacons) -> dict[str, str]:
         """Beacon to be shown for every released beacon.
 
-        A person with several beacons is shown with the one that has moved last. As long as none
-        has, those that are received count, or the one received last. All others refer to a shown one.
+        A person appears only once, whatever the number of beacons; all of them refer to the shown one.
         """
-        groups: dict[str, list[str]] = {}
-        for label in beacons:
-            groups.setdefault(self.m.presence.person(label) or label, []).append(label)
         result = {}
-        for group in groups.values():
-            counting = self.m.movement.current(group)
-            if len(counting) == 1:
-                result |= dict.fromkeys(group, counting[0])
-                continue
-            latest = max(group, key=lambda label: self.m.anchors.last.get(label, -math.inf))
-            result |= {label: label if self.m.anchors.fresh(label) else latest for label in group}
+        for person, group in self.m.movement.persons(beacons).items():
+            result |= dict.fromkeys(group, self.counting(person, group))
         return result
+
+    def counting(self, person: str, group: list[str]) -> str:
+        """The beacon that has moved last. As long as none has, the one received best, until it falls silent."""
+        beacons, chosen = self.m.movement.current(group), self.chosen.get(person)
+        if chosen not in beacons or not self.m.anchors.fresh(chosen):
+            chosen = max(beacons, key=self.reception)
+        self.chosen[person] = chosen
+        return chosen
+
+    def reception(self, label: str) -> tuple[float, float]:
+        """Present level at the best anchor, then the time of the last reception."""
+        level = max((sample.rssi + sample.offset for sample in self.m.anchors.fresh(label)), default=-math.inf)
+        return level, self.m.anchors.last.get(label, -math.inf)
 
     def nearest(self, pod) -> str | None:
         """Released beacon closest to a pod: presumably that of the speaker."""
@@ -333,7 +339,7 @@ class Location:
         return sorted({self.m.presence.person_name(label) or label for label in self.released()})
 
     def beacon_of(self, pod, name: str) -> str | None:
-        """Released beacon of a person that counts: the one moved last, otherwise the best received one."""
+        """Released beacon of a person that counts, the same as on the display."""
         name, names = name.strip().casefold(), self.persons(pod)
         titled = {self.m.presence.person_name(label) or label for label in self.m.crew.by_title(name)}
         # The first name is sufficient while it is unambiguous.
@@ -342,11 +348,8 @@ class Location:
                  or [n for n in names if n.casefold().split()[:1] == [name]])
         if len(found) != 1:
             return None
-        def reception(label):
-            level = max((s.rssi + s.offset for s in self.m.anchors.fresh(label)), default=-math.inf)
-            return level, self.m.anchors.last.get(label, -math.inf)
-        return max(self.m.movement.current([label for label in self.released()
-                                            if (self.m.presence.person_name(label) or label) == found[0]]), key=reception)
+        labels = [label for label in self.released() if (self.m.presence.person_name(label) or label) == found[0]]
+        return max(self.visible(labels).values(), key=self.reception)
 
     def place(self, label) -> Place:
         """Current location of one beacon, independent of an open view."""

@@ -4,11 +4,18 @@ Somebody with several beacons carries one of them, the others lie around. Beacon
 movements, so a movement is concluded from the levels at the anchors. They vary even without any
 movement, and a person who walks past changes them as well. A change therefore has to be clear and
 to be measured twice, and another beacon takes over only if the present one has been still meanwhile.
+Which beacon counts survives a restart of Home Assistant.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN
+
+STORE_VERSION, STORE_KEY = 1, f"{DOMAIN}.movement"
+SAVE_DELAY = 5.0      # seconds; several changes are written once
 CLEAR = 12.0          # dB at one anchor
 SLIGHT = 8.0          # dB at two anchors at the same time
 CONFIRMED = 2         # measurements of an anchor in a row
@@ -16,6 +23,10 @@ LEARNING = 180.0      # seconds after the first reception in which further ancho
 SETTLING = 0.1        # share of a new measurement in the levels of a beacon that lies still
 UNHEARD = -95.0       # dBm; level that is assumed for an anchor that did not receive the beacon before
 STILL = 60.0          # seconds the present beacon must have been still before another one takes over
+
+
+def store(hass) -> Store:
+    return Store(hass, STORE_VERSION, STORE_KEY)
 
 
 @dataclass
@@ -34,6 +45,14 @@ class Movement:
         self.rests: dict[str, Rest] = {}
         self.moved: dict[str, float] = {}         # beacon -> time of its last movement
         self.active: dict[str, str] = {}          # person -> beacon that counts
+        self.store: Store | None = None           # once it has been read
+
+    async def load(self) -> None:
+        """Take over which beacons counted before the restart."""
+        if self.store is None:
+            self.store = store(self.c.hass)
+            stored = await self.store.async_load() or {}
+            self.active = stored.get("active", {}) | self.active
 
     def update(self) -> None:
         """Evaluate the new measurements."""
@@ -80,7 +99,9 @@ class Movement:
         return groups
 
     def choose(self, groups: dict[str, list[str]]) -> None:
-        self.active = {person: label for person, label in self.active.items() if label in groups.get(person, [])}
+        before = dict(self.active)
+        self.active = {person: label for person, label in self.active.items()
+                       if label in groups.get(person, []) or self.awaited(person, label)}
         for person, labels in groups.items():
             moved = [label for label in labels if label in self.moved]
             if not moved:
@@ -88,6 +109,13 @@ class Movement:
             latest, present = max(moved, key=self.moved.get), self.active.get(person)
             if present is None or self.moved[latest] - self.moved.get(present, float("-inf")) >= STILL:
                 self.active[person] = latest
+        if self.store and self.active != before:
+            self.store.async_delay_save(lambda: {"active": self.active}, SAVE_DELAY)
+
+    def awaited(self, person: str, label: str) -> bool:
+        """Shortly after a start the persons do not exist yet; their beacons are kept."""
+        registered = self.c.options.get("beacons", {}).get(label, {}).get("consent")
+        return bool(registered) and person.startswith("person.") and self.c.hass.states.get(person) is None
 
     def current(self, labels) -> list[str]:
         """The beacons that count: of every person the one moved last, or all as long as none has moved."""

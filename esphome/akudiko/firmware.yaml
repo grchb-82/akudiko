@@ -1,4 +1,4 @@
-# DODENA AKUDIKO Desktop 0.6.0 — shared firmware package
+# DODENA AKUDIKO Desktop 0.6.1 — shared firmware package
 
 # Load only through a device profile in the parent ESPHome directory.
 
@@ -62,6 +62,7 @@ packages:
   filter_comparison: !include filter_comparison.yaml
   phone: !include phone.yaml
   doorbell: !include doorbell.yaml
+  camera: !include camera.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -70,7 +71,7 @@ esphome:
   min_version: 2026.11.2
   project:
     name: dodena.akudiko
-    version: 0.6.0
+    version: 0.6.1
   name_add_mac_suffix: true
   includes:
     - akudiko/assets/boot_animation.h
@@ -87,6 +88,7 @@ esphome:
     - akudiko/assets/lcars.h
     - akudiko/assets/skin.h
     - akudiko/assets/spelling.h
+    - akudiko/assets/twin_angles.h
     - akudiko/assets/screens.h
     - akudiko/assets/plain_screens.h
     - akudiko/assets/clock_screen.h
@@ -135,6 +137,8 @@ esphome:
     - akudiko/assets/doorbell_sound.h
     - akudiko/assets/doorbell.h
     - akudiko/assets/doorbell_screen.h
+    - akudiko/assets/camera.h
+    - akudiko/assets/camera_screen.h
     - akudiko/assets/filter_playback.h
     - akudiko/assets/filter_comparison.h
     - akudiko/assets/filter_comparison_screen.h
@@ -699,7 +703,7 @@ select:
     id: screen_select
     name: AKUDIKO Bildschirm
     # Order of page_order in lcars.h.
-    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Warnungen", "Mathemarch", "Kalender", "Anker", "Mikrofontest", "Über"]
+    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Warnungen", "Mathemarch", "Kalender", "Kamera", "Anker", "Mikrofontest", "Über"]
     update_interval: 250ms
     lambda: |-
       const std::string page = id(screen_select).option_at(akudiko_lcars::order_index(id(screen_page)));
@@ -1032,6 +1036,8 @@ display:
       } else if (active == View::calendar) {
         akudiko_calendar::pages.tick(ms);
         akudiko_screens::CalendarScreen(view_target, fonts, state, akudiko_calendar::pages).draw();
+      } else if (active == View::camera) {
+        akudiko_screens::CameraScreen(view_target, fonts, state).draw(akudiko_camera::page);
       } else if (active == View::learning) {
         const auto &page = akudiko_learning::page;
         if (!page.plan.children.empty() && akudiko_learning::tasks.shown(page.index()))
@@ -1215,6 +1221,10 @@ touchscreen:
             return;
           }
           if(!tap) return;
+          if (id(screen_page) == int(View::camera)) {
+            id(press_camera).execute(x, y);
+            return;
+          }
           if (id(screen_page) == calendar_page) {
             if (footer_button.contains(x,y)) akudiko_calendar::pages.button(millis());
             else akudiko_calendar::pages.tap(x, y, millis());
@@ -1236,6 +1246,7 @@ touchscreen:
           }
           if (id(screen_page) == weather_page) {
             if (footer_button.contains(x,y)) akudiko_weather::forecast.turn(1, millis());
+            else if (twin_angles && action_button.contains(x,y)) akudiko_weather::forecast.turn(-1, millis());
             else akudiko_weather::forecast.tap(x, y, millis());
             return;
           }
@@ -1328,18 +1339,19 @@ touchscreen:
             if (chosen >= 0 || action_button.contains(x,y)) menu.close();
             return;
           }
-          if (climate_preset.contains(x,y)) {
+          const auto &fields = climate_fields();
+          if (fields.preset.contains(x,y)) {
             if (!climate.presets.empty()) menu.show(millis());
             return;
           }
-          if(climate_power.contains(x,y)) {
+          if(fields.power.contains(x,y)) {
             const auto power=akudiko_room::controller.values().power;
             if(power!=akudiko_room::Power::unknown) id(switch_thermostat).execute(power==akudiko_room::Power::off);
             return;
           }
           if(!id(room_thermostat_adjustable).state) return;
-          if(climate_minus.contains(x,y,touch_margin)) id(adjust_room_temperature).execute(-1);
-          else if(climate_plus.contains(x,y,touch_margin)) id(adjust_room_temperature).execute(1);
+          if(fields.minus.contains(x,y,touch_margin)) id(adjust_room_temperature).execute(-1);
+          else if(fields.plus.contains(x,y,touch_margin)) id(adjust_room_temperature).execute(1);
       - component.update: screen
 
 binary_sensor:

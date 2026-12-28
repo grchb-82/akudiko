@@ -12,6 +12,7 @@ from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 
 from . import voice_log
+from .cameras import cameras
 from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, REASON_NAME, SCREENS
 from .coordinator import Coordinator
 from .device_actions import OPERATIONS as DEVICE_OPERATIONS
@@ -67,6 +68,7 @@ HINTS = {
     "number outside limits": "The value is outside of the limits of the device; see akudiko_read, or say so.",
     "unsupported increment": "The device has larger steps; see step in akudiko_read.",
     "unknown person": "Nobody with this name is known. Choose the name that sounds alike, or ask.",
+    "unknown camera": "There is no such camera for this display. Choose one of those in the description of akudiko_show, or ask.",
 }
 CONFIRM_BY_TONE = (
     " If a tool returned AKUDIKO_OK and the user asked nothing else, return exactly AKUDIKO_OK with no other text; "
@@ -340,23 +342,31 @@ class ShowTool(PodTool):
         "Only on explicit request, open a page on the display of the requesting pod: Uhr (clock), Raumklima (room temperature), "
         "Wecker (alarm clock), Ortung (where persons and beacons are), "
         "Wetter (weather and forecast), Warnungen (official warnings of NINA), "
-        "Mathemarch (learning plan of the children), Kalender (appointments of the family), Anker (reception of the beacons), "
+        "Mathemarch (learning plan of the children), Kalender (appointments of the family), "
+        "Kamera (live picture of a camera), Anker (reception of the beacons), "
         "Mikrofontest (microphone test), Über (firmware version and settings). "
-        "Only for Ortung: own_location shows the person who is speaking, person shows the named one."
+        "Only for Ortung: own_location shows the person who is speaking, person shows the named one. "
+        "Only for Kamera: camera is the wanted one, omit it if the user named none."
     )
     parameters = vol.Schema({
         vol.Required("page"): vol.In(list(SCREENS)),
         vol.Optional("own_location", default=False): bool,
         vol.Optional("person"): str,
+        vol.Optional("camera"): str,
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=True, open_world=False)
+
+    def __init__(self, coordinator: Coordinator) -> None:
+        super().__init__(coordinator)
+        if names := [config["name"] for config in cameras(coordinator.options).values()]:
+            self.description = f"{self.description} Cameras: {', '.join(names)}."
 
     async def run(self, hass: HomeAssistant, tool_input: llm.ToolInput,
                   llm_context: llm.LLMContext) -> llm.ToolResult:
         try:
             await self.coordinator.show_screen(llm_context.device_id, tool_input.tool_args["page"],
                                                tool_input.tool_args.get("own_location", False),
-                                               tool_input.tool_args.get("person"))
+                                               tool_input.tool_args.get("person"), tool_input.tool_args.get("camera"))
         except (Denied, HomeAssistantError, TimeoutError, KeyError) as err:
             return await self.rejected(llm_context, err)
         return self.done(llm_context)

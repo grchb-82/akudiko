@@ -67,16 +67,20 @@ class Calls:
         """Name of the ESPHome action of a pod that opens a call."""
         return self.m.pod_action(pod, CALL_ACTION)
 
-    def target(self, name: str) -> tuple[str | None, str | None]:
-        """Name and pod for a spoken person or room; (None, None) if unknown."""
-        wanted = name.strip().casefold()
-        persons = self.persons()
+    def person(self, name: str) -> str | None:
+        """Known person of a spoken title, name or first name."""
+        wanted, persons = name.strip().casefold(), self.persons()
         titled = self.m.crew.by_title(wanted)
         found = ([person for person, labels in persons.items() if titled.intersection(labels)]
                  or [person for person in persons if person.casefold() == wanted]
                  or [person for person in persons if person.casefold().split()[:1] == [wanted]])
-        if len(found) == 1:
-            return found[0], self.pod_next_to(persons[found[0]])
+        return found[0] if len(found) == 1 else None
+
+    def target(self, name: str) -> tuple[str | None, str | None]:
+        """Name and pod for a spoken person or room; (None, None) if unknown."""
+        if person := self.person(name):
+            return person, self.pod_next_to(self.persons()[person])
+        wanted = name.strip().casefold()
         areas = ar.async_get(self.c.hass)
         for pod in sorted(self.c.options.get("pods", {})):
             area = areas.async_get_area(self.c.options["pods"][pod].get("area", ""))

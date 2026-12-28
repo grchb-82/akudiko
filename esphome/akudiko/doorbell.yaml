@@ -161,7 +161,7 @@ interval:
             uint32_t now;
             bool request(uint8_t number) {
               return !exchange.busy() && !akudiko_okay::fetching() && akudiko_phone::expected_version.empty() &&
-                     !akudiko_call::session.active() &&
+                     !akudiko_call::session.active() && !akudiko_camera::page.fetching() &&
                      akudiko_okay::begin(target, akudiko_transfer::picture, number, nullptr, 0, answer_size, now);
             }
             int answer() { return exchange.busy() ? 0 : exchange.state() == State::done ? 1 : -1; }

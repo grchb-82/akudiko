@@ -13,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    BEACON_LIST_NAME, BUSY_TIMEOUT, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME,
+    BEACON_LIST_NAME, BUSY_TIMEOUT, CAMERA_SCREEN, CAMERA_TARGET_NAME, CAMERA_VIEW_NAME, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME,
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, SECURED_COVERS, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
@@ -489,10 +489,15 @@ class Coordinator:
         return area.name, pod_offers(self.hass, pod_id, "number", CONFIRM_VOLUME_NAME)
 
     async def show_screen(self, pod_id: str | None, screen: object, own: bool = False,
-                          person: str | None = None) -> None:
+                          person: str | None = None, camera: str | None = None) -> None:
         """Open a page on the display of the requesting pod only."""
-        if screen not in SCREENS or (own or person) and screen != LOCATION_SCREEN:
+        if screen not in SCREENS or (own or person) and screen != LOCATION_SCREEN or camera and screen != CAMERA_SCREEN:
             raise Denied("unknown page")
+        if camera:
+            self.verify_origin(pod_id)
+            if (number := self.management.cameras.number(pod_id, camera)) is None:
+                raise Denied("unknown camera")
+            await self.management.set_pod_entity(pod_id, "number", CAMERA_TARGET_NAME, "set_value", value=number)
         if own or person:
             self.verify_origin(pod_id)
             location = self.management.location
@@ -618,6 +623,9 @@ class Coordinator:
             return
         if new.domain == "sensor" and original_name == LOCATION_VIEW_NAME:
             self.hass.async_create_task(self.management.location.update())
+            return
+        if new.domain == "sensor" and original_name == CAMERA_VIEW_NAME:
+            self.hass.async_create_task(self.management.cameras.changed(pod_id))
             return
         beacon_request = original_name == ALARM_REQUEST_NAME
         training_request = original_name == TRAINING_NAME
