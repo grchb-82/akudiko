@@ -9,6 +9,7 @@ import asyncio
 from dataclasses import dataclass, field
 import logging
 from random import Random
+import re
 import time
 
 from homeassistant.components import conversation
@@ -17,11 +18,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
 from .battle_master import (
-    MISSION_TASK, ORDER_TASK, SHIP_TASK, STORY_TASK, Tale, mission_question, order_question, read_mission, read_tale, ship_question,
+    MISSION_TASK, ORDER_TASK, SHIP_TASK, STORY_TASK, Tale, honest, mission_question, order_question, read_mission, read_tale, ship_question,
     story_question, with_ship)
 from .battle_peoples import BLUEPRINT, Peoples
-from .battle_rules import KINDS, NOTHING, Battle, Mission, Turn
-from .battle_sentences import battle_order, free_order, guessed_idea, starts_battle
+from .battle_rules import AIMED, KINDS, NOTHING, RADIO, Battle, Mission, Turn
+from .battle_sentences import asks_for_report, battle_order, free_order, guessed_idea, names_of, starts_battle, to_them
 from .const import AGENT_OPTION, BATTLE_FREQUENCY_NAME, BATTLE_NAME, BATTLE_SHIP_NAME, DESIGN_NAME, DOMAIN, NIGHT_NAME
 from .policy import Denied
 from .refusal import Refusal
@@ -35,7 +36,6 @@ STORY_TIME = 5.0                       # seconds for the language model, afterwa
 MISSION_TIME = 40.0                    # for a mission that is prepared while another one is running
 SETTLE = 1.5                           # seconds until the display has confirmed a new state
 LONGEST_STATE = 250                    # bytes; an ESPHome text accepts 255
-MOST_REMEMBERED = 4                    # missions of a voyage that the language model hears about
 SOMEBODY = "AKUDIKO"                   # keeps the best score if no beacon is near
 TUNING = {"higher": 1, "lower": -1, "tune": 0}
 WRONG_DESIGN = Refusal("Die Zielerfassung gibt es nur in den LCARS-Designs.", "NUR LCARS")
@@ -58,8 +58,7 @@ class Game:
     serial: int = 0
     best: int = 0                      # points of the player before this voyage
     sent: float = 0                    # when the display got its last state
-    talk: str | None = None            # conversation with the language model
-    voyage: list[str] = field(default_factory=list)      # how the last missions have ended
+    talk: str | None = None            # conversation with the language model, a new one for every mission
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -99,7 +98,10 @@ class Battles:
             if order is None and starts_battle(text):
                 order = "next"
             game = self.games[pod]
-            if order is None and not game.battle.over and free_order(text):
+            foe = names_of(game.battle.people.spoken, game.battle.name)
+            if order is None and asks_for_report(text, foe):
+                return OVER if game.battle.over else game.battle.report()
+            if order is None and not game.battle.over and free_order(text, foe):
                 return await self.play(pod, game, "free", text)
             # "Weiter", "ja" and "nein" may mean something else in the middle of a battle.
             if order is None or order in ("next", "no") and not game.battle.over:
@@ -164,6 +166,8 @@ class Battles:
             sounds = asyncio.create_task(asyncio.sleep(
                 SOUND_TIME * sum(1 if effect.code in SOUNDING else SILENT_SHARE for effect in turn.effects)))
             speech = self.fixed(turn) if told else await self.story(pod, game, turn)
+            if order == "next" and not re.search(battle.people.spoken, speech, re.IGNORECASE):
+                speech = f"{speech} Das sind die {battle.people.name}."
             await sounds
             return speech
 
@@ -178,12 +182,20 @@ class Battles:
 
     async def improvise(self, game: Game, order: str) -> Turn:
         """A free order; the language model tells what it means, the rules decide what it changes."""
-        answer = await self.ask_model(ORDER_TASK, order_question(game.battle, order), game)
+        battle = game.battle
+        radio = to_them(order, names_of(battle.people.spoken, battle.name))
+        answer = await self.ask_model(ORDER_TASK, order_question(battle, order), game)
         tale = read_tale(answer) if answer else Tale()
-        if not tale.story:
-            return game.battle.improvise(guessed_idea(order))
+        story, refusal = (self.checked(battle, text) for text in (tale.story, tale.refusal))
         idea = guessed_idea(order) if tale.idea == NOTHING and tale.unclear else tale.idea
-        return game.battle.improvise(idea, tale.strength, tale.story)
+        # The opponent has its own captain: an order to it is a radio message that may be refused.
+        if radio or tale.to_them and idea != AIMED:
+            idea = RADIO
+        return battle.improvise(idea, tale.strength if tale.story else 2, honest(story), refusal)
+
+    def checked(self, battle: Battle, story: str) -> str:
+        """Nothing if the language model has mixed up the opponent with another people."""
+        return "" if self.peoples.others_in(story, battle.people) else story
 
     async def leave(self, pod: str, game: Game) -> str:
         self.games.pop(pod, None)
@@ -213,7 +225,10 @@ class Battles:
         """The next opponent, and whether the language model has already told how the mission begins."""
         battle, mission = game.battle, self.prepared
         if battle.lost or not battle.mission:
-            game.best, game.voyage = self.best.get(game.player, 0), []
+            game.best = self.best.get(game.player, 0)
+        if mission:
+            mission.opening = "" if self.peoples.others_in(mission.opening, mission.people) else mission.opening
+        game.talk = None                   # otherwise the model goes on with the opponent before
         turn = battle.next_mission(mission)
         accepted = mission is not None and battle.people.name == mission.people.name
         if accepted:
@@ -231,7 +246,7 @@ class Battles:
         people = self.peoples.next(random, battle.mission + 1, battle.people.name)
         if people and people.adapts:
             return                         # the rules introduce them themselves
-        mission = read_mission(await self.ask_model(MISSION_TASK, mission_question(people, game.voyage), within=MISSION_TIME), people, random)
+        mission = read_mission(await self.ask_model(MISSION_TASK, mission_question(people), within=MISSION_TIME), people, random)
         if mission and self.peoples.get(mission.people.name) is None:
             mission.people = with_ship(mission.people, await self.ask_model(SHIP_TASK, ship_question(mission), within=MISSION_TIME))
         self.prepared = mission
@@ -273,10 +288,11 @@ class Battles:
         tale = read_tale(answer) if answer else Tale()
         if tale.plan is not None and self.shown(pod, game) and battle.persuade_plan(tale.plan):
             await self.show(pod, game, turn, again=True)
-        if not tale.story:
+        story = self.checked(battle, tale.story if battle.over else honest(tale.story))
+        if not story:
             return self.fixed(turn)
         ending = turn.told[-1 - self.new_record(game):] if battle.over else []
-        return " ".join([tale.story, *turn.always, *ending])
+        return " ".join([story, *turn.always, *ending])
 
     async def ask_model(self, task: str, question: str, game: Game | None = None, within: float | None = None) -> str:
         """Answer of the language model, or nothing if there is none or it is too slow. Only a game has a memory."""
@@ -321,8 +337,6 @@ class Battles:
     async def finish(self, game: Game) -> None:
         """Kept after every mission, so that a swipe or an alarm does not lose the points."""
         battle = game.battle
-        end = "verloren" if battle.lost else "gewonnen" if battle.won else "entkommen"
-        game.voyage = [*game.voyage, f"Mission {battle.mission} gegen {battle.people.name}: {end}."][-MOST_REMEMBERED:]
         if battle.points > self.best.get(game.player, 0):
             self.best[game.player] = battle.points
         await self.store.async_save({"best": self.best, **self.peoples.stored()})

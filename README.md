@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.7.1**
-- Home Assistant custom integration: **0.7.1**
+- Home Assistant custom integration: **0.7.2**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -1076,6 +1076,10 @@ AKUDIKO beantwortet Fragen zu allem, was im Energiedashboard von Home Assistant 
 | „Rückzug!“ | ENDE oder zur Seite wischen | Beendet das Spiel |
 
 **Freie Befehle.** Jeder andere Satz zum Gefecht gilt ebenfalls, zum Beispiel „Funkspruch: Ergebt euch!“, „Energie von den Schilden auf die Waffen!“ oder „Ziel auf den Antrieb!“. Das Sprachmodell deutet ihn, AKUDIKO begrenzt die Wirkung. Wer dieselbe Idee wiederholt, erreicht damit weniger.
+
+**Den Gegner ansprechen.** „Klingonen, Schilde runter!“ gilt als Funkspruch, nicht als Befehl. Der Gegner darf ablehnen; ob er aufgibt, entscheidet AKUDIKO.
+
+**Nachfragen.** „Wer ist der Gegner?“ oder „Status“ nennt Volk, Schiff, Energie, Schilde und Torpedos. Das kostet keinen Zug.
 
 **Schilde.** Treffer gehen zuerst auf die Schilde, ein kleiner Teil kommt durch. AKUDIKO sagt danach den Stand an. Bei 0 % fallen sie aus und laden langsam wieder, solange sie unten sind. Der Bogen um die Kugel zeigt die Schilde des Gegners.
 

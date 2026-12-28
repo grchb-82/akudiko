@@ -44,11 +44,21 @@ def battle_order(text: str) -> str | None:
 
 
 # Every other sentence about the battle is a free order, as long as it is neither a question nor about the house.
+# "foe" is always the pattern for the names of the opponent, see names_of.
 ABOUT_BATTLE = re.compile(
     r"\b(?:funk\w*|ergebt|ergeben|ergib|kapitul\w+|energie|waffen\w*|antrieb\w*|triebwerk\w*|schild\w*|torpedo\w*|phaser\w*|gegner\w*|"
     r"feind\w*|schiff\w*|traktorstrahl\w*|warp\w*|impuls\w*|sonde\w*|störsignal\w*|störsender|tarn\w*|manöver|repariert?|reparieren|"
-    r"schwachstelle\w*|ablenkung\w*|täusch\w*|ziel|ziele|zielt|zielen|crew|brücke|maschinenraum|enterkommando|frieden|verhandel\w*)\b")
-TO_THEM = re.compile(r"sage? (?:ihnen|denen|ihm|dem gegner)\b")
+    r"schwachstelle\w*|ablenkung\w*|täusch\w*|ziel|ziele|zielt|zielen|crew|brücke|maschinenraum|enterkommando|frieden|verhandel\w*|"
+    r"angriff\w*|angreifen|attacke|euch|eure[mnrs]?)\b")
+# Whoever is called "ihr" is the opponent; our own crew is given orders in the singular or without a person.
+SPEAKS_TO_THEM = (r"sage? (?:ihnen|denen|ihm|dem gegner)\b|(?!crew\b|mannschaft\b|alle\b).*\b(?:euch|eure[mnrs]?|ergebt|kapituliert|verschwindet|"
+                  r"gebt auf|dreht ab|haut ab|ihr (?:\w+ )?(?:sollt|müsst|könnt|dürft|werdet|seid|habt)|(?:sollt|müsst|könnt|dürft|werdet|seid|habt) ihr)\b|"
+                  r"(?:an )?(?:die |den |das |der )?(?:gegner\w*|feind\w*|{foe}) (?:soll\w*|muss|müss\w*|darf|dürf\w*)\b")
+CALLS_THEM = r"(?:an )?(?:die |den |das |der )?(?:gegner|feinde?|{foe}) (?P<order>.+)"
+THEIR_ORDERS = {"shields up", "shields down", "retune shields", "evade", "leave", "no"}      # "Klingonen, Schilde runter!"
+# "Ist", "wer" and "wie" are often about the house, so only these questions count without a word of the battle.
+ASKS_FOR_REPORT = re.compile(r"wer (?:sind|ist) (?:das|die|sie|der gegner)|wer seid ihr|(?:gegen wen|mit wem) .*|wie hei(?:ß|ss)en (?:die|sie|ihr)|"
+                             r"wie steht(?: e)?s|status|(?:schadens|lage)?bericht|lage|wie ist die lage")
 ABOUT_HOUSE = re.compile(
     r"\b(?:licht\w*|lampen?|heizung\w*|thermostat\w*|rollos?|rollladen|rollläden|musik|radio|fernseher|timer|wecker|alarm|termine?|kalender|wetter|"
     r"temperatur|strom\w*|verbrauch\w*|gas|wasser|liste|einkauf\w*|erinnere|küche|bad|flur|\w*zimmer|keller|garten|steckdose|staubsauger|"
@@ -58,7 +68,7 @@ GUESSES = tuple((re.compile(pattern), idea) for pattern, idea in (
     (r"funk|ergebt|ergeben|ergib|kapitul|frieden|verhandel|angebot", RADIO),
     (r"(?:auf|in|für) (?:die |unsere )?(?:waffen|phaser|torpedos)", WEAPONS),
     (r"(?:auf|in|für) (?:die |unsere )?schild", SHIELDS),
-    (r"schwachstelle|ziel|antrieb|triebwerk", AIMED),
+    (r"schwachstelle|ziel|antrieb|triebwerk|angriff|angreifen|attacke", AIMED),
     (r"stör|sonde|computer|virus", JAMMING),
     (r"scan", SCAN),
     (r"repar|flick|maschinenraum", REPAIR),
@@ -67,11 +77,37 @@ GUESSES = tuple((re.compile(pattern), idea) for pattern, idea in (
     (r"waffen|phaser|torpedo|energie", WEAPONS)))
 
 
-def free_order(text: str) -> bool:
+def names_of(people: str, ship: str) -> str:
+    """Pattern for the names of the opponent in a sentence of words(); "people" is already one."""
+    return rf"(?:{people.casefold()}|\b{re.escape(ship.casefold())}\b)"
+
+
+def about_battle(sentence: str, foe: str) -> bool:
+    return bool(ABOUT_BATTLE.search(sentence) or re.search(foe, sentence)) and not ABOUT_HOUSE.search(sentence)
+
+
+def free_order(text: str, foe: str) -> bool:
     """Whether a sentence belongs to a running battle although no fixed order fits."""
     sentence = words(text)
-    return (len(text) <= LONGEST_ORDER and ABOUT_BATTLE.search(sentence) is not None
-            and (TO_THEM.match(sentence) or not QUESTION.match(sentence)) and not ABOUT_HOUSE.search(sentence))
+    return (len(text) <= LONGEST_ORDER and (about_battle(sentence, foe) or to_them(text, foe) and not ABOUT_HOUSE.search(sentence))
+            and (to_them(text, foe) or not QUESTION.match(sentence)))
+
+
+def to_them(text: str, foe: str) -> bool:
+    """Whether the captain speaks to the opponent. That is a radio message; nobody there has to obey."""
+    sentence = words(text)
+    if QUESTION.match(sentence) and not re.match(r"sage? ", sentence):
+        return False
+    if re.match(SPEAKS_TO_THEM.replace("{foe}", foe), sentence):
+        return True
+    called = re.fullmatch(CALLS_THEM.replace("{foe}", foe), sentence)
+    return called is not None and battle_order(called["order"]) in THEIR_ORDERS
+
+
+def asks_for_report(text: str, foe: str) -> bool:
+    """Whether a question is about the battle; the language model of the house knows nothing about it."""
+    sentence = words(text)
+    return bool(ASKS_FOR_REPORT.fullmatch(sentence) or QUESTION.match(sentence) and about_battle(sentence, foe)) and not to_them(text, foe)
 
 
 def guessed_idea(text: str) -> str:

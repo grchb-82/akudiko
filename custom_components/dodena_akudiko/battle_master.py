@@ -16,16 +16,21 @@ from .battle_rules import ATTACK, CRUISE, IDEAS, KINDS, NOTHING, OPEN_SPACE, PLA
 
 LONGEST = 240                          # letters of a story
 PLANS = {"angriff": ATTACK, "lauern": CRUISE, "rückzug": RETREAT}
+# Only the rules let an opponent give up, so a story must not say it.
+OBEYING = re.compile(r"\b(?:gehorch\w*|befolg\w*|kapitulier\w*|(?:ergeben|ergibt) sich|(?:geben|gibt) auf|(?:senken|senkt) ihre schilde|"
+                     r"fliehen|flieht|(?:ziehen|zieht) sich zurück|(?:stellen|stellt) das feuer ein|einverstanden|na gut|jawohl)\b", re.IGNORECASE)
 TONE = ("Du leitest ein kurzes, kindgerechtes Weltraumspiel als Bordstimme eines Raumschiffs. Sprich Deutsch, spannend und mit etwas Humor. "
         "Niemand stirbt oder wird verletzt. Benutze keine Werkzeuge. Sage immer „Schilde“, nie „Schilder“. ")
 STORY_TASK = TONE + (
     'Antworte nur mit JSON: {"erzaehlung": "...", "absicht": "..."}. erzaehlung sind ein oder zwei kurze gesprochene Sätze an den Captain '
     "über das, was gerade passiert ist. Halte dich genau an die Tatsachen: kein weiterer Treffer, kein Sieg, keine Niederlage, keine Zahlen, "
-    "keine Frage. absicht ist, was der Gegner als Nächstes vorhat, passend zu seinem Wesen: angriff, lauern oder rückzug.")
+    "keine Frage. Nenne kein anderes Volk als den Gegner. absicht ist, was der Gegner als Nächstes vorhat, passend zu seinem Wesen: angriff, lauern oder rückzug.")
 ORDER_TASK = TONE + (
-    'Der Captain gibt einen freien Befehl. Antworte nur mit JSON: {"erzaehlung": "...", "wirkung": "...", "staerke": 1}. '
-    "erzaehlung sind ein oder zwei kurze gesprochene Sätze darüber, wie die Crew ihn ausführt und wie der Gegner reagiert, ohne Zahlen, "
-    "ohne Frage, ohne Sieg oder Niederlage. wirkung ist genau eines dieser Wörter: waffen (mehr Energie für den nächsten Schuss), "
+    'Der Captain gibt einen freien Befehl. Antworte nur mit JSON: {"empfaenger": "...", "erzaehlung": "...", "wirkung": "...", "staerke": 1, '
+    '"absage": "..."}. Befehle gelten nur für unsere Crew. Der Gegner gehorcht dem Captain nie. empfaenger ist gegner, wenn der Captain den '
+    "Gegner anspricht oder ihm etwas befiehlt, sonst crew. erzaehlung sind ein oder zwei kurze gesprochene Sätze darüber, was unsere Crew tut, "
+    "ohne Zahlen, ohne Frage, ohne Sieg oder Niederlage und ohne zu sagen, was der Gegner daraufhin tut. Nenne kein anderes Volk als den Gegner. "
+    "absage ist nur bei einem Funkspruch nötig: ein kurzer Satz, mit dem der Gegner ihn ablehnt, passend zu seinem Wesen. wirkung ist genau eines dieser Wörter: waffen (mehr Energie für den nächsten Schuss), "
     "schilde (mehr Energie für die Schilde), reparatur, scan, ziel (gezielter Schuss auf eine Stelle), störung (Systeme des Gegners stören), "
     "funk (Funkspruch, Überreden, Verhandeln), finte (Täuschung oder Manöver), nichts. "
     "staerke ist 1 für eine schwache, 2 für eine gute und 3 für eine besonders kluge oder überzeugende Idee.")
@@ -54,6 +59,8 @@ class Tale:
     idea: str = NOTHING
     strength: int = 1
     unclear: bool = True               # the model did not say what a free order means
+    to_them: bool = False              # the captain has spoken to the opponent
+    refusal: str = ""                  # answer of the opponent to a radio message
 
 
 def cleaned(story) -> str:
@@ -79,6 +86,11 @@ def fields(answer: str | None) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def honest(story: str) -> str:
+    """The story without sentences in which the opponent does what only the rules may decide."""
+    return " ".join(sentence.strip() for sentence in re.findall(r"[^.!?]+[.!?]+[“”\"»]*", story) if not OBEYING.search(sentence))
+
+
 def read_tale(answer: str | None) -> Tale:
     data = fields(answer)
     if data is None:
@@ -88,7 +100,7 @@ def read_tale(answer: str | None) -> Tale:
     strength = data.get("staerke")
     return Tale(cleaned(data.get("erzaehlung")), PLANS.get(str(data.get("absicht", "")).strip().casefold().replace("rueckzug", "rückzug")),
                 idea if idea in IDEAS else NOTHING, strength if type(strength) is int and 1 <= strength <= 3 else 1,
-                idea not in IDEAS)
+                idea not in IDEAS, str(data.get("empfaenger", "")).strip().casefold() == "gegner", honest(cleaned(data.get("absage"))))
 
 
 def situation(battle: Battle) -> str:
@@ -96,7 +108,7 @@ def situation(battle: Battle) -> str:
     place = "" if battle.place == OPEN_SPACE else f" Ort: {PLACES[battle.place]}."
     damaged = " Das Schiff des Gegners ist beschädigt." if battle.damaged or battle.foe < 40 else ""
     hidden = " Der Gegner ist getarnt." if battle.hidden else ""
-    return (f"Weltraumspiel, Mission {battle.mission}. Gegner: {battle.kind.name} „{battle.name}“ der {people.name} "
+    return (f"Weltraumspiel, Mission {battle.mission}. Einziger Gegner: {battle.kind.name} „{battle.name}“ der {people.name} "
             f"({people.traits}; {battle.kind.note}).{f' {people.past}' if people.past else ''}{place}{damaged}{hidden}")
 
 
@@ -110,15 +122,14 @@ def order_question(battle: Battle, order: str) -> str:
     return f"{situation(battle)} Schwachstelle des Gegners: {battle.people.weakness}. Befehl des Captains: „{order.replace('„', '').replace('“', '')}“"
 
 
-def mission_question(people: People | None, voyage: list[str]) -> str:
+def mission_question(people: People | None) -> str:
     """The next mission against a people that is known, or against one that has to be invented."""
-    past = f"Bisher auf dieser Reise: {' '.join(voyage)} " if voyage else ""
     common = ('"schiff": Name des gegnerischen Schiffs (höchstens 12 Buchstaben), "ort": eines von ' + ", ".join(PLACES) + ', "anlass": zwei kurze '
-              "gesprochene Sätze an den Captain, warum es zur Begegnung kommt und was der Gegner funkt (keine Frage, keine Zahlen)")
+              "gesprochene Sätze an den Captain, warum es zur Begegnung kommt und was der Gegner funkt (keine Frage, keine Zahlen, kein anderes Volk)")
     if people:
         known = f" {people.past}" if people.past else ""
-        return f"{past}Gegner sind die {people.name}: {people.traits}.{known} Felder: {common}."
-    return (f'{past}Erfinde ein neues Volk, das es in keinem Film und keiner Serie gibt. Felder: "volk": Name in der Mehrzahl (höchstens 12 Buchstaben), '
+        return f"Einziger Gegner sind die {people.name}: {people.traits}.{known} Felder: {common}."
+    return ('Erfinde ein neues Volk, das es in keinem Film und keiner Serie gibt. Felder: "volk": Name in der Mehrzahl (höchstens 12 Buchstaben), '
             f'"wesen": höchstens zehn Wörter, "klasse": eines von {", ".join(kind.name for kind in KINDS)}, "schwachstelle": ein Wort, '
             f'"list": 0 bis 10 (wie gern es täuscht), {common}.')
 

@@ -217,7 +217,7 @@ class Battle:
             turn.told.append(note)
         if (friend := self.peoples.ally(self.random)) and self.random.random() < .3:
             self.torpedoes += 1
-            turn.always.append(f"Die {friend.name} haben uns einen Torpedo geschenkt.")
+            turn.always.append(f"Von unseren Freunden, den {friend.name}, haben wir noch einen Torpedo.")
         return turn
 
     def new_name(self) -> str:
@@ -331,8 +331,11 @@ class Battle:
 
     # Free orders
 
-    def improvise(self, idea: str, strength: int = 2, told: str = "") -> Turn:
-        """A free order. "strength" from 1 to 3 tells how clever it is; repeated ideas lose their effect."""
+    def improvise(self, idea: str, strength: int = 2, told: str = "", refusal: str = "") -> Turn:
+        """A free order. "strength" from 1 to 3 tells how clever it is; repeated ideas lose their effect.
+
+        "refusal" is the answer of the opponent to a radio message that has not persuaded it.
+        """
         before = self.used_ideas(idea)
         power = max(1, min(3, strength)) / (1 + before)
         if self.people.adapts and not before:
@@ -364,10 +367,10 @@ class Battle:
                 self.intent = CRUISE
             told = told or "Wir stören ihre Systeme."
         elif idea == RADIO:
+            told = told or "Funkspruch gesendet."
             if self.random.random() < self.persuasion(power):
-                self.add(turn, "b", told or "Sie hören zu.")
-                return self.win(turn, PEACE)
-            told = told or "Sie antworten mit einem Lachen."
+                return self.win(self.add(turn, "b", told), PEACE)
+            told = f"{told} {refusal or self.refusal()}"
         elif idea == FEINT:
             caution, self.scanned = .3, self.scanned or power >= 2
             told = told or "Wir täuschen sie."
@@ -376,6 +379,19 @@ class Battle:
         if self.shields and not self.own_shield:
             self.shields = False
         return self.reply(self.add(turn, "b", told), caution)
+
+    def refusal(self) -> str:
+        name = self.people.name
+        if self.people.adapts:
+            return f"Die {name} antworten im Chor: Widerstand ist zwecklos."
+        return self.random.choice((f"Die {name} denken nicht daran.", f"Die {name} antworten mit einem Lachen.",
+                                   f"Die {name} nehmen keine Befehle von uns an."))
+
+    def report(self) -> str:
+        """Answer to a question about the battle; it takes no turn."""
+        torpedoes = "einen Torpedo" if self.torpedoes == 1 else f"{self.torpedoes or 'keine'} Torpedos"
+        return (f"Wir kämpfen gegen die {self.people.name}. Ihr Schiff heißt {self.name} und hat noch {self.foe} Prozent Energie. "
+                f"Wir haben {self.own} Prozent Energie, {self.own_shield} Prozent Schilde und {torpedoes}.")
 
     def used_ideas(self, idea: str) -> int:
         before = self.used.get(idea, 0)

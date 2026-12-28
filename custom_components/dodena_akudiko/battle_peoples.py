@@ -36,6 +36,13 @@ class People:
     invented: bool = False
     past: str = ""                                 # what has happened with it the last time
 
+    @property
+    def spoken(self) -> str:
+        """Pattern for the name and its forms, for example "klingonisch"; only the known names have a common stem."""
+        if self.invented:
+            return rf"\b{re.escape(self.name)}\b"
+        return rf"\b{re.sub('(en|er)$', '', self.name)}\w*".replace("Card", "[CK]ard")
+
 
 KNOWN = (
     People("Klingonen", "stolze Krieger, laut, ehrenhaft, kämpfen lieber als sie reden", ((WEDGE, RAIDER), (WEDGE, CRUISER)), 0, RAIDER,
@@ -99,6 +106,10 @@ class Peoples:
     def ally(self, random: Random) -> People | None:
         friends = [people for people in (*KNOWN, *self.invented) if self.relation(people) >= ALLIED]
         return random.choice(friends) if friends else None
+
+    def others_in(self, text: str, people: People) -> bool:
+        """Whether a text names a people that has nothing to do with this mission."""
+        return any(re.search(other.spoken, text, re.IGNORECASE) for other in (*KNOWN, *self.invented) if other.name != people.name)
 
     def next(self, random: Random, mission: int, before: str) -> People | None:
         """Opponent of a mission, or None if a new people shall be invented."""
