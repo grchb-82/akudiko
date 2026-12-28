@@ -148,6 +148,10 @@ esphome:
     - assets/camera.h
     - assets/camera_screen.h
     - assets/battle.h
+    - assets/battle_ship.h
+    - assets/battle_blueprint.h
+    - assets/battle_fleet.h
+    - assets/battle_effects.h
     - assets/battle_screen.h
     - assets/filter_playback.h
     - assets/filter_comparison.h
@@ -1181,6 +1185,7 @@ touchscreen:
             }
             if (akudiko_alarm::editor.drag(signed_dx, signed_dy)) id(screen).update();
             if (akudiko_settings::slider.move(static_cast<int>(point.x))) id(screen).update();
+            if (akudiko_battle::game.drag(signed_dx, signed_dy)) id(screen).update();
           }
     on_release:
       - lambda: |-
@@ -1221,7 +1226,8 @@ touchscreen:
             return;
           }
           if(akudiko_battle::game.active()) {
-            if(dx>=50 && dx*4>=dy*5) id(end_battle).execute();
+            if(akudiko_battle::game.dragged()) id(battle_frequency).make_call().set_value(akudiko_battle::game.frequency).perform();
+            else if(dx>=50 && dx*4>=dy*5) id(end_battle).execute();
             else if(tap) id(press_battle).execute(x, y);
             return;
           }

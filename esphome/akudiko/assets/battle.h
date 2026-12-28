@@ -1,8 +1,10 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 // State of the battle, the hidden game of the LCARS designs. The integration decides what happens and
@@ -14,14 +16,18 @@ constexpr uint32_t answer_limit = 3000;      // a key waits so long for Home Ass
 constexpr uint32_t silent_step = 900;        // for effects without a sound
 
 enum class Place { open, asteroids, storm, nebula };
-struct Shape { int arms{3}, length{84}, width{22}, hook{-8}, ring{0}, turn{14}; };
+// How the ship looks: its drawing (see battle_fleet.h), its kind, its size in pixels, and numbers for ships made by dice.
+struct Shape { int drawing{0}, kind{0}, size{30}, arms{3}, length{84}, width{22}, hook{-8}, ring{0}, turn{14}; };
+constexpr int blueprint_drawing = 11;
 
-// One effect, with the energy of both sides after it. Codes: a target locked, p/P phaser hits/misses,
-// t/T torpedo hits/misses, s/S shields up/down, v evading, e/f hit by beam/torpedo, g/k the same with
-// shields, x they miss, c cloaked, h energy found, d damage at the target, w won, l lost.
+// One effect, with the energy and the shields of both sides after it. Codes: a target locked, p/P phaser
+// hits/misses, t/T torpedo hits/misses, s/S shields up/down, q new frequency of the shields, v evading,
+// i scan, b free order, e/f hit by beam/torpedo, g/k the same with shields, z our shields failed, x they
+// miss, c cloaked, j our lock is disturbed, h energy found, d damage at the target, y its shields failed,
+// u it got used to our weapon, m it repairs itself, o both escaped, w won, l lost.
 struct Step {
   char code{'a'};
-  int own{100}, foe{100};
+  int own{100}, foe{100}, own_shield{100}, foe_shield{0};
   uint32_t duration{silent_step};
   bool is(const char *codes) const { return std::string(codes).find(code) != std::string::npos; }
 };
@@ -33,65 +39,129 @@ inline const char *line_of(char code) {
     case 'P': case 'T': return "VORBEI";
     case 's': return "SCHILDE HOCH";
     case 'S': return "SCHILDE UNTEN";
+    case 'q': return "NEUE FREQUENZ";
     case 'v': return "AUSWEICHEN";
+    case 'i': return "SCAN";
+    case 'b': return "AUSGEFÜHRT";
     case 'e': case 'f': return "GETROFFEN";
-    case 'g': case 'k': return "SCHILDE HALTEN";
+    case 'g': case 'k': return "SCHILDTREFFER";
+    case 'z': return "SCHILDE WEG";
     case 'x': return "VERFEHLT";
     case 'c': return "ZIEL GETARNT";
+    case 'j': return "GESTÖRT";
     case 'h': return "HILFSENERGIE";
     case 'd': return "PANNE DRÜBEN";
+    case 'y': return "SCHILDE DURCH";
+    case 'u': return "ANGEPASST";
+    case 'm': return "REPARATUR";
+    case 'o': return "ENTKOMMEN";
     case 'w': return "GEWONNEN";
     case 'l': return "VERLOREN";
     default: return "";
   }
 }
-inline const char *kind_name(int kind) {
-  static constexpr const char *names[] = {"JÄGER", "KREUZER", "RAIDER", "SPÄHER"};
-  return kind >= 0 && kind < 4 ? names[kind] : "";
-}
+enum class Plan { cruise, attack, retreat };
 
 class Game {
  public:
-  std::string name, rank;
-  int kind{0}, mission{1}, torpedoes{0}, points{0};
+  std::string name, people, rank;
+  int color{0}, sound{0}, mission{1}, torpedoes{0}, points{0};
   Place place{Place::open};
-  bool shields{false}, hidden{false}, record{false};
+  bool shields{false}, hidden{false}, record{false}, damaged{false};
+  Plan plan{Plan::cruise};
   Shape shape;
   std::vector<Step> steps;
+  int frequency{50};                 // ours, set on the display or by voice
 
-  // number|name|kind|place|mission|torpedoes|shields|hidden|a:l:w:h:r:t|code:own:foe,...|points|rank|record
-  // An empty or damaged text ends the battle.
-  void receive(const std::string &text, uint32_t now) {
+  // number|name|people|color|sound|drawing:kind:size:a:l:w:h:r:t|place|mission|torpedoes|shields|hidden|pose|
+  // their frequency|disturbance|code:own:foe:own shields:their shields,...|points|rank|record
+  // An empty or damaged text ends the battle. Returns whether there are new effects; with the same number
+  // as before only the other values have changed.
+  bool receive(const std::string &text, uint32_t now) {
     const auto fields = split(text, '|');
-    active_ = fields.size() == 13 && !fields[1].empty();
-    if (!active_) return clear();
-    name = fields[1];
-    kind = number(fields[2], 0, 3);
-    place = Place(number(fields[3], 0, 3));
-    mission = number(fields[4], 1, 999);
-    torpedoes = number(fields[5], 0, 9);
-    shields = fields[6] == "1";
-    hidden = fields[7] == "1";
-    const auto form = split(fields[8], ':');
-    if (form.size() == 6)
-      shape = Shape{number(form[0], 1, 8), number(form[1], 20, 100), number(form[2], 4, 50), number(form[3], -40, 40),
-                    number(form[4], 0, 60), number(form[5], 0, 359)};
-    steps.clear();
-    for (const auto &effect : split(fields[9], ',')) {
-      const auto parts = split(effect, ':');
-      if (parts.size() == 3 && parts[0].size() == 1 && steps.size() < 4)
-        steps.push_back({parts[0][0], number(parts[1], 0, 100), number(parts[2], 0, 100), silent_step});
+    if (fields.size() != 18 || fields[1].empty()) {
+      clear();
+      return false;
     }
-    if (steps.empty()) return clear();
-    points = number(fields[10], 0, 999999);
-    rank = fields[11];
-    record = fields[12] == "1";
+    const bool again = active_ && fields[0] == serial_ && !steps.empty();
+    serial_ = fields[0];
+    name = fields[1];
+    people = fields[2];
+    color = number(fields[3], 0, 7);
+    sound = number(fields[4], 0, 3);
+    const auto form = split(fields[5], ':');
+    if (form.size() == 9)
+      shape = Shape{number(form[0], 0, blueprint_drawing), number(form[1], 0, 3), number(form[2], 15, 43), number(form[3], 1, 8),
+                    number(form[4], 20, 100), number(form[5], 4, 50), number(form[6], -40, 40), number(form[7], 0, 60), number(form[8], 0, 359)};
+    place = Place(number(fields[6], 0, 3));
+    mission = number(fields[7], 1, 999);
+    torpedoes = number(fields[8], 0, 9);
+    shields = fields[9] == "1";
+    hidden = fields[10] == "1";
+    const int pose = number(fields[11], 0, 5);
+    plan = Plan(pose % 3);
+    damaged = pose >= 3;
+    their_frequency_ = number(fields[12], -1, 100);
+    disturbance_ = number(fields[13], -100, 100);
+    points = number(fields[15], 0, 999999);
+    rank = fields[16];
+    record = fields[17] == "1";
+    if (again) return false;
+    steps.clear();
+    for (const auto &effect : split(fields[14], ',')) {
+      const auto parts = split(effect, ':');
+      if (parts.size() == 5 && parts[0].size() == 1 && steps.size() < 8)
+        steps.push_back({parts[0][0], number(parts[1], 0, 100), number(parts[2], 0, 100), number(parts[3], 0, 100),
+                         number(parts[4], 0, 100), silent_step});
+    }
+    if (steps.empty()) {
+      clear();
+      return false;
+    }
+    if (steps[0].code == 'a') wings_ = 0;
+    active_ = true;
     begun_ = used_ = now;
     waiting_ = false;
+    return true;
   }
   void clear() {
-    active_ = waiting_ = false;
+    active_ = waiting_ = dragging_ = false;
     steps.clear();
+  }
+
+  // The nearer our frequency is to theirs, the better is the lock; the integration calculates it in the same way.
+  bool tuned() const { return their_frequency_ >= 0; }
+  int lock() const {
+    const int fit = tuned() ? std::max(0, 100 - std::abs(frequency - their_frequency_) * 100 / 50) : 100;
+    return std::max(10, std::min(100, fit - disturbance_));
+  }
+  // Moving a finger up or down on the display searches the frequency.
+  bool drag(int across, int down) {
+    if (!active_ || !tuned() || over()) return false;
+    if (!dragging_ && (std::abs(down) < 18 || std::abs(down) < std::abs(across))) return false;
+    if (!dragging_) before_ = frequency;
+    dragging_ = true;
+    frequency = std::max(0, std::min(100, before_ - down / 2));
+    return true;
+  }
+  bool dragged() { return std::exchange(dragging_, false); }
+
+  // The ship turns and moves its wings. Both stand still while the microphone needs the processor.
+  void advance(uint32_t now, bool listening) {
+    const uint32_t passed = std::min<uint32_t>(now - advanced_, 400);
+    advanced_ = now;
+    if (listening) return;
+    turned_ += passed;
+    if (moving(now)) return;
+    const float target = plan == Plan::attack ? 1 : plan == Plan::retreat ? -1 : 0, step = passed / 1000.0f;
+    wings_ = wings_ < target ? std::min(target, wings_ + step) : std::max(target, wings_ - step);
+  }
+  float yaw() const { return 0.5f + float(turned_ % 10472u) * 0.0006f; }
+  float roll() const { return 0.12f * std::sin(float(turned_ % 5712u) * 0.0011f); }
+  // From -1 for the retreat to 1 for the attack, with a soft start and end.
+  float wings() const {
+    const float part = std::fabs(wings_);
+    return std::copysign(part * part * (3 - 2 * part), wings_);
   }
 
   bool active() const { return active_; }
@@ -115,10 +185,13 @@ class Game {
     for (size_t i = 0; i < at; ++i) passed -= steps[i].duration;
     return std::min(1.0f, float(passed) / std::max<uint32_t>(1, steps[at].duration));
   }
-  bool over() const { return !steps.empty() && steps.back().is("wl"); }
-  bool won() const { return over() && steps.back().code == 'w'; }
+  bool over() const { return !steps.empty() && steps.back().is("wlo"); }
+  bool lost() const { return over() && steps.back().code == 'l'; }
+  bool escaped() const { return over() && steps.back().code == 'o'; }
   // The result covers the target as soon as the last effect has been seen.
-  bool result_shown(uint32_t now) const { return over() && position(now) + 1 == steps.size(); }
+  bool result_shown(uint32_t now) const {
+    return over() && position(now) + 1 == steps.size() && !(escaped() && moving(now));
+  }
 
   // A target that cloaks itself in this turn is still to be seen before.
   bool cloaked(uint32_t now) const {
@@ -150,8 +223,11 @@ class Game {
   static int number(const std::string &text, int low, int high) {
     return std::max(low, std::min(high, int(std::strtol(text.c_str(), nullptr, 10))));
   }
-  bool active_{false}, waiting_{false};
-  uint32_t begun_{0}, used_{0}, pressed_{0};
+  bool active_{false}, waiting_{false}, dragging_{false};
+  uint32_t begun_{0}, used_{0}, pressed_{0}, advanced_{0}, turned_{0};
+  std::string serial_;
+  int their_frequency_{-1}, disturbance_{0}, before_{50};
+  float wings_{0};
 };
 
 inline Game game;

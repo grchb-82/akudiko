@@ -18,18 +18,40 @@ text:
       - lambda: |-
           auto &game = akudiko_battle::game;
           const bool begins = !game.active();
-          game.receive(x, millis());
+          id(battle_turn) = game.receive(x, millis());
           if (!game.active()) {
-            akudiko_screens::target_picture.forget();
+            akudiko_screens::hangar.forget();
+            akudiko_screens::ship_drawing.forget();
             return;
           }
+          game.frequency = int(id(battle_frequency).state);
           if (begins && !id(backlight).remote_values.is_on()) id(backlight).turn_on().perform();
       - if:
           condition:
-            lambda: return akudiko_battle::game.active();
+            lambda: return id(battle_turn);
           then:
             - script.execute: play_battle
       - component.update: screen
+  # Ship that the language model has designed, sent before a mission, see battle_blueprint.h.
+  - platform: template
+    id: battle_ship
+    name: AKUDIKO Gefecht Schiff
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_screens::hangar.blueprint = x;
+
+globals:
+  # Whether the last state of the battle brought new effects
+  - id: battle_turn
+    type: bool
+    restore_value: false
+    initial_value: "false"
 
 event:
   - platform: template
@@ -51,6 +73,22 @@ number:
     restore_value: true
     optimistic: true
     unit_of_measurement: "%"
+  # Frequency of the lock on the target; moving a finger up or down on the display changes it.
+  - platform: template
+    id: battle_frequency
+    name: AKUDIKO Gefecht Frequenz
+    icon: mdi:sine-wave
+    entity_category: diagnostic
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 50
+    restore_value: false
+    optimistic: true
+    on_value:
+      - lambda: |-
+          akudiko_battle::game.frequency = int(x);
+          if (akudiko_battle::game.active()) id(screen).update();
 
 media_player:
   - id: !extend player
@@ -95,8 +133,8 @@ script:
           }
           for (auto &step : game.steps) {
             Sound *sound = step.is("a") && game.mission == 1 ? id(battle_alert) : step.is("pP") ? id(battle_phaser) :
-                           step.is("tT") ? id(battle_torpedo) : step.is("egx") ? beams[game.kind] :
-                           step.is("fk") ? torpedoes[game.kind] : nullptr;
+                           step.is("tT") ? id(battle_torpedo) : step.is("egx") ? beams[game.sound] :
+                           step.is("fk") ? torpedoes[game.sound] : nullptr;
             if (sound == nullptr) continue;
             step.duration = std::max(akudiko_battle::silent_step, akudiko_cue::duration_ms(sound->data, sound->length));
             if (audible) id(player).play_file(sound, true, true);
@@ -146,15 +184,13 @@ script:
           else if (*key && game.press(ms)) id(battle_key).trigger(key);
 
 interval:
-  - interval: 150ms
+  - interval: 200ms
     then:
       - lambda: |-
           auto &game = akudiko_battle::game;
           if (!game.active()) return;
           const uint32_t ms = millis();
           if (id(voice_phase)) game.used(ms);
-          static size_t shown = 0;
-          static bool moved = false;
           const bool lcars = !akudiko_skin::is_plain(id(design).active_index().value_or(0));
           if (id(alert_level).current_option() != "Normal" || akudiko_alarm::runtime.ringing || akudiko_call::session.shown(ms) ||
               akudiko_doorbell::visitor.shown() || id(night_mode) || !lcars || !id(backlight).remote_values.is_on() ||
@@ -162,9 +198,10 @@ interval:
             id(end_battle).execute();
             return;
           }
-          const size_t at = game.position(ms);
-          const bool moves = game.moving(ms);
-          // Only torpedoes move within a step.
-          if (at != shown || moves != moved || (moves && game.step(ms).is("tTfk"))) id(screen).update();
-          shown = at;
-          moved = moves;
+          // The ship stands still while the microphone is open; then the speech recognition needs the processor.
+          const bool listening = id(voice_phase) == 1 && !game.moving(ms);
+          game.advance(ms, listening);
+          // The result is drawn only once.
+          static bool finished = false;
+          const bool before = std::exchange(finished, game.result_shown(ms));
+          if (!listening && !(finished && before)) id(screen).update();

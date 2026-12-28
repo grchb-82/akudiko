@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.0"  # as in manifest.json
+VERSION = "0.7.1"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -71,6 +71,8 @@ DOORBELL_NAME = "AKUDIKO Klingel"
 BATTLE_NAME = "AKUDIKO Gefecht"
 BATTLE_KEYS_NAME = "AKUDIKO Gefecht Taste"
 BATTLE_KEYS = frozenset({"phaser", "torpedo", "shields", "evade", "next"})
+BATTLE_FREQUENCY_NAME = "AKUDIKO Gefecht Frequenz"
+BATTLE_SHIP_NAME = "AKUDIKO Gefecht Schiff"
 DESIGN_NAME = "AKUDIKO Design"
 CAMERA_VIEW_NAME = "AKUDIKO Kamera Ansicht"
 CAMERA_TARGET_NAME = "AKUDIKO Kamera Ziel"

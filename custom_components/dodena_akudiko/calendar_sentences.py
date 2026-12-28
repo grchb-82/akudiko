@@ -25,6 +25,9 @@ FIND = re.compile(
 # Agreement to the question whether an appointment shall be entered.
 ENTER = re.compile(r"(?:ja )?(?:(?:den |diesen )?(?:termin )?(?:eintragen|speichern)|"
                    r"(?:trage?|speichere?) (?:(?:das|es|ihn|den|den termin|diesen termin) )?(?:so )?(?:ein|ab)?)")
+# "Wann ist Lukas nächster Zahnarzttermin": only "lukas" and "zahnarzt" have to be found.
+UNIMPORTANT = re.compile(r"nächste[nrsm]?|termine?|beim?|vom|von|mit|für|zum|zur|im|am|in|der|die|das|den|dem|unsere?[nrsm]?|meine?[nrsm]?")
+APPOINTMENT = re.compile(r"(?P<kind>[\w-]{3,}?)-?termine?")
 OWN = re.compile(r"\b(?:ich|mein|meine|meinen)\b")
 
 
@@ -51,6 +54,20 @@ def span(day: str | None, today: date) -> tuple[date, int]:
 
 def entered(text: str) -> bool:
     return ENTER.fullmatch(words(text)) is not None
+
+
+def wanted_words(title: str) -> tuple[list[str], str]:
+    """Words that an appointment must contain, and the spoken kind of appointment, for example "Zahnarzttermin"."""
+    found, kind = [], ""
+    for word in title.split():
+        if UNIMPORTANT.fullmatch(word):
+            kind = kind or ("Termin" if word.startswith("termin") else "")
+        elif match := APPOINTMENT.fullmatch(word):
+            found.append(match["kind"])
+            kind = word.removesuffix("e").replace("-termin", "termin").capitalize()
+        else:
+            found.append(word)
+    return found, kind
 
 
 def calendar_question(text: str, today: date) -> tuple | None:

@@ -11,6 +11,7 @@ import time
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from .calendar_sentences import wanted_words
 from .const import CALENDAR_NAME, CALENDARS_OPTION, CONFIRMED, NEW_EVENTS_OPTION
 from .dodena.values import WEEKDAYS, listing, plain, spoken_day, words
 from .location import clean
@@ -181,20 +182,34 @@ class FamilyCalendar:
         return f"{spoken_time(event.start)} {event.title}{f', {event.place}' if event.place else ''}"
 
     async def find(self, calendars: list[str], title: str) -> str | None:
-        """Next appointment whose title contains all words."""
-        wanted = words(title)
+        """Next appointment whose title and place contain all words."""
+        wanted, kind = wanted_words(title)
         if not wanted:
             return None
         today = dt_util.now().date()
         for event in await self.events(calendars, today, SEARCH_DAYS):
-            name = event.title.casefold()
             if event.end <= dt_util.now() or not (
-                    WASTE_TITLES.search(name) if set(wanted) <= WASTE else all(word in name for word in wanted)):
+                    WASTE_TITLES.search(event.title.casefold()) if set(wanted) <= WASTE else self.contains(event, wanted)):
                 continue
             day = spoken_day(max(event.start.date(), today))
             when = day if event.whole_day else f"{day} um {spoken_time(event.start)}"
             return f"{event.title} ist {when}.".replace("..", ".")
-        return None
+        return self.nothing_found(wanted, kind) if kind else None
+
+    @staticmethod
+    def contains(event: Event, wanted: list[str]) -> bool:
+        """Every word is in the title or in the place, also "Annas" for "Anna"."""
+        text = f"{event.title} {event.place}".casefold()
+        return all(word in text or (len(word) > 3 and word.endswith("s") and word[:-1] in text) for word in wanted)
+
+    def nothing_found(self, wanted: list[str], kind: str) -> str:
+        """Only for a question that has named an appointment; everything else may be no matter of the calendar."""
+        names = {state.name.casefold().split()[0]: state.name.split()[0] for state in self.c.hass.states.async_all("person")
+                 if state.name.strip()}
+        person = next((names[name] for word in wanted for name in (word, word.removesuffix("s")) if name in names), None)
+        if kind == "Termin":
+            return "Dazu finde ich keinen Termin."
+        return f"Ich finde keinen {kind}{f' für {person}' if person else ''}."
 
     async def read(self, pod: str, start: str, end: str | None, search: str | None, own: bool) -> dict:
         """Appointments for the language model."""
@@ -206,11 +221,11 @@ class FamilyCalendar:
         last = local_time(end).date() if end else first
         if not 0 <= (last - first).days <= 400:
             raise InvalidPeriod("invalid period")
-        wanted = words(search)
+        wanted = wanted_words(" ".join(words(search)))[0]
         rows = [{"title": event.title, "place": event.place, "date": f"{event.start:%Y-%m-%d}", "whole_day": event.whole_day,
                  **({} if event.whole_day else {"from": f"{event.start:%H:%M}", "to": f"{event.end:%H:%M}"})}
                 for event in await self.events(calendars, first, (last - first).days + 1)
-                if all(word in event.title.casefold() for word in wanted)]
+                if self.contains(event, wanted)]
         return {"appointments": rows[:60], "total": len(rows)}
 
     # New appointments

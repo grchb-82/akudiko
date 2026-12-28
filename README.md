@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.0**
-- Home Assistant custom integration: **0.7.0**
+- ESPHome desktop firmware: **0.7.1**
+- Home Assistant custom integration: **0.7.1**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -306,12 +306,14 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.0
+### Auf 0.7.1
 
 1. **Integration:** in HACS aktualisieren und Home Assistant neu starten.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 
-Die neuen Designs `Vierkreis hell` und `Vierkreis dunkel` stehen danach zur Auswahl (Abschnitt 6). Kommt das Update von einer Version vor 0.6.2, zuerst den folgenden Absatz beachten.
+Die Zielerfassung (Abschnitt 21) startet erst, wenn beides aktualisiert ist.
+
+Kommt das Update von einer Version vor 0.6.2, zuerst den folgenden Absatz beachten.
 
 ### Von einer Version vor 0.6.2
 
@@ -914,7 +916,7 @@ In den Optionen **Familienkalender** die Kalender auswählen, die jeder hören u
 | Gesagt | Wirkung |
 |---|---|
 | „Was steht heute an?“, „Welche Termine haben wir nächste Woche?“ | Liest die Termine vor |
-| „Wann kommt der Restmüll?“, „Wann ist der nächste Zahnarzt?“ | Nennt den nächsten passenden Termin der kommenden 90 Tage |
+| „Wann kommt der Restmüll?“, „Wann ist Lukas nächster Zahnarzttermin?“ | Sucht in Titel und Ort und nennt den nächsten passenden Termin der kommenden 90 Tage |
 | „Was habe ich morgen vor?“ | Mit den eigenen Kalendern, nach dem Autorisierungscode |
 | „Trag am Dienstag um 14:30 Uhr Zahnarzt ein“ | Bereitet einen Termin vor und fragt nach |
 
@@ -1059,19 +1061,33 @@ AKUDIKO beantwortet Fragen zu allem, was im Energiedashboard von Home Assistant 
 
 ## 21. Zielerfassung
 
-„Zielerfassung!“ oder „Auf Gefechtsstation!“ startet ein kleines Spiel. Es gibt es nur in den Designs `LCARS`, `LCARS VOY` und `LCARS LD`. Jede Mission bringt einen anderen Gegner, der stärker ist als der letzte.
+„Zielerfassung!“ oder „Auf Gefechtsstation!“ startet ein kleines Spiel. Es gibt es nur in den Designs `LCARS`, `LCARS VOY` und `LCARS LD`. Jede Mission bringt einen anderen Gegner, der stärker ist als der letzte. Sein Schiff dreht sich als 3D-Modell in einer Gitterkugel.
 
 | Gesagt | Am Display | Wirkung |
 |---|---|---|
-| „Phaser, Feuer!“ | PHASER | Trifft fast immer, richtet weniger an |
-| „Torpedo, Feuer!“ | TORPEDO | Richtet viel an, trifft seltener; die Zahl daneben ist der Vorrat |
-| „Schilde hoch!“, „Schilde runter!“ | SCHILD | Schützt, schwächt aber die Phaser |
-| „Ausweichen!“ | KURS | Der Gegner trifft in diesem Zug seltener |
+| „Phaser, Feuer!“ | PHASER | Trifft bei guter Erfassung fast immer, richtet weniger an |
+| „Torpedo, Feuer!“ | TORPEDO | Richtet viel an; die Zahl daneben ist der Vorrat. Kleine, wendige Schiffe weichen Torpedos meistens aus |
+| „Schilde hoch!“, „Schilde runter!“ | SCHILDE | Fangen Treffer ab, schwächen aber die Phaser |
+| „Ausweichen!“ | KURS | Der Gegner trifft in diesem Zug seltener, die Erfassung wird etwas schlechter |
+| „Ziel scannen!“ | | Verbessert die Erfassung und nennt die Schwachstelle |
+| „Frequenz höher!“, „Frequenz tiefer!“, „Frequenz modulieren!“ | nach oben oder unten wischen | Stellt die Zielerfassung ein, kostet keinen Zug |
+| „Schildfrequenz ändern!“ | | Schwächt die nächsten Treffer des Gegners |
 | „Weiter“, „Noch einmal“ | WEITER, NOCHMAL | Nächste Mission, nach einer Niederlage von vorn |
 | „Rückzug!“ | ENDE oder zur Seite wischen | Beendet das Spiel |
 
-- Während des Spiels hört AKUDIKO nach jeder Antwort ohne Aktivierungswort weiter zu. Tippen auf die Mitte öffnet das Mikrofon ebenfalls. Andere Befehle wie „Licht an“ funktionieren weiter.
-- Ist ein Sprachmodell ausgewählt, erzählt es das Geschehen. Treffer, Sieg und Niederlage berechnet AKUDIKO selbst. Schalten kann das Sprachmodell dabei nichts.
+**Freie Befehle.** Jeder andere Satz zum Gefecht gilt ebenfalls, zum Beispiel „Funkspruch: Ergebt euch!“, „Energie von den Schilden auf die Waffen!“ oder „Ziel auf den Antrieb!“. Das Sprachmodell deutet ihn, AKUDIKO begrenzt die Wirkung. Wer dieselbe Idee wiederholt, erreicht damit weniger.
+
+**Schilde.** Treffer gehen zuerst auf die Schilde, ein kleiner Teil kommt durch. AKUDIKO sagt danach den Stand an. Bei 0 % fallen sie aus und laden langsam wieder, solange sie unten sind. Der Bogen um die Kugel zeigt die Schilde des Gegners.
+
+**Erfassung.** Unter der Kugel steht, wie gut das Ziel erfasst ist. Nebel, Ionensturm, Tarnung, Störsender und eigene Ausweichmanöver verschlechtern sie; bei schlechter Erfassung zerfällt das Bild. Ab der dritten Mission hängt sie auch von der Frequenz ab: Je näher die eigene an der des Gegners liegt, desto besser.
+
+**Absicht des Gegners.** Die Flügel stehen meistens still. Fahren sie nach vorn, greift er an; legt er sie nach hinten an, will er fliehen. Hängt ein Flügel, ist das Schiff beschädigt und leichter zu treffen. Manche Völker täuschen einen Angriff nur vor.
+
+**Völker.** Einige sind bekannt, andere erfindet das Sprachmodell samt Schiff. Erfundene Völker merkt sich AKUDIKO, bis zu 20 für den ganzen Haushalt, und auch, wie man zuletzt auseinandergegangen ist. Aus Gegnern können Freunde werden, die mit einem Torpedo aushelfen. Die Borg erscheinen selten und passen sich jeder Waffe an. Gegen sie zählt es als Erfolg, acht Züge durchzuhalten.
+
+- Unsere Phaser sind orange, unsere Torpedos rot. Jedes Volk schießt in einer eigenen Farbe.
+- Während des Spiels hört AKUDIKO nach jeder Antwort ohne Aktivierungswort weiter zu. Tippen auf die Mitte öffnet das Mikrofon ebenfalls. Andere Befehle wie „Licht an“ funktionieren weiter. Während das Mikrofon offen ist, steht das Schiff still.
+- Das Sprachmodell erzählt, erfindet Missionen und schlägt vor, was der Gegner tut. Treffer, Sieg und Niederlage berechnet AKUDIKO selbst. Schalten kann das Sprachmodell dabei nichts. Ohne Sprachmodell oder wenn es zu langsam ist, gelten feste Regeln und Sätze.
 - Der beste Punktestand wird je Person gespeichert; es zählt, wessen Beacon beim Start am nächsten ist.
 - Alarm, Wecker, Klingel und Anruf beenden das Spiel sofort, ebenso drei Minuten ohne Befehl. Im Night Mode startet es nicht.
 - Die Lautstärke der Effekte steht unter „AKUDIKO Gefecht Lautstaerke“.
