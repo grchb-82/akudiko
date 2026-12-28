@@ -28,6 +28,7 @@ from .refusal import Refusal, refusal
 
 _LOGGER = logging.getLogger(__name__)
 WHOLE_HOUSE = "whole house"
+OLD_FIRMWARE = "firmware too old"
 MOST_ENTITIES, MOST_OTHERS = 120, 10       # in one list for the language model
 ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
 # Events of a device that are handled, with their types
@@ -332,6 +333,7 @@ class Coordinator:
                 data |= further
             # No await between the final permission check and the HA service call.
             await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
+            self.management.recent.switched(pod_id, [entity_id], operation, value)
 
     async def room_lights(self, pod_id: str | None, operation: str, room: str | None = None,
                           context: Context | None = None, areas: set[str] | None = None) -> int:
@@ -348,13 +350,14 @@ class Coordinator:
                     # No await between the final permission check and the HA service call.
                     await self.hass.services.async_call(domain, operation, {"entity_id": lights},
                                                         blocking=True, context=context)
+                    self.management.recent.switched(pod_id, lights, operation)
                     count += len(lights)
         return count
 
     async def room_covers(self, pod_id: str | None, operation: str, position: float | None = None, room: str | None = None,
                           context: Context | None = None, areas: set[str] | None = None) -> int:
         """Move all released covers of a room or of several areas; one that cannot do it is left out."""
-        count, reasons = 0, []
+        moved, reasons = [], []
         async with self.turn(pod_id, wait=True):
             for area in sorted(self.meant_areas(pod_id, room, areas)):
                 for entity_id in self.entities_of("cover", area):
@@ -367,10 +370,11 @@ class Coordinator:
                     # No await between the final permission check and the HA service call.
                     await self.hass.services.async_call("cover", service, {"entity_id": entity_id, **data},
                                                         blocking=True, context=context)
-                    count += 1
-        if not count and reasons:
+                    moved.append(entity_id)
+        if not moved and reasons:
             raise reasons[0]
-        return count
+        self.management.recent.switched(pod_id, moved, operation, position)
+        return len(moved)
 
     def meant_areas(self, pod_id: str | None, room: str | None, areas: set[str] | None = None) -> set[str]:
         """Rooms of a request about lights or covers; without a name the room of the pod."""
@@ -392,7 +396,7 @@ class Coordinator:
             lamps = [entity_id for area in sorted(areas) for entity_id in self.lights(area) if self.permitted(pod_id, entity_id)]
             if not lamps:
                 return self.light_problem(pod_id, room, areas)
-            changed = False
+            changed = []
             for entity_id in lamps:
                 state = self.hass.states.get(entity_id)
                 if state is None or not self.permitted(pod_id, entity_id):
@@ -407,8 +411,9 @@ class Coordinator:
                 # No await between the final permission check and the HA service call.
                 await self.hass.services.async_call("light", "turn_on", {"entity_id": entity_id, **data},
                                                     blocking=True, context=context)
-                changed = True
+                changed.append(entity_id)
         if changed:
+            self.management.recent.switched(pod_id, changed, "set_light", setting)
             return None
         # The lamp that could do most decides about the reason.
         return ROOM_LIGHT_REASONS[next((reason for reason in ROOM_LIGHT_REASONS if reason in reasons), "not dimmable")]
@@ -491,18 +496,26 @@ class Coordinator:
             return None, False
         return area.name, pod_offers(self.hass, pod_id, "number", CONFIRM_VOLUME_NAME)
 
+    def has_screen(self, pod_id: str, screen: str) -> bool:
+        """Whether the firmware knows a page; a device that is only offline is no reason to say no."""
+        entity = pod_entity(self.hass, pod_id, "select", SCREEN_NAME)
+        state = self.hass.states.get(entity) if entity else None
+        known = state.attributes.get("options") if state else None
+        return not known or screen in known
+
     async def show_screen(self, pod_id: str | None, screen: object, own: bool = False,
                           person: str | None = None, camera: str | None = None) -> None:
         """Open a page on the display of the requesting pod only."""
         if screen not in SCREENS or (own or person) and screen != LOCATION_SCREEN or camera and screen != CAMERA_SCREEN:
             raise Denied("unknown page")
+        self.verify_origin(pod_id)
+        if not self.has_screen(pod_id, screen):
+            raise Denied(OLD_FIRMWARE)
         if camera:
-            self.verify_origin(pod_id)
             if (number := self.management.cameras.number(pod_id, camera)) is None:
                 raise Denied("unknown camera")
             await self.management.set_pod_entity(pod_id, "number", CAMERA_TARGET_NAME, "set_value", value=number)
         if own or person:
-            self.verify_origin(pod_id)
             location = self.management.location
             # Without reception the page opens with the beacon shown last.
             beacon = location.beacon_of(pod_id, person) if person else location.nearest(pod_id)

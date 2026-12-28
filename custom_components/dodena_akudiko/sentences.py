@@ -73,6 +73,24 @@ QUESTION = re.compile(r"(?:(?:und|aber|sag|denn) )?(?:wer|wen|wem|wessen|was|wan
 REQUEST = re.compile(r"(?:kannst|könntest|würdest|machst|schaltest|stellst|tust) (?:du|sie)\b")
 
 
+# "Dann wird der Hausmüll abgeholt": nobody tells this to AKUDIKO, the question began with "Wann".
+MISHEARD_WHEN = re.compile(r"\A\s*dann(?=\s+(?:wird|werden|wurden?|ist|sind|war|waren|kommt|kommen|hat|habe|haben|hatten?|beginnt|beginnen|"
+                           r"endet|enden|startet|fährt)\b)", re.IGNORECASE)
+# "Zeige mir." without the thing to be shown
+SHOW_WHAT = re.compile(r"(?:kannst du |könntest du )?(?:zeige?|zeigen)(?: (?:mir|uns))?(?: (?:die|den|das|der|eine?n?|was|etwas))?(?: an)?|"
+                       r"(?:kannst|könntest) du (?:mir |uns )?(?:was |etwas )?(?:zeigen|anzeigen)")
+
+
+def well_heard(text: str) -> str:
+    """The sentence with what the speech recognition typically mishears put right."""
+    return MISHEARD_WHEN.sub("Wann", text, count=1)
+
+
+def shows_nothing(text: str) -> bool:
+    """Whether somebody wants to see something without saying what."""
+    return SHOW_WHAT.fullmatch(words(text)) is not None
+
+
 def is_question(text: str) -> bool:
     sentence = words(text)
     if QUESTION.match(sentence):

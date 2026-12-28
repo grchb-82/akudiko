@@ -1,19 +1,14 @@
-# DODENA AKUDIKO — Firmware 0.6.2, Integration 0.6.2
+# DODENA AKUDIKO — Integration 0.6.3
 
 ## Fixed
-- **Helpers by name.** "Wer hat Mülldienst?" is answered from the helper with this name or alias. The same goes for "Wer ist mit der Spülmaschine dran?".
-- **Singular and plural.** "Tablette" and "Tabletten" count as the same word, so no helper is left out of an answer.
-- **The right place.** Questions about duties no longer end up in the calendar or at the robot vacuum.
-- **No premature "Dazu habe ich keine Daten."** The language model first has to look into the released entities.
-- **Misheard wake word.** A mere greeting such as "Hi, Joe Rose" is shown as "NICHT VERSTANDEN" instead of being answered.
-- **Energy dashboard.** Electricity, gas, water, solar panels, battery and single devices can be asked for: consumption, costs, comparisons, the largest consumers and the present power.
+- **Older firmware.** If an AKUDIKO does not know a page yet, for example "Kamera", it says that it needs a newer firmware.
+- **"Zeige mir."** If the end of the sentence is missing, AKUDIKO asks "Was soll ich zeigen?" and listens again.
+- **Misheard questions.** "Dann wird der Hausmüll abgeholt" is understood as "Wann wird der Hausmüll abgeholt?".
+- **Entity IDs with umlauts.** If the language model writes `waschmaschine_läuft` instead of `waschmaschine_lauft`, AKUDIKO finds the right entity at once.
 
 ## New
-- **Firmware from GitHub.** ESPHome loads the firmware itself. Copying the folder is no longer necessary.
-- **Updates in Home Assistant.** Every AKUDIKO shows when a new firmware is available. It is only installed when you press the button.
+- **Lamps by name.** "Stehlampe an" or "Schalte die Stehlampe im Büro aus" switches this lamp directly, without the language model. Names and aliases from Home Assistant count. The lamp in the room of the AKUDIKO comes first.
+- **Last actions.** Ask "Was hast du als letztes geschaltet?", "Was hast du zuletzt alles geschaltet?" or "Was habe ich als letztes gefragt?". Every AKUDIKO remembers this for twelve hours, until Home Assistant restarts. Questions about personal values and devices in the private quarters of others are not remembered.
 
 ## Upgrade notes
-- Update the integration first and restart Home Assistant.
-- Replace the section `packages:` in every device profile as shown in `esphome/akudiko-wohnzimmer.yaml`, then install once with ESPHome. Keep `wake.wav`, `test-tone.wav` and the models for "Computer" in `akudiko/assets/` of the ESPHome directory.
-- The button for updates needs the ESPHome add-on in Home Assistant. The first firmware that is offered there is 0.6.3.
-- The energy dashboard can be asked by everybody at an AKUDIKO. Switch it off in the options under "Energiedashboard" if you do not want this. Devices in private quarters are only named there.
+- Update the integration and restart Home Assistant. This version contains no new firmware.

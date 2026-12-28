@@ -1,10 +1,8 @@
-# feat: energy dashboard by voice, firmware from GitHub, and updates in Home Assistant
+# feat: switch lamps by name, remember the last actions, and fewer misunderstandings
 
-- Answer questions about a helper by its name or alias, for example "Wer hat Mülldienst?"
-- Treat singular and plural in the names of helpers as the same word
-- Send only fitting questions to the calendar and to KATHARCH
-- Let the language model look into the released entities before AKUDIKO says that there is no data
-- Do not greet back when the wake word was misheard as a greeting
-- Read consumption, costs, yields, the largest consumers and the present power from the energy dashboard
-- Load the firmware from GitHub through the device profile
-- Add an update entity for every AKUDIKO that installs a new firmware with ESPHome on request
+- Say that an AKUDIKO needs a newer firmware if it does not know a page yet
+- Ask what to show if a sentence ends after "Zeige mir"
+- Understand a misheard "Dann wird …" as the question "Wann wird …"
+- Assign entity IDs that the language model writes with umlauts to the right entity
+- Answer "Was hast du als letztes geschaltet?" and "Was habe ich als letztes gefragt?" for every AKUDIKO
+- Switch a lamp by its name or alias without the language model, for example "Stehlampe an"

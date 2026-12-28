@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 from datetime import datetime
 
@@ -14,8 +15,9 @@ from homeassistant.util import dt as dt_util
 from . import voice_log
 from .cameras import cameras
 from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, REASON_NAME, SCREENS
-from .coordinator import Coordinator
+from .coordinator import OLD_FIRMWARE, Coordinator
 from .device_actions import OPERATIONS as DEVICE_OPERATIONS
+from .entity_ids import corrected
 from .light_settings import COLORS, STEP, LightSetting
 from .policy import Denied
 from .refusal import NOT_FOUND, Refusal, notice_of
@@ -47,6 +49,7 @@ PROMPT = (
     "Never request, repeat, redeem or process authorization codes; they are handled only by the local administrator interface. "
     "Call akudiko_show only if the user explicitly asks to show or open something, for example "
     "'zeige mir die Ortung', 'zeige mir die Uhrzeit' or 'zeige mir die Temperatur'; akudiko_list is not needed then. "
+    "If the user does not say what to show, never choose a page; ask 'Was soll ich zeigen?'. "
     "Answer every other question only with speech, for example 'wie spät ist es', 'wie warm ist es' or 'wo ist Anna'. "
     "To show where somebody is, call akudiko_show with page Ortung and own_location true for the user's own person, "
     "for example 'zeige mir, wo ich bin', or with the name as person, for example 'zeige mir, wo Anna ist'. "
@@ -58,6 +61,7 @@ PROMPT = (
     "In answers never use the word pod; the device is called AKUDIKO. "
     "General non-device questions can be answered normally."
 )
+NEEDS_UPDATE = "Dieser AKUDIKO braucht dafür eine neuere Firmware."
 NO_COVERS = Refusal("Hier gibt es keine freigegebenen Rollos.", "KEIN ROLLO")
 OTHER_ROOM = "not the room of the request"
 # Mistakes that the model or the user can correct
@@ -101,6 +105,9 @@ class PodTool(llm.Tool):
     async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput,
                          llm_context: llm.LLMContext) -> llm.ToolResult:
         """Carry out the tool and note call and outcome in the voice log."""
+        if (written := tool_input.tool_args.get("entity_id")) is not None and (meant := corrected(hass, written)) != written:
+            voice_log.write(self.coordinator, llm_context.device_id, f"Entität {written!r} verstanden als {meant}")
+            tool_input = replace(tool_input, tool_args={**tool_input.tool_args, "entity_id": meant})
         result = await self.run(hass, tool_input, llm_context)
         outcome = {key: result.data[key] for key in ("result", "say") if key in result.data} or "ok"
         voice_log.write(self.coordinator, llm_context.device_id,
@@ -373,6 +380,8 @@ class ShowTool(PodTool):
                                                tool_input.tool_args.get("own_location", False),
                                                tool_input.tool_args.get("person"), tool_input.tool_args.get("camera"))
         except (Denied, HomeAssistantError, TimeoutError, KeyError) as err:
+            if str(err) == OLD_FIRMWARE:
+                return self.told(llm_context, NEEDS_UPDATE)
             return await self.rejected(llm_context, err)
         return self.done(llm_context)
 

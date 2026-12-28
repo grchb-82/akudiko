@@ -31,6 +31,7 @@ from .meanings import Meanings
 from .messages import Messages
 from .movement import Movement
 from .named_helpers import NamedHelpers
+from .named_lamps import NamedLamps
 from .nina import Nina
 from .outcome import Outcomes
 from .own_volume import OwnVolume
@@ -39,6 +40,7 @@ from .phones import Phones
 from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
+from .recent_actions import RecentActions
 from .reminders import Reminders
 from .scope import Scope
 from .thermostat import Thermostats
@@ -81,6 +83,8 @@ class Management:
         self.lists = Lists(self)
         self.meanings = Meanings(self)
         self.named_helpers = NamedHelpers(self)
+        self.named_lamps = NamedLamps(self)
+        self.recent = RecentActions(self)
         self.own_volume = OwnVolume(self)
         self.dodena = Dodena(self)
         self.history = History(self)

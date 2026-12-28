@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.6.2**
-- Home Assistant custom integration: **0.6.2**
+- Home Assistant custom integration: **0.6.3**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -115,12 +115,14 @@ Eigene Anweisungen im System-Prompt der Mistral-Konversation können das wieder 
 
 ### Licht und Wecker ohne Sprachmodell
 
-Die Integration stellt den Gesprächsagenten „AKUDIKO“ bereit. Er führt Sätze wie „Licht an“, „Licht aus“, „Mach das Licht in der Küche aus“, „Küchenlicht an“ oder „Stelle Wecker 1 auf 20:25“ sofort selbst aus. Alles andere gibt er unverändert an das gewählte Sprachmodell weiter, ebenso alle Anfragen, die nicht von einem AKUDIKO kommen.
+Die Integration stellt den Gesprächsagenten „AKUDIKO“ bereit. Er führt Sätze wie „Licht an“, „Licht aus“, „Mach das Licht in der Küche aus“, „Küchenlicht an“, „Stehlampe aus“ oder „Stelle Wecker 1 auf 20:25“ sofort selbst aus. Alles andere gibt er unverändert an das gewählte Sprachmodell weiter, ebenso alle Anfragen, die nicht von einem AKUDIKO kommen.
 
 1. In den AKUDIKO-Optionen „Sprachassistent und Sprachmodell“ öffnen und das Sprachmodell wählen, z. B. Mistral.
 2. Unter **Einstellungen → Sprachassistenten** beim Assistenten der AKUDIKOs als Konversationsagent „AKUDIKO“ wählen.
 
 Die Einstellungen des Sprachmodells, insbesondere die ausschließlich aktive AKUDIKO-API, bleiben erforderlich. Es gelten dieselben Räume und Freigaben. Hat ein Raum gar kein Licht, sagt AKUDIKO das. Bei Sätzen über Licht („Licht“, „Lampe“, „heller“, „dunkler“) wird nur ein Schalter eingeschaltet, der als Licht eingetragen ist, auch nicht durch das Sprachmodell. Sonst zeigt das Display NICHT ALS LICHT.
+
+**Lampen mit Namen:** „Stehlampe an“ oder „Schalte die Stehlampe im Büro aus“ schaltet genau diese Lampe. Es gelten Name und Aliasse aus Home Assistant; der Raum im Namen, z. B. „Stehlampe Wohnzimmer“, muss nicht mitgesprochen werden. Ohne Raumangabe zählt die Lampe im Raum des AKUDIKO, danach eine mit einem Namen, den es im Haus nur einmal gibt, z. B. „Leselampe“. Bei „Stehlampe“ oder „Deckenlampe“ in einem anderen Raum fragt AKUDIKO nach.
 
 **Schalter, die Licht schalten:** Wandschalter und Steckdosen, hinter denen eine Lampe hängt, unter „Entitäten freigeben“ in dieses Feld eintragen. AKUDIKO behandelt sie dann in jedem Raum wie Lampen, auch bei „Licht an“ und „Licht aus“. Freigabe, Sperren und Raumgrenzen gelten weiter. Die Entität bleibt in Home Assistant ein Schalter; sie dort mit „Als anderen Gerätetyp anzeigen“ als Licht anzulegen, geht ebenfalls. Heizgeräte nie eintragen oder als Licht anlegen und in AKUDIKO sperren. Schalter, die smarten Lampen den Strom nehmen, ebenfalls nicht eintragen.
 
@@ -257,6 +259,8 @@ Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und
 
 „Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
 
+Fehlt nach „Zeige mir“ das Ziel, fragt AKUDIKO „Was soll ich zeigen?“. Kennt die Firmware eines AKUDIKO eine Ansicht noch nicht, sagt er, dass er dafür eine neuere Firmware braucht.
+
 Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, z. B. für eigene Automationen.
 
 ### Anfragen zur eigenen Person
@@ -286,6 +290,16 @@ Auskunft gibt es nur an AKUDIKOs mit freigegebener Ortungsansicht und nur über 
 - Verbrauch und Kosten kommen aus dem Energiedashboard (Abschnitt 20).
 - Eigene frühere Aufenthaltsorte und SOMA-Werte gibt es nur mit Autorisierungscode (Abschnitt 8), die anderer Personen nie. „Wo ist Anna?“ braucht keinen Code.
 
+### Letzte Aktionen
+
+Jeder AKUDIKO merkt sich für zwölf Stunden, was über ihn per Sprache geschaltet und was er gefragt wurde:
+
+- „Was hast du als letztes geschaltet?“, „Was hast du zuletzt ausgeschaltet?“
+- „Was hast du zuletzt alles geschaltet?“ nennt die letzten drei Befehle.
+- „Was habe ich als letztes gefragt?“
+
+Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant weg. Fragen nach persönlichen Werten und Geräte in fremden Privatquartieren werden nicht gemerkt.
+
 **Berechtigungsgrenze:** Die Integration schützt den eigenen Steuerungsweg. Sie ersetzt nicht Home Assistants globale Zugriffskontrolle oder die Konfiguration anderer Assist-Pipelines und kann keine unabhängigen Aktionen/Automationen, direkten Dashboardzugriffe, fremde APIs oder absichtlich missbräuchlich programmierte Geräte überwachen. Die Registrierung und Freigabe darf nur von Admins gepflegt werden; ESPHome-Keys privat halten. Für die AKUDIKOs muss die exklusive API/Pipeline eingerichtet sein, bevor die Privatquartier-Sperre beansprucht wird. Die Rückmeldung hängt von der korrekten Übermittlung des Sprachkontexts durch den verwendeten Conversation Agent ab. Bei fehlender Geräte-ID wird der Steuerungszugriff verweigert. Eine zugewiesene private Kammer ohne AKUDIKO bleibt für alle anderen AKUDIKOs gesperrt.
 
 ## 5. Update
@@ -301,6 +315,8 @@ Vom Ordner `akudiko/` im ESPHome-Konfigurationsordner werden danach nur noch die
 Das Energiedashboard ist danach abfragbar (Abschnitt 20). Wer das nicht möchte, schaltet es in den AKUDIKO-Optionen unter **Energiedashboard** aus.
 
 ### Ab 0.6.3
+
+Version 0.6.3 ändert nur die Integration, die Firmware bleibt bei 0.6.2.
 
 1. **Integration:** in HACS aktualisieren und Home Assistant neu starten. Dafür einmalig in HACS über das Menü oben rechts unter **Benutzerdefinierte Repositories** `https://github.com/grchb-82/akudiko` als Integration eintragen.
 2. **Firmware:** in ESPHome **Install → Wirelessly** drücken oder das Update in Home Assistant starten.

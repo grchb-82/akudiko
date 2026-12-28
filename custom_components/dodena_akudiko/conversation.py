@@ -22,13 +22,15 @@ from .dodena.sentences import confirmed, declined
 from .light_sentences import light_setting, wrong_light
 from .light_settings import STEP, LightSetting
 from .message_sentences import MessageOrder, message_order
+from .named_lamps import lamp_command
 from .own_volume import volume_command
 from .places import plain
 from .policy import Denied
+from .recent_actions import recent_question
 from .refusal import NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
 from .reminder_sentences import Order, reminder_order
 from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command,
-                        nearly_red_alert, ringing_command)
+                        nearly_red_alert, ringing_command, shows_nothing, well_heard)
 from .thermostat import known_preset
 from .thermostat_sentences import room_names, thermostat_command, warmth_command
 from .voice_code import REQUIRED, spoken_code
@@ -36,6 +38,7 @@ from .voice_code import REQUIRED, spoken_code
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
 HIDDEN = "(persönliche Werte, nicht gespeichert)"
+SHOW_WHAT = "Was soll ich zeigen?"
 LOOK_AGAIN = "Sieh jetzt mit akudiko_list nach und beantworte dann diese Frage: {}"
 
 
@@ -96,6 +99,12 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return await self.say(user_input, chat_log, answer)
             user_input = replace(user_input, text=question)
         voice_log.write(self.coordinator, pod, f"Erkannt: {user_input.text!r}")
+        if self.registered(pod):
+            if (text := well_heard(user_input.text)) != user_input.text:
+                voice_log.write(self.coordinator, pod, f"Verstanden als: {text!r}")
+                replace_question(chat_log, text)
+                user_input = replace(user_input, text=text)
+            management.recent.begin(pod, user_input.text)
         management.private_talk.begin(pod)
         management.codes.begin(pod)
         answer = await self.own_answer(user_input)
@@ -121,8 +130,9 @@ class AkudikoAgent(conversation.ConversationEntity):
             answer = DENIED
         # The markers for the pod do not belong into the history of the language model.
         note = {CONFIRMED: "Erledigt.", DENIED: "Abgelehnt."}.get(answer, answer)
-        if management.private_talk.end(pod):
+        if private := management.private_talk.end(pod):
             note = HIDDEN
+        management.recent.end(pod, not private and answer != REQUIRED)
         voice_log.write(self.coordinator, pod,
                         f"Antwort von AKUDIKO ohne Sprachmodell: {note!r}{f' ({notice})' if notice else ''}")
         chat_log.async_add_assistant_content_without_tools(
@@ -177,6 +187,7 @@ class AkudikoAgent(conversation.ConversationEntity):
         self.check_question(pod, speech)
         private = management.private_talk.remember(
             pod, user_input.conversation_id, result.conversation_id, management.private_talk.end(pod))
+        management.recent.end(pod, not private and speech != REQUIRED)
         voice_log.write(self.coordinator, pod, f"Antwort des Sprachmodells: {HIDDEN if private else repr(speech)}"
                                                f"{f' ({notice})' if notice else ''}")
         return result
@@ -213,10 +224,18 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
             if order := message_order(user_input.text, self.coordinator.management.messages.recipient):
                 return await self.pass_on(pod, order)
+            if asked := recent_question(user_input.text):
+                return self.coordinator.management.recent.answer(pod, asked)
+            if shows_nothing(user_input.text):
+                return SHOW_WHAT
             # Several rooms at once, or the room of the sentence before
             areas, text = self.reach(pod, user_input.text)
             if command := light_command(text):
-                return await self.switch_lights(pod, *command, user_input.context, areas)
+                # "Nachtlicht" names no room, but perhaps a lamp.
+                return (await self.switch_lights(pod, *command, user_input.context, areas)
+                        or await self.switch_lamp(pod, text, user_input.context, areas))
+            if (reply := await self.switch_lamp(pod, text, user_input.context, areas)) is not None:
+                return reply
             if command := light_setting(text):
                 return await self.set_lights(pod, *command, user_input.context, areas)
             if wrong := wrong_light(text):
@@ -306,6 +325,16 @@ class AkudikoAgent(conversation.ConversationEntity):
         if await self.coordinator.room_lights(pod, operation, room, context, areas):
             return self.done(pod)
         return self.coordinator.light_problem(pod, room, areas)
+
+    async def switch_lamp(self, pod: str, text: str, context, areas: set[str]) -> str | None:
+        """One lamp by its name; None if none is clearly meant."""
+        if (command := lamp_command(text)) is None:
+            return None
+        operation, spoken = command
+        if (lamp := self.coordinator.management.named_lamps.meant(pod, spoken, areas)) is None:
+            return None
+        await self.coordinator.command(pod, lamp, operation, context=context)
+        return self.done(pod)
 
     async def set_lights(self, pod: str, setting, names: list[str], context, areas: set[str]) -> str | None:
         """Brightness or color; None if the language model has to find out which room is meant."""
