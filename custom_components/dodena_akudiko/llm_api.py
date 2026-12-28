@@ -13,6 +13,7 @@ from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 
 from . import voice_log
+from .about_itself import COMPANY, MAKER, MEANING
 from .cameras import cameras
 from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, REASON_NAME, SCREENS
 from .coordinator import OLD_FIRMWARE, Coordinator
@@ -59,6 +60,7 @@ PROMPT = (
     "If a tool returns say, answer with exactly that text. "
     "Never switch on a switch to fulfil a request about light, unless akudiko_list says used_as light. "
     "In answers never use the word pod; the device is called AKUDIKO. "
+    f"About yourself you know: {MEANING} {MAKER} {COMPANY} "
     "General non-device questions can be answered normally."
 )
 NEEDS_UPDATE = "Dieser AKUDIKO braucht dafür eine neuere Firmware."

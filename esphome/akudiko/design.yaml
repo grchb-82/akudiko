@@ -1,9 +1,9 @@
 # Design of the views, loaded by firmware.yaml: LCARS, "Reduktion" on a light or dark ground, or LCARS
-# with two angles in the usual colours ("VOY") or in blue ("LD").
+# with two angles in the usual colours ("VOY") or in blue ("LD"), or "Vierkreis" with a ring at the edge.
 # It is chosen in the settings of the display or in Home Assistant, see skin.h.
 
 globals:
-  # Clock of the designs without a frame: 0 hands, 1 large digits.
+  # Clock of the designs without a frame: 0 hands, 1 large digits; with a ring the other way round.
   - id: plain_clock_view
     type: int
     restore_value: true
@@ -16,17 +16,18 @@ select:
     icon: mdi:palette-swatch
     entity_category: config
     # The device stores the position: append new options at the end only.
-    options: ["LCARS", "Reduktion hell", "Reduktion dunkel", "LCARS VOY", "LCARS LD"]
+    options: ["LCARS", "Reduktion hell", "Reduktion dunkel", "LCARS VOY", "LCARS LD", "Vierkreis hell", "Vierkreis dunkel"]
     initial_option: "LCARS"
     restore_value: true
     optimistic: true
 
 interval:
-  # The wave while somebody speaks moves with two angles.
+  # The wave with two angles and the rays of the ring move while somebody speaks.
   - interval: 250ms
     then:
       - if:
           condition:
-            lambda: return akudiko_lcars::twin_angles && (id(voice_phase) == 1 || id(voice_phase) == 3);
+            lambda: return (akudiko_lcars::twin_angles || akudiko_lcars::ringed) &&
+                           (id(voice_phase) == 1 || id(voice_phase) == 3 || (akudiko_lcars::ringed && id(voice_phase) == 2));
           then:
             - component.update: screen

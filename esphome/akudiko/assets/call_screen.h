@@ -21,6 +21,7 @@ class CallScreen : public Screen {
   void draw() {
     using akudiko_call::Phase;
     const bool connected = call_.phase() == Phase::connected;
+    if (ringed) return ring_call();
     frame(standard_palette, "ANRUF", clock(), connected ? "BEENDEN" : "");
     heading(caption());
     words(reduced ? call_.name() : cut(font_.title, upper(call_.name()), right - left));
@@ -36,6 +37,25 @@ class CallScreen : public Screen {
   }
 
  private:
+  // Two arcs stand for the two devices.
+  void ring_call() {
+    using akudiko_call::Phase;
+    const bool connected = call_.phase() == Phase::connected;
+    ring_ground();
+    for (const int side : {300, 120}) akudiko_ring::value(it_, side, 120, side == 120 && connected && !live_ ? akudiko_ring::colours.mark : signal_color);
+    centred(66, font_.label, color_->detail, caption());
+    centred(104, font_.title, color_->value, call_.name(), 200);
+    if (call_.phase() == Phase::ringing) {
+      button(Box{52, 140, 66, 42}, color_->value, "JA");
+      button(Box{140, 140, 66, 42}, signal_color, "NEIN");
+    } else if (call_.phase() == Phase::calling) {
+      button(Box{62, 140, 116, 42}, signal_color, "ABBRECHEN");
+    } else if (connected) {
+      button(Box{40, 130, 160, 46}, live_ ? signal_color : color_->value,
+             live_ ? "JETZT SPRECHEN" : call_.talking() ? "MOMENT ..." : "HALTEN: SPRECHEN");
+      centred(205, font_.label, color_->value, "BEENDEN");
+    }
+  }
   std::string caption() const {
     using akudiko_call::Phase;
     using akudiko_call::Reason;

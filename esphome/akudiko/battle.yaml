@@ -1,0 +1,170 @@
+# Battle, the hidden game of the LCARS designs, loaded by firmware.yaml.
+# The integration calculates it and sends every turn as a text, see battle.h. This file plays the sounds,
+# passes the keys on and ends the battle as soon as something more important happens.
+
+text:
+  # Empty: no battle.
+  - platform: template
+    id: battle_state
+    name: AKUDIKO Gefecht
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: |-
+          auto &game = akudiko_battle::game;
+          const bool begins = !game.active();
+          game.receive(x, millis());
+          if (!game.active()) {
+            akudiko_screens::target_picture.forget();
+            return;
+          }
+          if (begins && !id(backlight).remote_values.is_on()) id(backlight).turn_on().perform();
+      - if:
+          condition:
+            lambda: return akudiko_battle::game.active();
+          then:
+            - script.execute: play_battle
+      - component.update: screen
+
+event:
+  - platform: template
+    id: battle_key
+    name: AKUDIKO Gefecht Taste
+    event_types: [phaser, torpedo, shields, evade, next]
+    entity_category: diagnostic
+
+number:
+  - platform: template
+    id: battle_volume
+    name: AKUDIKO Gefecht Lautstaerke
+    icon: mdi:volume-high
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 35
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
+
+media_player:
+  - id: !extend player
+    files:
+      - id: battle_alert
+        file: assets/battle-alert.wav
+      - id: battle_phaser
+        file: assets/battle-phaser.wav
+      - id: battle_torpedo
+        file: assets/battle-torpedo.wav
+      - id: battle_fighter_beam
+        file: assets/battle-fighter-beam.wav
+      - id: battle_fighter_torpedo
+        file: assets/battle-fighter-torpedo.wav
+      - id: battle_cruiser_beam
+        file: assets/battle-cruiser-beam.wav
+      - id: battle_raider_beam
+        file: assets/battle-raider-beam.wav
+      - id: battle_raider_torpedo
+        file: assets/battle-raider-torpedo.wav
+      - id: battle_scout_beam
+        file: assets/battle-scout-beam.wav
+      - id: battle_scout_torpedo
+        file: assets/battle-scout-torpedo.wav
+
+script:
+  # Queues the sounds of a turn; the display shows every effect as long as its sound lasts.
+  - id: play_battle
+    mode: restart
+    then:
+      - lambda: |-
+          using Sound = const esphome::audio::AudioFile;
+          Sound *const beams[] = {id(battle_fighter_beam), id(battle_cruiser_beam), id(battle_raider_beam), id(battle_scout_beam)};
+          Sound *const torpedoes[] = {id(battle_fighter_torpedo), id(battle_cruiser_beam), id(battle_raider_torpedo),
+                                      id(battle_scout_torpedo)};
+          auto &game = akudiko_battle::game;
+          const bool audible = id(battle_volume).state > 0 && !id(player).is_muted();
+          if (audible) {
+            id(tone_active) = true;
+            id(player).set_announcement_volume(akudiko_tone::volume(id(battle_volume).state));
+            id(ha_audio_speaker).apply_ducking(0, 0);
+          }
+          for (auto &step : game.steps) {
+            Sound *sound = step.is("a") && game.mission == 1 ? id(battle_alert) : step.is("pP") ? id(battle_phaser) :
+                           step.is("tT") ? id(battle_torpedo) : step.is("egx") ? beams[game.kind] :
+                           step.is("fk") ? torpedoes[game.kind] : nullptr;
+            if (sound == nullptr) continue;
+            step.duration = std::max(akudiko_battle::silent_step, akudiko_cue::duration_ms(sound->data, sound->length));
+            if (audible) id(player).play_file(sound, true, true);
+          }
+      - if:
+          condition:
+            lambda: return id(tone_active);
+          then:
+            - wait_until:
+                condition:
+                  media_player.is_announcing: player
+                timeout: 1s
+            - wait_until:
+                condition:
+                  and:
+                    - not:
+                        media_player.is_announcing: player
+                    - speaker.is_stopped: ha_audio_speaker
+                timeout: 12s
+            - script.execute: end_signal_tone
+
+  # The integration notices the empty text.
+  - id: end_battle
+    mode: single
+    then:
+      - lambda: if (id(battle_state).state != "") id(battle_state).publish_state("");
+      - component.update: screen
+
+  # A tap on the display. The frame has the keys, everything else opens the microphone.
+  - id: press_battle
+    mode: single
+    parameters:
+      x: int
+      y: int
+    then:
+      - lambda: |-
+          using Keys = akudiko_screens::BattleScreen;
+          auto &game = akudiko_battle::game;
+          const uint32_t ms = millis();
+          const bool over = game.over();
+          const char *key = Keys::torpedo.contains(x, y) ? over ? "next" : "torpedo" : Keys::phaser.contains(x, y) ? over ? "end" : "phaser" :
+                            over ? "" : Keys::shield.contains(x, y) ? "shields" : Keys::course.contains(x, y) ? "evade" : "";
+          game.used(ms);
+          // A key also ends what is being said.
+          if (id(voice_phase) || !*key) id(toggle_assist).execute();
+          if (std::string(key) == "end") id(end_battle).execute();
+          else if (*key && game.press(ms)) id(battle_key).trigger(key);
+
+interval:
+  - interval: 150ms
+    then:
+      - lambda: |-
+          auto &game = akudiko_battle::game;
+          if (!game.active()) return;
+          const uint32_t ms = millis();
+          if (id(voice_phase)) game.used(ms);
+          static size_t shown = 0;
+          static bool moved = false;
+          const bool lcars = !akudiko_skin::is_plain(id(design).active_index().value_or(0));
+          if (id(alert_level).current_option() != "Normal" || akudiko_alarm::runtime.ringing || akudiko_call::session.shown(ms) ||
+              akudiko_doorbell::visitor.shown() || id(night_mode) || !lcars || !id(backlight).remote_values.is_on() ||
+              !id(ha_api).is_connected_with_state_subscription() || game.idle(ms)) {
+            id(end_battle).execute();
+            return;
+          }
+          const size_t at = game.position(ms);
+          const bool moves = game.moving(ms);
+          // Only torpedoes move within a step.
+          if (at != shown || moves != moved || (moves && game.step(ms).is("tTfk"))) id(screen).update();
+          shown = at;
+          moved = moves;

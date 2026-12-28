@@ -66,7 +66,7 @@ interval:
           } hardware{ms};
           // Everything that covers the page, or a dark display, ends the pictures.
           const bool visible = id(screen_page) == int(akudiko_lcars::View::camera) && !id(boot_animation_active) &&
-              id(backlight).remote_values.is_on() && !akudiko_doorbell::visitor.shown() && !id(voice_phase) &&
+              id(backlight).remote_values.is_on() && !akudiko_battle::game.active() && !akudiko_doorbell::visitor.shown() && !id(voice_phase) &&
               !akudiko_call::session.shown(ms) && !akudiko_alarm::runtime.ringing &&
               id(alert_level).current_option() == "Normal";
           const auto box = akudiko_screens::camera_box();

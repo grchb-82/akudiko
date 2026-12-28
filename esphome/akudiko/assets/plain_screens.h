@@ -33,7 +33,7 @@ class PlainScreen : public Screen {
     }
   }
 
- private:
+ protected:
   static constexpr int centre = 120;
 
   void middle(int y, Font *font, Color color, const std::string &value) {

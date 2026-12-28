@@ -13,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    BEACON_LIST_NAME, BUSY_TIMEOUT, CAMERA_SCREEN, CAMERA_TARGET_NAME, CAMERA_VIEW_NAME, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME,
+    BATTLE_KEYS, BATTLE_KEYS_NAME, BEACON_LIST_NAME, BUSY_TIMEOUT, CAMERA_SCREEN, CAMERA_TARGET_NAME, CAMERA_VIEW_NAME, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME,
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, SECURED_COVERS, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
@@ -34,7 +34,7 @@ ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
 # Events of a device that are handled, with their types
 EVENTS = {
     REQUEST_NAME: CLIMATE_REQUESTS, ALARM_REQUEST_NAME: {"ring"}, DOORBELL_NAME: {"ring", "test"},
-    TRAINING_NAME: {"begin", "end", "compare", "phone"},
+    TRAINING_NAME: {"begin", "end", "compare", "phone"}, BATTLE_KEYS_NAME: BATTLE_KEYS,
 }
 # Why no lamp of a room was changed
 ROOM_LIGHT_REASONS = {
@@ -668,6 +668,8 @@ class Coordinator:
             self.hass.async_create_task(self.management.route_alarm(pod_id, stamp))
         elif original_name == DOORBELL_NAME:
             self.hass.async_create_task(self.management.doorbell.ring(pod_id, event_type == "test"))
+        elif original_name == BATTLE_KEYS_NAME:
+            self.hass.async_create_task(self.management.battles.touched(pod_id, event_type))
         elif training_request and event_type == "compare":
             self.hass.async_create_task(self.management.filter_comparison.begin(pod_id))
         elif training_request and event_type == "phone":

@@ -22,10 +22,12 @@ using esphome::display::TextAlign;
 
 struct Fonts {
   Font *label, *value, *title, *big;
+  Font *digits{nullptr};           // large numbers within a ring
 };
 
 struct State {
   uint32_t now_ms{0};
+  int page{-1};
   bool online{false}, wifi{false}, assist{false};
   bool time_valid{false};
   int hour{0}, minute{0}, second{0}, weekday{0}, day{0}, month{0};  // weekday: Monday = 0
@@ -207,6 +209,7 @@ class Screen {
   // Words instead of a number; long texts use the smaller font.
   void words(const std::string &value) {
     Font *font = width(font_.title, value) <= 162 ? font_.title : font_.value;
+    if (ringed) font = width(font_.title, value) <= 158 ? font_.title : width(font_.value, value) <= 158 ? font_.value : font_.label;
     text(left, 114, font, color_->value, TextAlign::BASELINE_LEFT, reduced ? cut(font, value, 158) : value);
   }
   void row(const std::string &first, const std::string &second = "") {
@@ -287,8 +290,9 @@ class Screen {
   // Buttons at the left edge: the disc is above its label.
   void side_key(int y, const std::string &label, Color color) {
     if (label.empty()) return;
-    if (!informs(label)) disc(32, y - 6, 5, color);
-    text(32, informs(label) ? y + 5 : y + 14, font_.label, color, TextAlign::BASELINE_CENTER, label);
+    const int x = ringed ? 36 : 32;
+    if (!informs(label)) disc(x, y - 6, 5, color);
+    text(x, informs(label) ? y + 5 : y + 14, font_.label, color, TextAlign::BASELINE_CENTER, label);
   }
   void plain_frame(const std::string &title, const std::string &corner, const std::string &action, const char *side,
                    bool side_active, bool connection, bool fault) {
@@ -296,10 +300,66 @@ class Screen {
     fault_ = fault;
     it_.fill(ground);
     text(left, 44, font_.label, color_->detail, TextAlign::BASELINE_LEFT, title);
-    text(198, 44, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, corner);
+    text(ringed ? 192 : 198, 44, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, corner);
     if (!connection) side_key(104, side, side_active ? color_->value : color_->detail);
     else if (!side_active) text(32, 109, font_.label, signal_color, TextAlign::BASELINE_CENTER, side);
-    bottom_key(131, action, !informs(action));
+    bottom_key(ringed ? 128 : 131, action, !informs(action));
+    if (ringed) akudiko_ring::narrow_ring(it_, s_.page < 0 ? -1 : order_index(s_.page), signal_color);
+  }
+
+  // ---- Within a ring -----------------------------------------------------------------
+  // Main views: the contents are centred, and the ring around them shows a value, see ring.h.
+  void ring_ground(bool track = true) {
+    color_ = &standard_palette;
+    akudiko_ring::backdrop(it_, track);
+  }
+  void centred(int y, Font *font, Color color, const std::string &value, int available = 176) {
+    text(size / 2, y, font, color, TextAlign::BASELINE_CENTER, width(font, value) <= available ? value : shorten(font, value, available));
+  }
+  // Numbers in two colours, a little closer together than the typeface has it.
+  void two_parts(int y, Font *font, const std::string &first, const std::string &second, int space, int x = size / 2,
+                 bool in_the_middle = true) {
+    constexpr int closer = 2;
+    // Night mode has only one hue.
+    const Color second_color = akudiko_skin::is_night ? color_->detail : signal_color;
+    const auto length = [&](const std::string &part) {
+      int sum = 0;
+      for (const auto &letter : letters(part)) sum += width(font, letter) - closer;
+      return sum;
+    };
+    if (in_the_middle) x -= (length(first) + (second.empty() ? 0 : space + length(second)) - closer) / 2;
+    for (const bool later : {false, true}) {
+      for (const auto &letter : letters(later ? second : first)) {
+        it_.print(x, y, font, later ? second_color : color_->value, TextAlign::BASELINE_LEFT, letter.c_str(), ground);
+        x += width(font, letter) - closer;
+      }
+      x += space;
+    }
+  }
+  static std::vector<std::string> letters(const std::string &value) {
+    std::vector<std::string> list;
+    for (const char c : value) {
+      if ((static_cast<uint8_t>(c) & 0xC0) == 0x80 && !list.empty()) list.back() += c;
+      else list.emplace_back(1, c);
+    }
+    return list;
+  }
+  // One of three entries: a time or a number, a title and a note.
+  void ring_row(int index, const std::string &first, const std::string &title, const std::string &note, bool marked) {
+    const int y = 66 + index * 39;
+    text(82, y + 17, font_.value, marked ? signal_color : color_->value, TextAlign::BASELINE_RIGHT, first);
+    text(91, y + 14, font_.label, color_->value, TextAlign::BASELINE_LEFT, shorten(font_.label, title, 116));
+    text(91, y + 29, font_.label, color_->detail, TextAlign::BASELINE_LEFT, shorten(font_.label, note, 112));
+  }
+  // A dot for each page of the view; a tap on them turns it.
+  void ring_pages(int shown, int count) {
+    if (count < 2) return;
+    count = std::min(count, 7);
+    for (int i = 0; i < count; ++i) {
+      const float x = size / 2 + (i - (count - 1) / 2.0f) * 14;
+      if (i == shown) disc(x, 199, 4.5f, signal_color);
+      else akudiko_smooth::ring(it_, x, 199, 3.7f, 1.6f, signal_color, ground);
+    }
   }
 
   void button_shape(const Box &box, Color color) {

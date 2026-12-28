@@ -20,7 +20,8 @@ constexpr const char *page_names[] = {"UHR", "RAUMKLIMA", "WECKER", "ORTUNG", "W
 static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages);
 
 // Options of the entity "AKUDIKO Design", in the order of akudiko_skin::Skin.
-constexpr const char *design_names[] = {"LCARS", "HELL", "DUNKEL", "LCARS VOY", "LCARS LD"};
+constexpr const char *design_names[] = {"LCARS", "HELL", "DUNKEL", "LCARS VOY", "LCARS LD",
+                                        "VIERKREIS HELL", "VIERKREIS DUNKEL"};
 
 struct Values {
   float voice_volume{0};                                                // dB

@@ -22,12 +22,24 @@ class TasksScreen : public Screen {
       return draw_bar(it_, *color_, 10);
     }
     const size_t first = size_t(shown - 1) * akudiko_learning::tasks_on_page;
+    if (ringed) return ring_rows(page.plan.children[child], tasks.list, first, shown - 1, count);
     if (twin_angles) return rows(tasks.list, first);
     for (size_t i = first; i < tasks.list.size() && i < first + akudiko_learning::tasks_on_page; ++i)
       task(78 + int(i - first) * 37, tasks.list[i]);
   }
 
  private:
+  // The ring shows how much of today is done; what is overdue is red.
+  void ring_rows(const akudiko_learning::Child &child, const std::vector<akudiko_learning::Task> &tasks, size_t first, int page,
+                 int pages) {
+    ring_ground();
+    if (child.planned > 0) akudiko_ring::value(it_, 0, std::min(360.0f, child.done * 360.0f / child.planned), signal_color);
+    centred(52, font_.value, color_->value, child.name);
+    for (size_t i = first; i < tasks.size() && i < first + akudiko_learning::tasks_on_page; ++i)
+      ring_row(int(i - first), tasks[i].minutes.empty() ? "HA" : tasks[i].minutes, tasks[i].subject, tasks[i].activity,
+               tasks[i].kind == 'o');
+    ring_pages(page, pages);
+  }
   // With two angles: what is overdue is red, and the next task is marked.
   void rows(const std::vector<akudiko_learning::Task> &tasks, size_t first) {
     size_t next = 0;

@@ -12,7 +12,8 @@ from .policy import Denied
 
 PROMPT_REMINDERS = (
     " For 'erinnere mich', 'sag mir Bescheid', 'gib mir Bescheid', 'melde dich' or a timer call akudiko_remind once with "
-    "operation add. It is no appointment and no alarm clock. For a condition of a device take entity_id from akudiko_list; "
+    "operation add. A timer is a reminder without about: ask for it with operation list and delete it with operation delete, never "
+    "with akudiko_alarm. A reminder is no appointment and no alarm clock. For a condition of a device take entity_id from akudiko_list; "
     "if its possible states are not clear, call akudiko_read first. Reminders that repeat are not possible; say so if asked."
 )
 SUBJECTS = ("minutes", "at", "entity_id", "person")

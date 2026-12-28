@@ -37,6 +37,9 @@ substitutions:
   plain_font: gfonts://Inter@500
   plain_bold_font: gfonts://Inter@600
   plain_thin_font: gfonts://Inter@300
+  # Typeface of the designs with a ring; the bold one is for numbers and headings.
+  ring_font: gfonts://Montserrat@600
+  ring_bold_font: gfonts://Montserrat@700
   # Maximum wait for network services before showing the offline start page.
   boot_timeout_ms: '60000'
 
@@ -65,6 +68,7 @@ packages:
   phone: !include phone.yaml
   doorbell: !include doorbell.yaml
   camera: !include camera.yaml
+  battle: !include battle.yaml
   device_status: !include device_status.yaml
 
 esphome:
@@ -88,11 +92,13 @@ esphome:
     - assets/beacon_scan.h
     - assets/smooth.h
     - assets/lcars.h
+    - assets/ring.h
     - assets/skin.h
     - assets/spelling.h
     - assets/twin_angles.h
     - assets/screens.h
     - assets/plain_screens.h
+    - assets/ring_screens.h
     - assets/clock_screen.h
     - assets/location.h
     - assets/location_screens.h
@@ -141,6 +147,8 @@ esphome:
     - assets/doorbell_screen.h
     - assets/camera.h
     - assets/camera_screen.h
+    - assets/battle.h
+    - assets/battle_screen.h
     - assets/filter_playback.h
     - assets/filter_comparison.h
     - assets/filter_comparison_screen.h
@@ -851,6 +859,39 @@ font:
     size: 78
     bpp: 4
     glyphs: *clock_glyphs
+  - file: ${ring_font}
+    id: ring_label_font
+    size: 12
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: *plain_glyphs
+  - file: ${ring_bold_font}
+    id: ring_value_font
+    size: 17
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: *plain_glyphs
+  - file: ${ring_bold_font}
+    id: ring_title_font
+    size: 24
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: *plain_glyphs
+  - file: ${ring_bold_font}
+    id: ring_big_font
+    size: 44
+    bpp: 4
+    glyphs: &ring_digits "0123456789:,.-+−°"
+  - file: ${ring_bold_font}
+    id: ring_digits_font
+    size: 62
+    bpp: 4
+    glyphs: *ring_digits
+  - file: ${ring_bold_font}
+    id: ring_clock_font
+    size: 74
+    bpp: 4
+    glyphs: *clock_glyphs
 
 image:
   - platform: file
@@ -896,6 +937,7 @@ display:
       esphome::display::Display &view_target = id(night_mode) ? red : it;
       akudiko_screens::State state;
       state.now_ms = ms;
+      state.page = id(screen_page);
       state.online = online;
       state.wifi = esphome::wifi::global_wifi_component->is_connected();
       state.assist = id(va).get_api_connection() != nullptr;
@@ -975,7 +1017,9 @@ display:
 
       const akudiko_screens::Fonts lcars_fonts{id(label_font), id(value_font), id(title_font), id(big_font)};
       const akudiko_screens::Fonts plain_fonts{id(plain_label_font), id(plain_value_font), id(plain_title_font), id(plain_big_font)};
-      const auto &fonts = reduced ? plain_fonts : lcars_fonts;
+      const akudiko_screens::Fonts ring_fonts{id(ring_label_font), id(ring_value_font), id(ring_title_font), id(ring_big_font),
+                                              id(ring_digits_font)};
+      const auto &fonts = ringed ? ring_fonts : reduced ? plain_fonts : lcars_fonts;
       const bool visitor_shown = akudiko_doorbell::visitor.shown() && active < View::voice;
       // A call covers the pages, but never an alarm.
       if (akudiko_call::session.shown(ms) && alert == 0 && !alarm.ringing) {
@@ -990,6 +1034,9 @@ display:
         } else {
           screen.ringing(akudiko_doorbell::visitor.has_camera());
         }
+      } else if (akudiko_battle::game.active() && alert == 0 && !alarm.ringing && active != View::denied &&
+                 active != View::authorization) {
+        akudiko_screens::BattleScreen(view_target, fonts, state).draw(akudiko_battle::game);
       } else if (active == View::location) {
         akudiko_location::page.drawn(ms);
         akudiko_screens::LocationScreen(view_target, fonts, state, akudiko_location::page, id(location_cube)).draw();
@@ -1030,6 +1077,8 @@ display:
         akudiko_screens::WarningsScreen(view_target, fonts, state, akudiko_warnings::page).draw();
       } else if (active == View::home && akudiko_reminder::note.shown(ms)) {
         akudiko_screens::ReminderScreen(view_target, fonts, state, akudiko_reminder::note).draw();
+      } else if (active == View::home && ringed) {
+        akudiko_screens::RingScreen(view_target, fonts, state).clock(id(plain_clock_view), id(ring_clock_font));
       } else if (active == View::home && reduced) {
         akudiko_screens::PlainScreen(view_target, fonts, state).clock(id(plain_clock_view), id(plain_clock_font));
       } else if (active == View::home) {
@@ -1046,6 +1095,8 @@ display:
           akudiko_screens::TasksScreen(view_target, fonts, state).draw(page, akudiko_learning::tasks);
         else
           akudiko_screens::LearningScreen(view_target, fonts, state, page).draw();
+      } else if (ringed) {
+        akudiko_screens::RingScreen(view_target, fonts, state).draw(active);
       } else if (reduced) {
         akudiko_screens::PlainScreen(view_target, fonts, state).draw(active);
       } else {
@@ -1091,11 +1142,15 @@ touchscreen:
             }
             return;
           }
+          if (akudiko_battle::game.active()) {
+            akudiko_alarm::editor.cancel();
+            return;
+          }
           if (id(screen_page) == 3) {
             const int slot = id(alarm_slot);
             akudiko_alarm::editor.begin(
-                hours_field.contains(touch.x, touch.y) ? akudiko_alarm::Field::hours :
-                minutes_field.contains(touch.x, touch.y) ? akudiko_alarm::Field::minutes : akudiko_alarm::Field::none,
+                akudiko_ring::alarm_fields().hours.contains(touch.x, touch.y) ? akudiko_alarm::Field::hours :
+                akudiko_ring::alarm_fields().minutes.contains(touch.x, touch.y) ? akudiko_alarm::Field::minutes : akudiko_alarm::Field::none,
                 int(slot == 0 ? id(alarm_minute).state : slot == 1 ? id(alarm_minute_2).state : id(alarm_minute_3).state));
           } else {
             akudiko_alarm::editor.cancel();
@@ -1162,7 +1217,12 @@ touchscreen:
             if(call.phase()==Phase::ringing && akudiko_call::accept_button.contains(x,y,touch_margin)) call.accept(millis());
             else if((call.phase()==Phase::ringing && akudiko_call::decline_button.contains(x,y,touch_margin)) ||
                     (call.phase()==Phase::calling && akudiko_call::cancel_button.contains(x,y,touch_margin)) ||
-                    (call.phase()==Phase::connected && action_button.contains(x,y))) call.hang_up(millis());
+                    (call.phase()==Phase::connected && (ringed ? akudiko_ring::foot : action_button).contains(x,y))) call.hang_up(millis());
+            return;
+          }
+          if(akudiko_battle::game.active()) {
+            if(dx>=50 && dx*4>=dy*5) id(end_battle).execute();
+            else if(tap) id(press_battle).execute(x, y);
             return;
           }
           if(id(ha_api).is_connected_with_state_subscription() && !id(authorization_status).state.empty() && millis()-id(authorization_at)<5000U) return;
@@ -1223,12 +1283,14 @@ touchscreen:
             return;
           }
           if(!tap) return;
+          // Within a ring the button of these pages is below the contents.
+          const Box &foot = ringed ? akudiko_ring::foot : footer_button;
           if (id(screen_page) == int(View::camera)) {
             id(press_camera).execute(x, y);
             return;
           }
           if (id(screen_page) == calendar_page) {
-            if (footer_button.contains(x,y)) akudiko_calendar::pages.button(millis());
+            if (foot.contains(x,y)) akudiko_calendar::pages.button(millis());
             else akudiko_calendar::pages.tap(x, y, millis());
             return;
           }
@@ -1247,7 +1309,7 @@ touchscreen:
             return;
           }
           if (id(screen_page) == weather_page) {
-            if (footer_button.contains(x,y)) akudiko_weather::forecast.turn(1, millis());
+            if (foot.contains(x,y)) akudiko_weather::forecast.turn(1, millis());
             else if (twin_angles && action_button.contains(x,y)) akudiko_weather::forecast.turn(-1, millis());
             else akudiko_weather::forecast.tap(x, y, millis());
             return;
@@ -1295,7 +1357,7 @@ touchscreen:
             return;
           }
           if (id(screen_page)==9) {
-            if (footer_button.contains(x,y)) {
+            if (foot.contains(x,y)) {
               akudiko_learning::page.next();
               akudiko_learning::tasks.child_changed();
             }
@@ -1308,26 +1370,27 @@ touchscreen:
           }
           if(id(screen_page)==3) {
             int slot=id(alarm_slot);
-            if(next_button.contains(x,y)) {id(alarm_slot)=(slot+1)%3; return;}
-            if(mode_button.contains(x,y)) {
+            const auto &fields = akudiko_ring::alarm_fields();
+            if(fields.next.contains(x,y)) {id(alarm_slot)=(slot+1)%3; return;}
+            if(fields.mode.contains(x,y)) {
               const auto mode=slot==0?id(alarm_mode).current_option():
                               slot==1?id(alarm_mode_2).current_option():id(alarm_mode_3).current_option();
               auto call=slot==0?id(alarm_mode).make_call():
                         slot==1?id(alarm_mode_2).make_call():id(alarm_mode_3).make_call();
               call.set_option(mode=="AKUDIKO"?"Beacon":"AKUDIKO"); call.perform(); return;
             }
-            if(days_button.contains(x,y)) {
+            if(fields.days.contains(x,y)) {
               const int d=int(slot==0?id(alarm_days).state:slot==1?id(alarm_days_2).state:id(alarm_days_3).state);
               auto call=slot==0?id(alarm_days).make_call():slot==1?id(alarm_days_2).make_call():id(alarm_days_3).make_call();
               call.set_value(d==0?127:d==127?31:d==31?96:0); call.perform(); return;
             }
-            if(action_button.contains(x,y)) {
+            if(fields.toggle.contains(x,y)) {
               if(slot==0) id(alarm_enabled).toggle();
               else if(slot==1) id(alarm_enabled_2).toggle();
               else id(alarm_enabled_3).toggle();
-            } else if(minus_button.contains(x,y,touch_margin)||plus_button.contains(x,y,touch_margin)) {
+            } else if(fields.minus.width && (fields.minus.contains(x,y,touch_margin)||fields.plus.contains(x,y,touch_margin))) {
               const int minute=int(slot==0?id(alarm_minute).state:slot==1?id(alarm_minute_2).state:id(alarm_minute_3).state);
-              set_alarm_minute((minute+(minus_button.contains(x,y,touch_margin)?-5:5)+1440)%1440);
+              set_alarm_minute((minute+(fields.minus.contains(x,y,touch_margin)?-5:5)+1440)%1440);
             }
             return;
           }
@@ -1611,7 +1674,10 @@ voice_assistant:
     - lambda: id(voice_phase) = 0;
   on_error:
     - lambda: |-
-        if (akudiko_feedback::answered_elsewhere(code)) akudiko_feedback::session.cancel();
+        // In a battle the microphone stays open for the next order; silence is no fault.
+        const bool pause = akudiko_battle::game.active() &&
+                           akudiko_feedback::failure_of(code) == akudiko_feedback::Failure::not_understood;
+        if (pause || akudiko_feedback::answered_elsewhere(code)) akudiko_feedback::session.cancel();
     - if:
         condition:
           lambda: return akudiko_feedback::session.fail(akudiko_feedback::failure_of(code));

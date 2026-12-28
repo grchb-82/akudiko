@@ -148,12 +148,12 @@ class ForecastScreen : public WeatherScreen {
     it_.filled_rectangle(x, top, 1, floor - top + 2, offline);
     it_.filled_triangle(x - 4, top - 5, x + 4, top - 5, x, top, offline);
     dot(index, offline);
-    it_.filled_rectangle(181, 84, 4, 88, offline);
+    it_.filled_rectangle(181, 84, 4, ringed ? 72 : 88, offline);
     text(188, 95, font_.label, offline, TextAlign::BASELINE_LEFT, format("%02d UHR", hour.hour));
     icon(hour.condition, 201, 112, 11);
     text(188, 149, font_.value, color_->value, TextAlign::BASELINE_LEFT, degrees_text(hour.temperature));
     if (std::isfinite(hour.rain))
-      text(reduced ? 186 : 188, 170, font_.label, water, TextAlign::BASELINE_LEFT,
+      text(ringed ? 220 : reduced ? 186 : 188, 170, font_.label, water, ringed ? TextAlign::BASELINE_RIGHT : TextAlign::BASELINE_LEFT,
            !wet(hour.rain) ? "0 MM" : (hour.rain < 9.95f ? decimal(hour.rain) : number(hour.rain)) + " MM");
   }
 

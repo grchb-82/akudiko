@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.6.2**
-- Home Assistant custom integration: **0.6.3**
+- ESPHome desktop firmware: **0.7.0**
+- Home Assistant custom integration: **0.7.0**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -180,6 +180,8 @@ Im Private Mode bleibt nur die Bedienung am Display.
 | „Erinnere mich an die Wäsche, wenn die Waschmaschine unter 5 Watt ist“ | Ansage, sobald der Wert eine Minute lang erreicht ist |
 | „Sag mir Bescheid, wenn Lukas nach Hause kommt“ | Ansage bei der Ankunft |
 | „Erinnere mich an das Paket, wenn ich nach Hause komme“ | Ansage, sobald du weg warst und wieder empfangen wirst |
+| „Ist ein Timer aktiv?“, „Wie lange läuft der Timer noch?“ | Restzeit und Uhrzeit aller eigenen Timer |
+| „Lösche den Timer“, „Timer aus“, „Lösche alle Timer“ | Löschen; bei mehreren fragt AKUDIKO nach, welcher gemeint ist |
 | „Welche Erinnerungen habe ich?“, „Lösche die Erinnerung an die Pizza“, „Lösche alle Erinnerungen“ | Vorlesen und Löschen der eigenen Erinnerungen |
 
 Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Die Bestätigung nennt immer, worauf AKUDIKO wirklich wartet, z. B. „sobald Haustür auf Geöffnet wechselt“. Stimmt das nicht, die Erinnerung löschen und das Gerät genauer benennen.
@@ -304,7 +306,14 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.6.2
+### Auf 0.7.0
+
+1. **Integration:** in HACS aktualisieren und Home Assistant neu starten.
+2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+
+Die neuen Designs `Vierkreis hell` und `Vierkreis dunkel` stehen danach zur Auswahl (Abschnitt 6). Kommt das Update von einer Version vor 0.6.2, zuerst den folgenden Absatz beachten.
+
+### Von einer Version vor 0.6.2
 
 1. Zuerst die Integration aktualisieren und Home Assistant neu starten.
 2. In jedem Geräteprofil den Abschnitt `packages:` ersetzen, siehe „Firmware von GitHub laden“ in Abschnitt 1. Name, Schlüssel und WLAN bleiben.
@@ -314,9 +323,7 @@ Vom Ordner `akudiko/` im ESPHome-Konfigurationsordner werden danach nur noch die
 
 Das Energiedashboard ist danach abfragbar (Abschnitt 20). Wer das nicht möchte, schaltet es in den AKUDIKO-Optionen unter **Energiedashboard** aus.
 
-### Ab 0.6.3
-
-Version 0.6.3 ändert nur die Integration, die Firmware bleibt bei 0.6.2.
+### Künftige Updates
 
 1. **Integration:** in HACS aktualisieren und Home Assistant neu starten. Dafür einmalig in HACS über das Menü oben rechts unter **Benutzerdefinierte Repositories** `https://github.com/grchb-82/akudiko` als Integration eintragen.
 2. **Firmware:** in ESPHome **Install → Wirelessly** drücken oder das Update in Home Assistant starten.
@@ -449,7 +456,7 @@ In der Ansicht „Über“ öffnet **MENÜ** (unten links) die Einstellungen. **
 | Sprachausgabe | −27 bis +12 dB in Schritten von 3 dB |
 | Wecker | 30–100 % |
 | Helligkeit | 10–100 %, im Night Mode dessen eigene Helligkeit |
-| Design | LCARS, Hell, Dunkel, LCARS VOY oder LCARS LD, siehe „Design“ |
+| Design | LCARS, Hell, Dunkel, LCARS VOY, LCARS LD, Vierkreis hell oder Vierkreis dunkel, siehe „Design“ |
 | Aktivierungswort | „Hey Akudiko“ (Vorgabe), „Computer“ oder beide |
 | Computer | Aussprache Deutsch, Englisch oder beide |
 | Schwelle Computer, Schwelle Akudiko | 20–95 %, siehe „Aktivierungswort“ |
@@ -528,6 +535,7 @@ Das blaue Feld links zeigt, wie viele Anker den Beacon empfangen, z. B. 4/6. Gef
 | `LCARS VOY` | Zwei Winkel, die sich oben treffen: Einer kommt von oben, einer von unten. In den bekannten warmen Farben |
 | `LCARS LD` | Dieselbe Anordnung in Blau |
 | `Reduktion hell`, `Reduktion dunkel` | Ohne Rahmen, in Grautönen und mit nur einer Signalfarbe |
+| `Vierkreis hell`, `Vierkreis dunkel` | Schwarz, Weiß und Rot mit einem Ring am Rand, der einen Wert zeigt |
 
 Die Auswahl steht am AKUDIKO unter **Über → MENÜ → DESIGN** und in Home Assistant als „AKUDIKO Design“. Sie gilt je AKUDIKO und bleibt nach einem Neustart erhalten. Eine Automation kann zum Beispiel abends auf „Reduktion dunkel“ wechseln. Der Night Mode zeichnet jedes Design in dunklem Rot auf Schwarz.
 
@@ -543,6 +551,18 @@ Die Auswahl steht am AKUDIKO unter **Über → MENÜ → DESIGN** und in Home As
 - Alle Tasten liegen an derselben Stelle wie bei `LCARS`.
 - Roter und gelber Alarm füllen das ganze Display. Amtliche Warnungen ab „Mittel“ erscheinen auf gelbem Grund.
 - Hoch- oder Runterwischen auf der Uhr wechselt hier zwischen Zeigern und großen Ziffern. Datum und Wecker stehen bei den Zeigern immer dort, wo sie nicht verdeckt werden.
+
+**Vierkreis:** Der Ring zeigt auf jeder Hauptansicht etwas anderes.
+
+| Ansicht | Ring | Bedienung |
+|---|---|---|
+| Uhr | Minuten, bei der Zeigeruhr Sekunden | Hoch- oder Runterwischen wechselt zwischen Ziffern und Zeigern |
+| Raumklima | Skala von 5 bis 30 °C: rot die Temperatur, weißer Punkt der Sollwert | Minus und Plus, dazwischen die Voreinstellung, unten AN/AUS |
+| Wecker | 24 Stunden: rot die Zeit bis zum Klingeln | Titel, Tage und Schalter antippen; auf Stunden oder Minuten wischen; HIER/BLE unten links |
+| Wetter | 12 Stunden: rot, wann es regnet | Unten tippen oder wischen wechselt die Ansicht |
+| Kalender | 12 Stunden: rot der laufende oder nächste Termin, weiß die folgenden | Unten tippen wechselt zu 7 Tagen, wischen blättert |
+| Lernplan | Anteil der erledigten Lernzeit | Unten tippen wechselt das Kind, wischen blättert |
+| Übrige Ansichten | Stelle der Ansicht in der Reihenfolge | Wie bei „Reduktion“ |
 
 ### Uhr-Ansichten
 
@@ -585,6 +605,7 @@ Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klin
 | Wecker Lautstaerke | 30–100 % | 80 % |
 | Anrufton Lautstaerke | 0–100 % | 70 % |
 | Warnton Lautstaerke | 0–100 % | 60 % |
+| AKUDIKO Gefecht Lautstaerke | 0–100 % | 35 % |
 | Alarm Gelb Lautstaerke | 30–100 % | 100 % |
 | Alarm Rot Lautstaerke | 50–100 % | 100 % |
 
@@ -857,7 +878,7 @@ type: custom:akudiko-location-card
 - **AKUDIKO Status:** alle AKUDIKOs und weiteren Anker mit Akku, Version, WLAN, Private Mode, Night Mode, nächstem Wecker und Alarm. „Update offen“ bedeutet, dass ein anderer AKUDIKO eine neuere Firmware hat. Administratoren öffnen mit einem Tippen das Gerät.
 - **AKUDIKO Ortung:** 3D-Ansicht, Deckliste und Karte mit Vergrößerung für Beacons, deren Ortsanzeige freigegeben ist. Administratoren sehen sie immer, weitere Benutzer nur, wenn sie in den Optionen „Dashboard-Karten“ ausgewählt sind. Die Integration prüft das bei jeder Abfrage.
 
-Beide Karten akzeptieren `title`. Die Schrift Antonio liegt der Integration bei (SIL Open Font License, siehe `frontend/OFL.txt`). Die Schrift Inter für das Design „Reduktion“ steht unter derselben Lizenz und wird beim Kompilieren von Google Fonts geladen.
+Beide Karten akzeptieren `title`. Die Schrift Antonio liegt der Integration bei (SIL Open Font License, siehe `frontend/OFL.txt`). Die Schriften Inter für das Design „Reduktion“ und Montserrat für „Vierkreis“ stehen unter derselben Lizenz und werden beim Kompilieren von Google Fonts geladen.
 
 ## 15. DODENA-Integrationen per Sprache
 
@@ -1035,3 +1056,26 @@ AKUDIKO beantwortet Fragen zu allem, was im Energiedashboard von Home Assistant 
 - Kosten einzelner Geräte kennt das Dashboard nicht.
 - Jeder an einem AKUDIKO kann fragen. Einzelgeräte in einem Privatquartier werden nur dort genannt, gesperrte Entitäten gar nicht; im Gesamtverbrauch sind sie enthalten.
 - Abschalten lässt sich das in den AKUDIKO-Optionen unter **Energiedashboard**.
+
+## 21. Zielerfassung
+
+„Zielerfassung!“ oder „Auf Gefechtsstation!“ startet ein kleines Spiel. Es gibt es nur in den Designs `LCARS`, `LCARS VOY` und `LCARS LD`. Jede Mission bringt einen anderen Gegner, der stärker ist als der letzte.
+
+| Gesagt | Am Display | Wirkung |
+|---|---|---|
+| „Phaser, Feuer!“ | PHASER | Trifft fast immer, richtet weniger an |
+| „Torpedo, Feuer!“ | TORPEDO | Richtet viel an, trifft seltener; die Zahl daneben ist der Vorrat |
+| „Schilde hoch!“, „Schilde runter!“ | SCHILD | Schützt, schwächt aber die Phaser |
+| „Ausweichen!“ | KURS | Der Gegner trifft in diesem Zug seltener |
+| „Weiter“, „Noch einmal“ | WEITER, NOCHMAL | Nächste Mission, nach einer Niederlage von vorn |
+| „Rückzug!“ | ENDE oder zur Seite wischen | Beendet das Spiel |
+
+- Während des Spiels hört AKUDIKO nach jeder Antwort ohne Aktivierungswort weiter zu. Tippen auf die Mitte öffnet das Mikrofon ebenfalls. Andere Befehle wie „Licht an“ funktionieren weiter.
+- Ist ein Sprachmodell ausgewählt, erzählt es das Geschehen. Treffer, Sieg und Niederlage berechnet AKUDIKO selbst. Schalten kann das Sprachmodell dabei nichts.
+- Der beste Punktestand wird je Person gespeichert; es zählt, wessen Beacon beim Start am nächsten ist.
+- Alarm, Wecker, Klingel und Anruf beenden das Spiel sofort, ebenso drei Minuten ohne Befehl. Im Night Mode startet es nicht.
+- Die Lautstärke der Effekte steht unter „AKUDIKO Gefecht Lautstaerke“.
+
+## 22. Der Name AKUDIKO
+
+AKUDIKO ist ein Kunstwort aus dem Griechischen: ακούω (akoúo, „hören“) und δεικ- (deik-, Wortstamm von „zeigen“).

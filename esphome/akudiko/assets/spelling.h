@@ -39,11 +39,11 @@ inline constexpr const char *words[] = {
     "Stunden", "suche", "System", "Systemalarm", "Szene", "Sätze", "Tag", "Tage", "teils", "Temperatur", "Termin",
     "Termine", "Test", "testen", "Thermostat", "tippen", "täglich", "Uhr", "um", "unbekannt", "ungenau", "Unwetter",
     "Urlaub", "Verarbeitung", "verbinde", "Verbindung", "verbunden", "vergeben", "Vergleich", "Verlauf", "verloren",
-    "verstanden", "Verwaltung", "verzerren", "viele", "voll", "Vollbild", "von", "vor", "vorbei", "Voreinstellung",
-    "Vorschau", "war", "Warnung", "Warnungen", "warte", "warten", "Wecker", "weg", "weiter", "weitere", "wem",
-    "wenige", "Werte", "Wetter", "Wiedergabe", "windig", "wird", "Woche", "Wochentage", "Wolken", "wählen", "zeigen",
-    "Zeit", "ziehen", "Ziel", "zu", "Zugang", "zuhause", "zuletzt", "zur", "zurück", "ändern", "öffnen", "über",
-    "Übertragung",
+    "verstanden", "Verwaltung", "verzerren", "viele", "Vierkreis", "voll", "Vollbild", "von", "vor", "vorbei",
+    "Voreinstellung", "Vorschau", "war", "Warnung", "Warnungen", "warte", "warten", "Wecker", "weg", "weiter",
+    "weitere", "wem", "wenige", "Werte", "Wetter", "Wiedergabe", "windig", "wird", "Woche", "Wochentage", "Wolken",
+    "wählen", "zeigen", "Zeit", "ziehen", "Ziel", "zu", "Zugang", "zuhause", "zuletzt", "zur", "zurück", "ändern",
+    "öffnen", "über", "Übertragung",
 };
 
 // Next letter in capitals; "ß" counts as "SS". Works for ASCII and the German umlauts (UTF-8).

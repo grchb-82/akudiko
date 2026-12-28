@@ -20,6 +20,7 @@ class WeatherScreen : public Screen {
       heading("WETTER");
       return words(!s_.online ? "HA OFFLINE" : w_.message.empty() ? "WARTE AUF HA" : upper(w_.message));
     }
+    if (ringed) return ring_now();
     heading(name(w_.condition));
     if (twin_angles) return rows();
     icon(w_.condition, 76, 93, 14);
@@ -33,7 +34,7 @@ class WeatherScreen : public Screen {
  protected:
   // Without a frame the symbols are drawn in ink.
   const Color sun{reduced ? white : Color(255, 204, 102)}, cloud{reduced ? purple : Color(190, 190, 205)};
-  const Color water{reduced ? white : Color(120, 160, 255)}, bolt{reduced ? white : Color(255, 230, 60)};
+  const Color water{ringed ? signal_color : reduced ? white : Color(120, 160, 255)}, bolt{reduced ? white : Color(255, 230, 60)};
 
   static std::string degrees(const Temperature &temperature) {
     if (!temperature.valid) return "--°";
@@ -44,6 +45,27 @@ class WeatherScreen : public Screen {
       "KLARE NACHT", "BEWÖLKT", "UNWETTER", "NEBEL", "HAGEL", "GEWITTER", "GEWITTER, REGEN", "TEILS BEWÖLKT",
       "STARKREGEN", "REGEN", "SCHNEE", "SCHNEEREGEN", "SONNIG", "WINDIG", "WINDIG, WOLKEN", "UNBEKANNT"};
     return names[static_cast<int>(condition)];
+  }
+  // Within a ring, which is a dial with twelve hours for the rain.
+  void ring_now() {
+    ring_ground();
+    for (int i = 0; i < 12 && s_.time_valid; ++i)
+      if (rain_at((s_.hour + i) % 24) >= 0.05f) akudiko_ring::value(it_, (s_.hour + i) % 12 * 30 + 3, 24, signal_color);
+    const std::string warmth = degrees(w_.temperature);
+    Font *font = width(font_.digits, warmth) <= 84 ? font_.digits : font_.big;
+    icon(w_.condition, 82, 71, 25);
+    two_parts(font == font_.digits ? 91 : 86, font, warmth, "", 0, 119, false);
+    centred(119, font_.value, color_->value, name(w_.condition));
+    for (size_t i = 0; i < w_.hours.size(); ++i) {
+      const auto &hour = w_.hours[i];
+      const int x = size / 2 + (int(i) - 2) * 30;
+      const float rain = rain_at(hour.hour);
+      const int height = rain >= 0.05f ? 7 + int(std::min(3.0f, rain) * 4) : 7;
+      text(x, 139, font_.label, color_->detail, TextAlign::BASELINE_CENTER, format("%02d", hour.hour));
+      akudiko_smooth::box(it_, x - 3, 162 - height, 7, height, 3, rain >= 0.05f ? water : color_->bar_off, ground);
+      text(x, 179, font_.label, color_->value, TextAlign::BASELINE_CENTER, degrees(hour.temperature));
+    }
+    centred(201, font_.label, color_->detail, "Morgen " + degrees(w_.high) + " / " + degrees(w_.low));
   }
   // With two angles: now and the next hours, one row each.
   void rows() {

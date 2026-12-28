@@ -1,8 +1,8 @@
-# feat: switch lamps by name, remember the last actions, and fewer misunderstandings
+# feat: Vierkreis designs, a battle in the LCARS designs, and timers by voice
 
-- Say that an AKUDIKO needs a newer firmware if it does not know a page yet
-- Ask what to show if a sentence ends after "Zeige mir"
-- Understand a misheard "Dann wird …" as the question "Wann wird …"
-- Assign entity IDs that the language model writes with umlauts to the right entity
-- Answer "Was hast du als letztes geschaltet?" and "Was habe ich als letztes gefragt?" for every AKUDIKO
-- Switch a lamp by its name or alias without the language model, for example "Stehlampe an"
+- Name the timer that was deleted instead of an unknown reminder
+- Answer whether a timer is running and how long it still takes, and stop timers by voice
+- Answer questions about the meaning and the origin of AKUDIKO without the language model
+- Add the designs "Vierkreis hell" and "Vierkreis dunkel" with a ring that shows a value on every main view
+- Add a small game for the three LCARS designs, controlled by voice or touch, with sounds and best scores
+- Add the logo of the integration

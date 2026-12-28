@@ -101,12 +101,12 @@ class SettingsScreen : public Screen {
       words(akudiko_settings::design_names[v_.design]);
       return hint("ÄNDERN: NÄCHSTES");
     }
-    int y = 92;
+    int y = 90;
     for (const char *name : akudiko_settings::design_names) {
       const bool chosen = name == akudiko_settings::design_names[v_.design];
-      disc(left + 8, y - 6, chosen ? 6.5f : 3.5f, chosen ? signal_color : color_->bar_off);
-      text(left + 26, y, font_.value, chosen ? color_->value : color_->detail, TextAlign::BASELINE_LEFT, name);
-      y += 22;
+      disc(left + 8, y - 5, chosen ? 5.5f : 3, chosen ? signal_color : color_->bar_off);
+      text(left + 24, y, font_.label, chosen ? color_->value : color_->detail, TextAlign::BASELINE_LEFT, name);
+      y += 17;
     }
   }
   void screen() {

@@ -38,6 +38,13 @@ class DoorbellScreen : public Screen {
 
   // Without a picture, or until the first one has arrived.
   void ringing(bool camera) {
+    if (ringed) {
+      ring_ground();
+      akudiko_ring::value(it_, camera ? int(s_.now_ms / 500 % 6) * 60 : 0, camera ? 120 : 360, signal_color);
+      akudiko_ring::sign(it_, size / 2, 88, 90, 15, signal_color);
+      centred(160, font_.title, color_->value, "HAUSTÜR");
+      return centred(182, font_.label, color_->detail, camera ? "BILD KOMMT" : "KEIN BILD");
+    }
     frame(standard_palette, "HAUSTÜR", clock(), "OK");
     heading("KLINGEL");
     words("ES KLINGELT");
@@ -46,7 +53,8 @@ class DoorbellScreen : public Screen {
   }
   // The label lies on the picture of the camera.
   void picture_label() {
-    constexpr Box box{78, 206, 84, 22};
+    if (ringed) akudiko_ring::arc(it_, 0, 360, signal_color, signal_color, akudiko_ring::path, 10);
+    const Box box{78, ringed ? 188 : 206, 84, 22};
     akudiko_smooth::box(it_, box.x, box.y, box.width, box.height, 11, ground, ground);
     text(box.x + box.width / 2, box.y + (box.height + font_.label->get_capheight()) / 2, font_.label,
          reduced ? white : color_->primary, TextAlign::BASELINE_CENTER, "HAUSTÜR");

@@ -31,6 +31,7 @@ class CalendarScreen : public Screen {
     const bool today = p_.day() == 0;
     const auto events = today ? akudiko_calendar::upcoming(day, minute()) : day.events;
     const int count = int(events.size()), page = p_.page(count);
+    if (ringed && !events.empty()) return ring_agenda(day, events, page, today);
     head(events.empty() ? clock() : format("%d/%d", page + 1, p_.count(count)), std::to_string(count).c_str(),
          p_.from_week() ? "ZURÜCK" : "HEUTE");
     heading(!today ? long_weekday(day.weekday) : twin_angles ? "KALENDER" : "HEUTE",
@@ -50,6 +51,31 @@ class CalendarScreen : public Screen {
       entry(78 + row * 37, event, running,
             running ? offline : event.whole_day() ? color_->secondary : next ? color_->primary : color_->accent);
     }
+  }
+  // Within a ring, which is a dial with twelve hours for the appointments that are still to come.
+  void ring_agenda(const akudiko_calendar::Day &day, const std::vector<akudiko_calendar::Event> &events, int page, bool today) {
+    using akudiko_calendar::events_on_page;
+    const int count = int(events.size());
+    ring_ground();
+    int next = -1;
+    for (int i = 0; i < count && today; ++i) {
+      if (events[i].whole_day()) continue;
+      if (next < 0 || events[i].running(minute())) next = i;
+      if (events[i].running(minute())) break;
+    }
+    for (int i = count - 1; i >= 0 && today; --i) {
+      const auto &event = events[i];
+      const int from = std::max(event.from, minute()), to = std::min(event.to, minute() + 720);
+      if (event.whole_day() || from >= minute() + 720) continue;
+      akudiko_ring::value(it_, from % 720 / 2.0f, std::max(4, to - from) / 2.0f, i == next ? signal_color : akudiko_ring::colours.mark);
+    }
+    centred(52, font_.value, color_->value, today ? "HEUTE" : spelled(long_weekday(day.weekday)) + ", " + day.date);
+    for (int i = page * events_on_page; i < count && i < (page + 1) * events_on_page; ++i) {
+      const auto &event = events[i];
+      ring_row(i % events_on_page, event.whole_day() ? "TAG" : time(event.from), event.title,
+               note(event, today && event.running(minute())), i == next);
+    }
+    ring_pages(page, p_.count(count));
   }
   // With two angles: what is running now is marked, otherwise the next appointment.
   void rows(const std::vector<akudiko_calendar::Event> &events, int page, bool today) {

@@ -10,6 +10,7 @@ from .alarms import STATUS_NAME as ALARM_STATUS, Alarms
 from .alert_question import AlertQuestion
 from .anchors import Anchors, distance
 from .authorization import Authorizations
+from .battle import Battles
 from .beacons import IBEACON, IPHONE, decode_measurements, encode_list, ibeacon_payload
 from .calls import Calls
 from .cameras import Cameras
@@ -99,6 +100,7 @@ class Management:
         self.phones = Phones(self)
         self.doorbell = Doorbell(self)
         self.cameras = Cameras(self)
+        self.battles = Battles(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -115,6 +117,7 @@ class Management:
         self.wake_word.clear()
         self.doorbell.clear()
         self.cameras.clear()
+        self.battles.clear()
         self.filter_comparison.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()

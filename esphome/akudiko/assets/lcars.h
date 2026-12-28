@@ -31,6 +31,8 @@ struct Palette {
 inline Color ground(0, 0, 0);
 // Views without a frame, and the only colour that stands out in them, see skin.h.
 inline bool reduced{false};
+// These views with a ring at the edge, see ring.h.
+inline bool ringed{false};
 inline Color signal_color(255, 153, 102);
 // The night mode exchanges these colours, see night.h.
 inline Color white(255, 255, 255), offline(255, 85, 68), inactive(110, 100, 130);
@@ -111,7 +113,8 @@ struct ClimateFields { Box minus, plus, power, preset; };
 inline const ClimateFields &climate_fields() {
   static constexpr ClimateFields usual{climate_minus, climate_plus, climate_power, climate_preset};
   static constexpr ClimateFields twin{{58, 150, 46, 40}, {174, 150, 46, 40}, days_button, mode_button};
-  return twin_angles ? twin : usual;
+  static constexpr ClimateFields ring{{41, 148, 50, 50}, {149, 148, 50, 50}, {60, 198, 120, 42}, {92, 148, 56, 50}};
+  return twin_angles ? twin : ringed ? ring : usual;
 }
 
 inline void draw_angle(Display &it, const Palette &color, Color accent) {

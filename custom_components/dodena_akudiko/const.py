@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.6.3"  # as in manifest.json
+VERSION = "0.7.0"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -68,6 +68,10 @@ REPOSITORY = "grchb-82/akudiko"             # on GitHub; the firmware is loaded 
 MEANINGS_OPTION = "meanings"          # helper -> what "on" and "off" mean and which of them is "done"
 PHONE_KEYS_NAME = "AKUDIKO iPhone Schluessel"
 DOORBELL_NAME = "AKUDIKO Klingel"
+BATTLE_NAME = "AKUDIKO Gefecht"
+BATTLE_KEYS_NAME = "AKUDIKO Gefecht Taste"
+BATTLE_KEYS = frozenset({"phaser", "torpedo", "shields", "evade", "next"})
+DESIGN_NAME = "AKUDIKO Design"
 CAMERA_VIEW_NAME = "AKUDIKO Kamera Ansicht"
 CAMERA_TARGET_NAME = "AKUDIKO Kamera Ziel"
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence

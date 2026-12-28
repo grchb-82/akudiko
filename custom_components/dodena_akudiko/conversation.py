@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import voice_log
+from .about_itself import about_itself
 from .calendar_sentences import calendar_question, entered
 from .cover_sentences import cover_command
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR
@@ -193,8 +194,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         return result
 
     def expects_answer(self, pod: str | None, speech: str | None) -> bool:
-        """The device listens again after every question of AKUDIKO."""
-        return speech == REQUIRED or (speech or "").rstrip().endswith("?") or any(
+        """The device listens again after every question of AKUDIKO, and as long as a battle is running."""
+        return self.coordinator.management.battles.running(pod) or speech == REQUIRED or (speech or "").rstrip().endswith("?") or any(
             question.pending(pod) and question.question in (speech or "") for question in self.confirmations())
 
     async def show_reason(self, pod: str | None, notice: str) -> bool:
@@ -222,8 +223,12 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return self.done(pod)
             if (start := alert_command(user_input.text)) is not None:
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
+            if (reply := await self.coordinator.management.battles.answer(pod, user_input.text)) is not None:
+                return reply
             if order := message_order(user_input.text, self.coordinator.management.messages.recipient):
                 return await self.pass_on(pod, order)
+            if (reply := about_itself(user_input.text)) is not None:
+                return reply
             if asked := recent_question(user_input.text):
                 return self.coordinator.management.recent.answer(pod, asked)
             if shows_nothing(user_input.text):
@@ -398,6 +403,10 @@ class AkudikoAgent(conversation.ConversationEntity):
             return await reminders.list(pod)
         if order.operation == "delete":
             return await reminders.delete(pod, order.about, order.everything)
+        if order.operation == "timers":
+            return await reminders.timers(pod)
+        if order.operation == "stop timer":
+            return await reminders.stop_timer(pod, order.everything)
         return await reminders.add(pod, order.about, order.due)
 
     async def pass_on(self, pod: str, order: MessageOrder) -> str | None:

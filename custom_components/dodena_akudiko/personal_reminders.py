@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from .conditions import CHANGE, STATE, Conditions
 from .const import DOMAIN
-from .dodena.values import listing, moment, plain, words
+from .dodena.values import duration, listing, moment, plain, words
 from .greeting import TITLES
 from .refusal import Refusal
 
@@ -32,6 +32,8 @@ SHOWN = timedelta(minutes=10)          # on the display after the announcement
 UNHEARD = 60.0                         # seconds without reception until the asked device speaks
 ATTEMPTS = 3
 OVER = "Diese Uhrzeit ist schon vorbei."
+NO_TIMER = "Es läuft kein Timer."
+MOST_NAMED = 5                         # in one sentence
 
 
 def store(hass) -> Store:
@@ -111,13 +113,53 @@ class PersonalReminders:
 
     async def delete(self, pod: str, about: str, everything: bool = False) -> str:
         own, wanted = await self.own(pod), words(about)
-        found = own if everything else [item for item in own if all(word in self.line(item).casefold() for word in wanted)]
+        found = own if everything else [item for item in own if all(word in self.searched(item) for word in wanted)]
         if not found:
             return "Diese Erinnerung finde ich nicht." if own else "Du hast keine offenen Erinnerungen."
         if len(found) > 1 and not everything:
-            return f"Welche davon? {listing([self.line(item) for item in found[:5]], 'oder')}."
+            return f"Welche davon? {listing([self.line(item) for item in found[:MOST_NAMED]], 'oder')}."
+        return await self.dropped(found)
+
+    async def dropped(self, found: list[dict]) -> str:
+        """Forget reminders and say which ones they were."""
         await self.forget({item["id"] for item in found})
-        return "Gelöscht." if len(found) == 1 else f"{len(found)} Erinnerungen gelöscht."
+        lines = [self.line(item) for item in found]
+        if len(found) == 1:
+            return f"{lines[0]} gelöscht." if self.is_timer(found[0]) else f"Gelöscht: Erinnerung {lines[0]}."
+        return f"Gelöscht: {'; '.join(lines)}." if len(found) <= MOST_NAMED else f"{len(found)} Erinnerungen gelöscht."
+
+    # Timers: reminders at a time that name nothing
+
+    @staticmethod
+    def is_timer(item: dict) -> bool:
+        return item["due"] is not None and not item["about"]
+
+    async def running(self, pod: str) -> list[dict]:
+        return [item for item in await self.own(pod) if self.is_timer(item) and item["ready"] is None]
+
+    async def timers(self, pod: str) -> str:
+        """How long the timers still run."""
+        now, found = dt_util.now(), await self.running(pod)
+        if not found:
+            others = [self.line(item) for item in await self.own(pod)]
+            return f"{NO_TIMER[:-1]}, aber eine Erinnerung ist offen: {others[0]}." if len(others) == 1 else NO_TIMER
+        lines = [self.remaining(datetime.fromisoformat(item["due"]), now) for item in found[:MOST_NAMED]]
+        return f"Der Timer läuft {lines[0]}." if len(found) == 1 else f"Es laufen {len(found)} Timer: {'; '.join(lines)}."
+
+    @staticmethod
+    def remaining(due: datetime, now: datetime) -> str:
+        """For example "noch 19 Minuten, bis 12:06 Uhr"."""
+        seconds = max(0, round((due - now).total_seconds()))
+        rest = f"{seconds} Sekunden" if seconds < 60 else duration(seconds / 60)
+        return f"noch {rest}, bis {moment(due).removeprefix('heute um ')}"
+
+    async def stop_timer(self, pod: str, everything: bool) -> str:
+        found = await self.running(pod)
+        if not found:
+            return NO_TIMER
+        if len(found) > 1 and not everything:
+            return f"Welchen davon? {listing([self.line(item) for item in found[:MOST_NAMED]], 'oder')}?"
+        return await self.dropped(found)
 
     async def forget(self, ids: set[str]) -> None:
         self.items = [item for item in self.items if item["id"] not in ids]
@@ -142,10 +184,17 @@ class PersonalReminders:
         return f"Ich erinnere dich {when}{f' {before}' if before else ''}{after}."
 
     def line(self, item: dict) -> str:
-        """Short description, for example "um 18:00 Uhr an die Pizza"."""
+        """Short description, for example "heute um 18:00 Uhr an die Pizza" or "Timer für 12:06 Uhr"."""
+        if self.is_timer(item):
+            return f"Timer für {moment(datetime.fromisoformat(item['due'])).removeprefix('heute um ')}"
         when = (f"sobald {self.conditions.clause(item['condition'])}" if item["condition"] is not None
                 else moment(datetime.fromisoformat(item["due"])))
         return f"{when} {item['about']}".strip()
+
+    def searched(self, item: dict) -> str:
+        """Everything a reminder can be called when somebody wants to delete it."""
+        when = f" {moment(datetime.fromisoformat(item['due']))}" if item["due"] else ""
+        return f"{self.line(item)}{when}".casefold()
 
     def announcement(self, item: dict, now: datetime) -> str:
         ready = datetime.fromisoformat(item["ready"])

@@ -35,10 +35,26 @@ LIST = re.compile(r"(?:welche|was für) erinnerungen (?:habe ich|gibt es|sind)(?
 DELETE_ALL = re.compile(r"(?:lösche?|streiche?|entferne?) (?:alle|meine|alle meine) erinnerungen", re.IGNORECASE)
 DELETE = re.compile(r"(?:lösche?|streiche?|entferne?) (?:die|meine) erinnerung(?: (?:ans?|daran,?) (?P<about>.+))?", re.IGNORECASE)
 
+# A timer is a reminder that names nothing.
+THE_TIMER = r"(?:ein|einen|der|den|mein|meinen|dein|unser|irgendein)(?: (?:laufende[rn]?|aktuelle[rn]?|aktive[rn]?))? timer"
+STILL = r"(?: (?:noch|gerade|denn|eigentlich|schon))*"
+TIMERS = re.compile(
+    rf"(?:ist|läuft){STILL} {THE_TIMER}{STILL}(?: (?:aktiv|an|gestellt|eingestellt|gesetzt|am laufen))?|"
+    rf"(?:hab|habe|haben) (?:ich|wir){STILL} {THE_TIMER}(?: (?:gestellt|laufen|eingestellt|gesetzt|an))?|"
+    rf"(?:laufen|sind|gibt es){STILL} (?:timer|{THE_TIMER})(?: (?:aktiv|an|gestellt))?|"
+    r"welche timer (?:laufen|sind|gibt es|habe ich)(?: (?:noch|gerade|aktiv|an|gestellt))*|"
+    rf"wie (?:lange|viel zeit)(?: (?:läuft|geht|dauert|hat|braucht|ist))?{STILL}(?: {THE_TIMER}| auf dem timer)?{STILL}"
+    r"(?<=timer)(?: noch)?|"
+    rf"(?:wann|um wie viel uhr) (?:ist|klingelt|endet|läuft){STILL} {THE_TIMER}(?: (?:um|ab|fertig|abgelaufen|zu ende))?", re.IGNORECASE)
+STOP_TIMER = re.compile(
+    rf"(?:lösche?|stoppe?|beende|deaktiviere?|entferne?|streiche?|storniere) (?P<which>(?:alle|die) timer|{THE_TIMER})|"
+    rf"(?:schalte?|mache?|stelle?|brich|breche) (?P<other>(?:alle|die) timer|{THE_TIMER}) (?:aus|ab)|"
+    r"(?P<short>alle )?timer (?:aus|ab|stopp?|stoppen|löschen|beenden|abbrechen|ausschalten|ausmachen|deaktivieren)", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class Order:
-    operation: str                  # "add", "list" or "delete"
+    operation: str                  # "add", "list", "delete", "timers" or "stop timer"
     about: str = ""                 # as spoken, e.g. "an die Pizza"; for "delete" the words to look for
     due: datetime | None = None
     everything: bool = False
@@ -82,6 +98,10 @@ def reminder_order(text: str, now: datetime) -> Order | None:
     sentence = spoken(text)
     if LIST.fullmatch(sentence):
         return Order("list")
+    if TIMERS.fullmatch(sentence):
+        return Order("timers")
+    if match := STOP_TIMER.fullmatch(sentence):
+        return Order("stop timer", everything=any((part or "").casefold().startswith(("alle", "die ")) for part in match.groups()))
     if DELETE_ALL.fullmatch(sentence):
         return Order("delete", everything=True)
     if match := DELETE.fullmatch(sentence):
