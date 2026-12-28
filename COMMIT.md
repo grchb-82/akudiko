@@ -1,9 +1,5 @@
-# feat: radio with its own page, voice control and levels that follow the sound
+# fix: speak an answer only once and tell the car from the battery of the house
 
-- Let the alarm clock and house alerts end a sound that has been playing for more than 20 seconds, so that it can no longer hold them back
-- Add a player "Radio" with its own volume and the lowest priority in the mixer
-- Mute the radio during talks, announcements, tones and calls, end it at an alarm, and keep the wake word active while it plays
-- Add the page "Radio" in all designs, with stations, volume and levels that follow the sound
-- Offer the stations of Radio Browser whose names contain the search terms from the options, and let each device choose one term
-- Play, stop and change stations by voice and through the language model
-- Start a station again when its stream breaks off
+- Hold back "Dazu habe ich keine Daten." until it is certain that the language model does not look again
+- Keep questions about the charge of a car, a wallbox or another device away from the energy dashboard
+- Give points in time and dates to the language model in local time

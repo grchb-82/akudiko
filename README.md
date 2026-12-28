@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.7.3**
-- Home Assistant custom integration: **0.7.3**
+- Home Assistant custom integration: **0.7.4**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -306,9 +306,9 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.3
+### Auf 0.7.4
 
-1. **Integration:** in HACS aktualisieren und Home Assistant neu starten.
+1. **Integration:** in HACS aktualisieren und Home Assistant neu starten. Wer schon 0.7.3 hat, ist damit fertig.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 
 Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.

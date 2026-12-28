@@ -11,7 +11,9 @@ from .periods import InvalidPeriod, named_day
 
 PROMPT_ENERGY = (
     " For the consumption or the costs of electricity, gas and water, for solar energy, the battery of the house and the feed-in "
-    "call akudiko_energy without akudiko_list. It calculates everything itself; never calculate or estimate such figures."
+    "call akudiko_energy without akudiko_list. It calculates everything itself; never calculate or estimate such figures. "
+    "It knows nothing about the charge or the charging time of a car, a wallbox, a phone or another device; these are entities of "
+    "akudiko_list."
 )
 DAY = "YYYY-MM-DD"
 
@@ -20,7 +22,8 @@ class EnergyTool(PeriodTool):
     name = "akudiko_energy"
     description = (
         "Energy dashboard of the house. value: amount for consumption or yield, cost for the costs, top for the largest consumers, now "
-        "for the present power or the charge of the battery. topic electricity is the whole consumption, grid only what was bought. "
+        "for the present power or the charge of the battery. topic battery is only the storage battery of the house, never that of a car. "
+        "topic electricity is the whole consumption, grid only what was bought. "
         "Set device only if the user named a single device. To compare two periods give compare_first_day and compare_last_day."
     )
     parameters = vol.Schema({

@@ -20,6 +20,7 @@ from .calendar_sentences import calendar_question, entered
 from .cover_sentences import cover_command
 from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR
 from .dodena.sentences import confirmed, declined
+from .held_answer import HeldAnswer
 from .light_sentences import light_setting, wrong_light
 from .light_settings import STEP, LightSetting
 from .message_sentences import MessageOrder, message_order
@@ -111,7 +112,10 @@ class AkudikoAgent(conversation.ConversationEntity):
         answer = await self.own_answer(user_input)
         if answer is None:
             if self.model:
-                return await self.model_answer(user_input)
+                with HeldAnswer(chat_log) as held:
+                    result = await self.model_answer(user_input)
+                    held.release(result.response.speech.get("plain", {}).get("speech"))
+                return result
             answer = "In AKUDIKO ist kein Sprachmodell ausgewählt."
         if self.registered(pod):
             management.scope.note(pod, user_input.text, answer)

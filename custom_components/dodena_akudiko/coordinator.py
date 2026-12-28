@@ -18,7 +18,7 @@ from .const import (
     LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, RADIO_KEYS, RADIO_KEYS_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
 from .device_actions import action
-from .dodena.values import duration, plain
+from .dodena.values import duration, plain, readable
 from .light_settings import LightSetting
 from .policy import (Denied, Target, authorize, hvac_mode, number, option, origin_area, temperature, valid_entity_id,
                      without_room)
@@ -30,6 +30,7 @@ _LOGGER = logging.getLogger(__name__)
 WHOLE_HOUSE = "whole house"
 OLD_FIRMWARE = "firmware too old"
 MOST_ENTITIES, MOST_OTHERS = 120, 10       # in one list for the language model
+TIMES = frozenset({"timestamp", "date"})    # Home Assistant keeps them in UTC; the model gets the local time
 ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
 # Events of a device that are handled, with their types
 EVENTS = {
@@ -223,6 +224,8 @@ class Coordinator:
                 item["state"] = meaning
             elif state.domain == "binary_sensor":
                 item["state"] = self.management.personal_reminders.conditions.shown(state, state.state)
+            elif state.attributes.get("device_class") in TIMES:
+                item["state"] = readable(state)
             if entity_id in self.light_switches:
                 item["used_as"] = "light"
             if aliases := scope.titles(entity)[1:]:
@@ -256,7 +259,8 @@ class Coordinator:
     def get_state(self, pod_id: str | None, entity_id: str) -> dict:
         state = self.require(pod_id, entity_id, write=False)
         # Do not expose arbitrary attributes or nested entity membership.
-        result = {"entity_id": entity_id, "state": self.management.meanings.of(entity_id) or state.state}
+        value = readable(state) if state.attributes.get("device_class") in TIMES else state.state
+        result = {"entity_id": entity_id, "state": self.management.meanings.of(entity_id) or value}
         for key in ("temperature", "current_temperature", "unit_of_measurement", "brightness", "options", "min", "max", "step",
                     "current_position", "percentage", "volume_level", "source", "source_list", "media_title", "media_artist"):
             if key in state.attributes:
