@@ -20,8 +20,10 @@ UNITS = {"min": ("Minute", "Minuten"), "h": ("Stunde", "Stunden"), "d": ("Tag", 
          "ml": ("Milliliter",) * 2, "mL": ("Milliliter",) * 2, "W": ("Watt",) * 2, "kWh": ("Kilowattstunden",) * 2,
          "pcs": ("Stück",) * 2, "Stk.": ("Stück",) * 2, "Stk": ("Stück",) * 2, "m": ("Meter",) * 2, "km": ("Kilometer",) * 2,
          "bpm": ("Schläge pro Minute",) * 2, "Pkt.": ("Punkt", "Punkte"), "ms": ("Millisekunden",) * 2,
-         "steps": ("Schritt", "Schritte"), "kcal": ("Kilokalorien",) * 2}
+         "steps": ("Schritt", "Schritte"), "kcal": ("Kilokalorien",) * 2,
+         "kW": ("Kilowatt",) * 2, "Wh": ("Wattstunden",) * 2, "V": ("Volt",) * 2, "A": ("Ampere",) * 2}
 LARGER = {"g": "kg", "ml": "L", "mL": "L", "m": "km"}      # from 1000 on
+SMALLER = {"kW": "W"}                                      # below 1
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,8 @@ def amount(value: object, unit: str | None, digits: int = 1) -> str:
     size = number(value) or 0.0
     if unit in LARGER and abs(size) >= 1000:
         size, unit = size / 1000, LARGER[unit]
+    elif unit in SMALLER and 0 < abs(size) < 1:
+        size, unit, digits = size * 1000, SMALLER[unit], 0
     text = spoken_number(size, digits)
     if not unit:
         return text

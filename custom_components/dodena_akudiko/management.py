@@ -33,6 +33,7 @@ from .messages import Messages
 from .movement import Movement
 from .named_helpers import NamedHelpers
 from .named_lamps import NamedLamps
+from .named_sensors import NamedSensors
 from .nina import Nina
 from .outcome import Outcomes
 from .own_volume import OwnVolume
@@ -86,6 +87,7 @@ class Management:
         self.meanings = Meanings(self)
         self.named_helpers = NamedHelpers(self)
         self.named_lamps = NamedLamps(self)
+        self.named_sensors = NamedSensors(self)
         self.recent = RecentActions(self)
         self.own_volume = OwnVolume(self)
         self.dodena = Dodena(self)

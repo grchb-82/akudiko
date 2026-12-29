@@ -37,6 +37,7 @@ OUT = ("stat_energy_from", "stat_energy_to_home", "stat_energy_to_grid")        
 INTO = ("stat_energy_to", "stat_energy_from_grid", "stat_energy_from_solar")
 UNITS = {"energy": "kWh", "volume": "m³"}
 CURRENCY = {"EUR": "Euro", "CHF": "Franken", "USD": "Dollar", "GBP": "Pfund"}
+NO_LEVEL = "Der Ladestand der Batterie ist im Energiedashboard nicht eingetragen."
 NOT_SET_UP = Refusal("In Home Assistant ist kein Energiedashboard eingerichtet.", "NICHT EINGERICHTET")
 SWITCHED_OFF = Refusal("Das Energiedashboard ist in AKUDIKO nicht freigegeben.", "NICHT FREIGEGEBEN")
 
@@ -107,7 +108,7 @@ class Energy:
             if (reply := self.present(question.topic, sources, device)) is not None:
                 return reply
             if device is None and question.topic == BATTERY:
-                return "Der Ladestand der Batterie ist im Energiedashboard nicht eingetragen."
+                return NO_LEVEL
             question = replace(question, kind=AMOUNT)
         if question.span is None:
             question = replace(question, span=day(dt_util.now().date(), "heute"))
@@ -234,6 +235,10 @@ class Energy:
         # The name with the fewest further words is the closest one.
         found = [device for device, length in best.items() if length == min(best.values())]
         return found[0] if len(found) == 1 else None
+
+    async def knows(self, pod: str, question: Question) -> bool:
+        """Whether a named device is entered in the dashboard with what was asked; the charge of a device never is."""
+        return question.topic != BATTERY and self.device(pod, await self.setup(), question) is not None
 
     def name(self, statistic: str) -> str:
         state = self.c.hass.states.get(statistic) if valid_entity_id(statistic) else None

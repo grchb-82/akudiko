@@ -1,11 +1,15 @@
-# DODENA AKUDIKO — Integration 0.7.4
+# DODENA AKUDIKO — Integration 0.7.5
+
+## New
+- **Sensors by name.** AKUDIKO tells the present value of a sensor directly if the sentence contains its name or an alias: "Aktuelle Ladeleistung der Wallbox" is answered with "Ladeleistung Wallbox: 7,4 Kilowatt."
 
 ## Fixed
-- **Answers are spoken only once.** "Dazu habe ich keine Daten." was spoken twice, or even before the right answer, when AKUDIKO looked a second time in the released entities.
-- **A car is not the battery of the house.** Questions such as "Wann ist das Auto vollgeladen?" no longer go to the energy dashboard but to the released entities.
-- **Points in time in local time.** The language model received them in UTC, so that an answer could be an hour or two off.
+- **Short questions are understood.** Sentences without a question word, such as "Aktuelle Ladeleistung der Wallbox.", were answered with "NICHT VERSTANDEN".
+- **The reason instead of "Dazu habe ich keine Daten."** If a named sensor has no area or is not released, AKUDIKO says so.
+- **Devices outside the energy dashboard.** Questions about a car or a wallbox no longer end there; the language model is sent to the released entities.
+- **Units as words.** Kilowatts, watt-hours, volts and amperes are spoken in full, and less than one kilowatt in watts.
 
 ## Upgrade notes
 Update the integration and restart Home Assistant. Firmware 0.7.3 stays installed.
 
-For questions about a car, its device needs an area that is released in the options of AKUDIKO, and its sensors have to be released as well.
+Enter the everyday name of a sensor as an alias in Home Assistant if its own name says little. The sensor needs a released area, and its type has to be released in the options of AKUDIKO.

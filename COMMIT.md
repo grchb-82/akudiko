@@ -1,5 +1,7 @@
-# fix: speak an answer only once and tell the car from the battery of the house
+# fix: answer questions about a sensor by its name or alias
 
-- Hold back "Dazu habe ich keine Daten." until it is certain that the language model does not look again
-- Keep questions about the charge of a car, a wallbox or another device away from the energy dashboard
-- Give points in time and dates to the language model in local time
+- Speak numbers and points in time of a sensor directly, for example "Aktuelle Ladeleistung der Wallbox"
+- Say why a named sensor cannot be read instead of "Dazu habe ich keine Daten."
+- Send the language model to the released entities if a device is not in the energy dashboard
+- Treat sentences such as "Aktuelle ..." as questions
+- Speak kilowatts, watt-hours, volts and amperes as words

@@ -1,11 +1,13 @@
 """Tool of the language model for the energy dashboard."""
 from datetime import timedelta
+import re
 
 import probatio as vol
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 
-from .energy_sentences import AMOUNT, KINDS, TOPICS, Question, Span, day
+from .energy import NO_LEVEL
+from .energy_sentences import AMOUNT, BATTERY, KINDS, TOPICS, Question, Span, day
 from .knowledge_tools import PeriodTool
 from .periods import InvalidPeriod, named_day
 
@@ -16,6 +18,9 @@ PROMPT_ENERGY = (
     "akudiko_list."
 )
 DAY = "YYYY-MM-DD"
+# The storage battery of the house is no single device, whatever the model calls it.
+HOUSE_BATTERY = re.compile(r"(?:(?:haus|heim|strom|solar|pv|energie)[ -]?)?(?:batterie|speicher|akku)|house battery|battery")
+LOOK_IN_LIST = "Its values are entities. Call akudiko_list now and answer from there."
 
 
 class EnergyTool(PeriodTool):
@@ -40,8 +45,16 @@ class EnergyTool(PeriodTool):
     async def read(self, pod, args):
         span = self.span(args.get("first_day"), args.get("last_day")) if args.get("first_day") else None
         against = self.span(args["compare_first_day"], args.get("compare_last_day")) if args.get("compare_first_day") else None
-        return {"say": await self.coordinator.management.energy.ask(
-            pod, Question(args["topic"], args.get("value", AMOUNT), span, against, args.get("device") or ""))}
+        energy, device = self.coordinator.management.energy, args.get("device") or ""
+        if args["topic"] == BATTERY and HOUSE_BATTERY.fullmatch(device.strip().casefold()):
+            device = ""
+        question = Question(args["topic"], args.get("value", AMOUNT), span, against, device)
+        if question.device and energy.released and not await energy.knows(pod, question):
+            return {"result": "this device is not in the energy dashboard", "hint": LOOK_IN_LIST}
+        answer = await energy.ask(pod, question)
+        if answer == NO_LEVEL:
+            return {"result": NO_LEVEL, "hint": f"If the user asked about a car or another device: {LOOK_IN_LIST}"}
+        return {"say": answer}
 
     @staticmethod
     def span(first: str, last: str | None) -> Span:

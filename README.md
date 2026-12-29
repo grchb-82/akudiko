@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.7.3**
-- Home Assistant custom integration: **0.7.4**
+- Home Assistant custom integration: **0.7.5**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -84,6 +84,15 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 AKUDIKO kennt nur den jetzigen Wert. Fragen nach morgen oder gestern beantwortet das Sprachmodell.
 
  Soll ein Helfer auch nicht gelesen werden, ihn sperren. Ausnahme beim Ändern: Ein Schalter oder eine Steckdose, als Licht angezeigt („Als anderen Gerätetyp anzeigen“), gehört zu seinem Gerät und wird wie eine Lampe behandelt.
+
+**Messwerte mit Namen:** Auch Zahlen und Zeitpunkte eines Sensors nennt AKUDIKO direkt, wenn der Satz seinen Namen oder einen Alias enthält und nach dem jetzigen Wert fragt. Heißt ein Sensor nur „Total power“, trägt man den Alltagsnamen als Alias ein:
+
+| Sensor | Gesagt | Antwort |
+|---|---|---|
+| „Total power“ mit Alias „Ladeleistung Wallbox“ | „Aktuelle Ladeleistung der Wallbox“ | „Ladeleistung Wallbox: 7,4 Kilowatt.“ |
+| „Auto Reichweite (mit Klima)“ | „Wie hoch ist die Reichweite vom Auto?“ | „Auto Reichweite (mit Klima): 143 Kilometer.“ |
+
+Mindestens zwei Wörter des Namens müssen vorkommen oder der ganze Name. Passen zwei oder drei Sensoren gleich gut, nennt AKUDIKO alle. Nötig sind ein freigegebener Bereich und die Freigabe des Gerätetyps `sensor`; fehlt etwas davon, sagt AKUDIKO, was es ist.
 
 **Bedeutung von An und Aus:** Bei manchen Helfern sagt „an“ nichts aus, z. B. bei einer Tablette, die noch genommen werden muss. In den AKUDIKO-Optionen **Bedeutung von An und Aus** die Entität wählen und beide Zustände beschreiben:
 
@@ -306,7 +315,7 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.4
+### Auf 0.7.5
 
 1. **Integration:** in HACS aktualisieren und Home Assistant neu starten. Wer schon 0.7.3 hat, ist damit fertig.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.

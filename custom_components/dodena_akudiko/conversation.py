@@ -29,7 +29,7 @@ from .own_volume import volume_command
 from .places import plain
 from .policy import Denied
 from .recent_actions import recent_question
-from .refusal import NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
+from .refusal import NO_DATA, NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
 from .reminder_sentences import Order, reminder_order
 from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command,
                         nearly_red_alert, ringing_command, shows_nothing, well_heard)
@@ -177,6 +177,8 @@ class AkudikoAgent(conversation.ConversationEntity):
             elif asked := management.calendar.asked(pod) or management.dodena.inventory.asked(pod) or management.meanings.asked(pod):
                 # Asked in these words, whatever the model made of them: only then a yes has a clear meaning.
                 answer, notice = asked, ""
+            elif answer in (NO_DATA, UNCLEAR) and (reason := management.named_sensors.problem(pod, user_input.text)):
+                answer, notice = reason, ""
             if answer == UNCLEAR:
                 notice = NOT_UNDERSTOOD_NOTICE
                 answer = DENIED if await self.show_reason(pod, notice) else NOT_UNDERSTOOD
@@ -277,6 +279,8 @@ class AkudikoAgent(conversation.ConversationEntity):
             if (reply := await self.coordinator.management.dodena.answer(pod, user_input.text)) is not None:
                 return self.done(pod) if reply == CONFIRMED else reply
             if (reply := await self.coordinator.management.energy.answer(pod, user_input.text)) is not None:
+                return reply
+            if (reply := self.coordinator.management.named_sensors.answer(pod, user_input.text)) is not None:
                 return reply
             if question := calendar_question(user_input.text, dt_util.now().date()):
                 return await self.coordinator.management.calendar.answer(pod, question)
