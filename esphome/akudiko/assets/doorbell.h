@@ -7,7 +7,7 @@
 // rings. Recognition is in doorbell_sound.h; drawing and network are elsewhere.
 namespace akudiko_doorbell {
 
-// Needs 17 KB in the external memory, but only if the doorbell is used.
+// Needs 35 KB in the external memory, but only if the doorbell is used.
 struct Hearing {
   Ear ear;
   Listener listener;
@@ -100,21 +100,34 @@ class Visitor {
   bool shown() const { return shown_; }
   bool fetching() const { return waiting_; }
   bool has_camera() const { return camera_; }
+  // No camera was chosen in the options of the integration.
+  bool without_camera() const { return without_camera_; }
   // nullptr until the first picture has arrived.
   uint8_t *picture() { return received_ ? picture_.data() : nullptr; }
 
   // "seconds,camera" from the integration.
   void begin(const std::string &info, uint32_t now) {
+    if (closed_ && now - closed_at_ < peace_ms) return;
     int seconds = 0, camera = 0;
     if (std::sscanf(info.c_str(), "%d,%d", &seconds, &camera) != 2 || seconds < 5 || seconds > 300) return;
     end();
     duration_ = uint32_t(seconds) * 1000;
-    camera_ = camera == 1 && picture_.reserve(picture_size);
+    without_camera_ = camera != 1;
+    camera_ = !without_camera_ && picture_.reserve(picture_size);
     // The camera needs some seconds until its first picture.
     until_ = now + duration_ + (camera_ ? 10000 : 0);
     next_ = now;
     shown_ = true;
+    closed_ = false;
   }
+  // Touched: whoever has seen it wants to be left alone for a while.
+  void dismiss(uint32_t now) {
+    end();
+    closed_ = true;
+    closed_at_ = now;
+  }
+  // Somebody at this device wants to see the picture.
+  void welcome() { closed_ = false; }
   void end() {
     shown_ = received_ = false;
     number_ = 0;
@@ -126,7 +139,7 @@ class Visitor {
     bool changed = false;
     if (waiting_) {
       const int answer = hw.answer();
-      if (answer == 0) return false;
+      if (answer == 0) return expired(now);
       waiting_ = false;
       next_ = now + (answer > 0 ? 0 : 500);
       if (answer > 0 && shown_ && camera_) {
@@ -139,10 +152,7 @@ class Visitor {
       hw.release();
     }
     if (!shown_) return changed;
-    if (int32_t(now - until_) >= 0) {
-      end();
-      return true;
-    }
+    if (expired(now)) return true;
     if (camera_ && int32_t(now - next_) >= 0) {
       waiting_ = hw.request(number_);
       if (!waiting_) next_ = now + 200;
@@ -151,9 +161,18 @@ class Visitor {
   }
 
  private:
+  static constexpr uint32_t peace_ms = 60000;
+
+  // Also ends the view while a picture is on its way.
+  bool expired(uint32_t now) {
+    if (!shown_ || int32_t(now - until_) < 0) return false;
+    end();
+    return true;
+  }
+
   akudiko_transfer::Buffer picture_;
-  bool shown_{false}, camera_{false}, received_{false}, waiting_{false};
-  uint32_t duration_{0}, until_{0}, next_{0};
+  bool shown_{false}, camera_{false}, without_camera_{false}, received_{false}, waiting_{false}, closed_{false};
+  uint32_t duration_{0}, until_{0}, next_{0}, closed_at_{0};
   uint8_t number_{0};
 };
 inline Visitor visitor;

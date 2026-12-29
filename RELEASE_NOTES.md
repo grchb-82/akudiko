@@ -1,15 +1,15 @@
-# DODENA AKUDIKO — Integration 0.7.5
-
-## New
-- **Sensors by name.** AKUDIKO tells the present value of a sensor directly if the sentence contains its name or an alias: "Aktuelle Ladeleistung der Wallbox" is answered with "Ladeleistung Wallbox: 7,4 Kilowatt."
+# DODENA AKUDIKO 0.7.6
 
 ## Fixed
-- **Short questions are understood.** Sentences without a question word, such as "Aktuelle Ladeleistung der Wallbox.", were answered with "NICHT VERSTANDEN".
-- **The reason instead of "Dazu habe ich keine Daten."** If a named sensor has no area or is not released, AKUDIKO says so.
-- **Devices outside the energy dashboard.** Questions about a car or a wallbox no longer end there; the language model is sent to the released entities.
-- **Units as words.** Kilowatts, watt-hours, volts and amperes are spoken in full, and less than one kilowatt in watts.
+- **No more constant "ES KLINGELT".** Three similar everyday sounds were enough to be learned as the doorbell, and AKUDIKO then heard it all the time. Learning now takes five rings, and a sound is only accepted if nothing else heard meanwhile resembles it.
+- **The view of the doorbell closes.** A sound that goes on counts only once. After a touch, the AKUDIKO shows no further ringing for one minute.
+- **A clear reason instead of "KEIN BILD".** If no camera is chosen in the options, the display says "KEINE KAMERA GEWÄHLT".
+
+## New
+- **Pause after too many rings.** If the sound is recognised more than four times in ten minutes, AKUDIKO ignores it for half an hour, and the page for learning shows "PAUSIERT".
 
 ## Upgrade notes
-Update the integration and restart Home Assistant. Firmware 0.7.3 stays installed.
-
-Enter the everyday name of a sensor as an alias in Home Assistant if its own name says little. The sensor needs a released area, and its type has to be released in the options of AKUDIKO.
+1. Update the integration and restart Home Assistant.
+2. Install the firmware on every AKUDIKO.
+3. Learn the sound of the doorbell again; the sound learned before is no longer used.
+4. Choose the camera in the options of AKUDIKO under "Haustürklingel" if the display asks for it.

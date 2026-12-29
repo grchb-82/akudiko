@@ -23,7 +23,7 @@ globals:
   - id: doorbell_store
     type: esphome::ESPPreferenceObject
     restore_value: false
-    initial_value: 'esphome::global_preferences->make_preference<akudiko_doorbell::Pattern>(0x4B4C4E47)'
+    initial_value: 'esphome::global_preferences->make_preference<akudiko_doorbell::Pattern>(0x4B4C4E48)'
 
 event:
   # "ring" for the learnt sound, "test" for the button on the page.
@@ -70,7 +70,10 @@ script:
           auto &session = akudiko_doorbell::session;
           if (button == 2) session.close();
           else if (session.phase() == Phase::start && button == 1) session.start(millis());
-          else if (session.phase() == Phase::start && button == 0) id(doorbell_event).trigger("test");
+          else if (session.phase() == Phase::start && button == 0) {
+            akudiko_doorbell::visitor.welcome();
+            id(doorbell_event).trigger("test");
+          }
       - component.update: screen
 
   # Somebody rings, announced by the integration.
@@ -98,7 +101,7 @@ script:
     mode: restart
     then:
       - lambda: |-
-          akudiko_doorbell::visitor.end();
+          akudiko_doorbell::visitor.dismiss(millis());
           id(visitor_found_dark) = false;
       - component.update: screen
 
@@ -148,9 +151,14 @@ interval:
                 hearing->listener.use(pattern);
                 if (!id(doorbell_store).save(&pattern) || !esphome::global_preferences->sync())
                   ESP_LOGW("akudiko", "The sound of the doorbell could not be stored");
-              } else if (hearing->listener.feed(step, id(doorbell_sensitivity).state)) {
-                ESP_LOGI("akudiko", "Doorbell recognised");
-                id(doorbell_event).trigger("ring");
+              } else {
+                const bool paused = hearing->listener.paused();
+                if (hearing->listener.feed(step, id(doorbell_sensitivity).state)) {
+                  ESP_LOGI("akudiko", "Doorbell recognised");
+                  id(doorbell_event).trigger("ring");
+                } else if (!paused && hearing->listener.paused()) {
+                  ESP_LOGW("akudiko", "The doorbell was recognised too often and is ignored for half an hour; learn its sound again");
+                }
               }
             }
           }

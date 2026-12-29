@@ -1,7 +1,7 @@
-# fix: answer questions about a sensor by its name or alias
+# fix: learn the doorbell reliably and stop constant false alarms
 
-- Speak numbers and points in time of a sensor directly, for example "Aktuelle Ladeleistung der Wallbox"
-- Say why a named sensor cannot be read instead of "Dazu habe ich keine Daten."
-- Send the language model to the released entities if a device is not in the energy dashboard
-- Treat sentences such as "Aktuelle ..." as questions
-- Speak kilowatts, watt-hours, volts and amperes as words
+- Learn from five rings, and only if no other sound resembles them
+- Compare tones instead of the overall spectrum, and leave pauses out of the comparison
+- Count a sound that goes on only once, and pause for half an hour after more than four rings in ten minutes
+- Do not show the doorbell again for a minute after it was closed by a touch
+- Say on the display if no camera is chosen

@@ -9,16 +9,18 @@ from __future__ import annotations
 import asyncio
 from functools import partial
 import io
+import logging
 
 from .camera_reader import START, CameraReader, ffmpeg_arguments, rgb565
 from .const import DOORBELL_NAME, DOORBELL_OPTION
 from .policy import Denied
 from .wake_word import COMPARISON, PHONE, PICTURE, SAMPLE
 
+_LOGGER = logging.getLogger(__name__)
 SIZE = 240                              # width and height of the display
 PICTURE_BYTES = SIZE * SIZE * 2         # RGB565, high byte first
 DEFAULTS = {"camera": "", "seconds": 30, "x": 50, "y": 50, "zoom": 100, "keep_open": False}
-AGAIN = 15.0                            # seconds in which further devices hear the same ringing
+AGAIN = 15.0                            # seconds without the sound until it is a new ringing
 RETRY = 30.0                            # seconds until a stream that shall stay open is opened again
 
 
@@ -73,13 +75,15 @@ class Doorbell(CameraReader):
             return
         now = self.clock()
         if not test:
-            if now - self.heard < AGAIN:
+            before, self.heard = self.heard, now
+            if now - before < AGAIN:
                 return
-            self.heard = now
         config = settings(self.c.options)
         self.until = max(self.until, now + config["seconds"] + START)
         if config["camera"]:
             self.open(config)
+        else:
+            _LOGGER.warning("Doorbell: no camera is chosen in the options of AKUDIKO")
         pods = [pod] if test else list(self.c.options.get("pods", {}))
         await asyncio.gather(*(self.show(target, config) for target in pods))
 

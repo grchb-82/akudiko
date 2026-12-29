@@ -8,19 +8,21 @@ class DoorbellScreen : public Screen {
  public:
   using Screen::Screen;
 
-  void draw(const akudiko_doorbell::Session &session, bool learnt) {
+  void draw(const akudiko_doorbell::Session &session, const akudiko_doorbell::Hearing *hearing) {
     using akudiko_doorbell::Phase;
+    constexpr int needed = akudiko_doorbell::Learner::needed;
+    const bool learnt = hearing && hearing->listener.ready(), paused = learnt && hearing->listener.paused();
     const Phase phase = session.phase();
     frame(phase == Phase::failed ? red_palette : standard_palette, "KLINGEL", clock(),
           phase == Phase::listen ? "ABBRUCH" : phase == Phase::finished ? "FERTIG" : "ZURÜCK");
     switch (phase) {
       case Phase::listen:
-        heading("KLINGELN", format("%d/%d", session.found(), akudiko_doorbell::Learner::needed));
+        heading("KLINGELN", format("%d/%d", session.found(), needed));
         words(session.found() == 0 ? "BITTE KLINGELN" : "NOCHMAL");
-        draw_bar(it_, *color_, session.found(), akudiko_doorbell::Learner::needed);
+        draw_bar(it_, *color_, session.found(), needed);
         return hint(!session.heard() ? "ICH HÖRE ZU" : session.matched() ? "GEHÖRT" : "KLANG WAR ANDERS");
       case Phase::finished:
-        heading("HAUSTÜR", "3/3");
+        heading("HAUSTÜR", format("%d/%d", needed, needed));
         words("GELERNT");
         draw_bar(it_, *color_, 10);
         return hint("ZUR PROBE KLINGELN");
@@ -31,25 +33,27 @@ class DoorbellScreen : public Screen {
       default:
         segment_labels("BILD", learnt ? "NEU" : "START");
         heading("HAUSTÜR");
-        words(learnt ? "GELERNT" : "NICHT GELERNT");
-        return hint("3 MAL KLINGELN");
+        words(paused ? "PAUSIERT" : learnt ? "GELERNT" : "NICHT GELERNT");
+        return hint(paused ? "ZU OFT ERKANNT" : format("%d MAL KLINGELN", needed));
     }
   }
 
   // Without a picture, or until the first one has arrived.
-  void ringing(bool camera) {
+  void ringing(const akudiko_doorbell::Visitor &visitor) {
+    const bool camera = visitor.has_camera();
+    const char *state = camera ? "BILD KOMMT" : visitor.without_camera() ? "KEINE KAMERA GEWÄHLT" : "KEIN BILD";
     if (ringed) {
       ring_ground();
       akudiko_ring::value(it_, camera ? int(s_.now_ms / 500 % 6) * 60 : 0, camera ? 120 : 360, signal_color);
       akudiko_ring::sign(it_, size / 2, 88, 90, 15, signal_color);
       centred(160, font_.title, color_->value, "HAUSTÜR");
-      return centred(182, font_.label, color_->detail, camera ? "BILD KOMMT" : "KEIN BILD");
+      return centred(182, font_.label, color_->detail, state);
     }
     frame(standard_palette, "HAUSTÜR", clock(), "OK");
     heading("KLINGEL");
     words("ES KLINGELT");
     draw_bar(it_, *color_, camera ? int(s_.now_ms / 500 % 10) + 1 : 10);
-    hint(camera ? "BILD KOMMT" : "KEIN BILD");
+    hint(state);
   }
   // The label lies on the picture of the camera.
   void picture_label() {

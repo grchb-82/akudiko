@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.3**
-- Home Assistant custom integration: **0.7.5**
+- ESPHome desktop firmware: **0.7.6**
+- Home Assistant custom integration: **0.7.6**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -315,10 +315,11 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.5
+### Auf 0.7.6
 
-1. **Integration:** in HACS aktualisieren und Home Assistant neu starten. Wer schon 0.7.3 hat, ist damit fertig.
+1. **Integration:** in HACS aktualisieren und Home Assistant neu starten.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+3. **Haustürklingel:** auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der bisher gelernte Klang gilt nicht mehr.
 
 Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.
 
@@ -997,7 +998,8 @@ Ein AKUDIKO kann den Klang der Haustürklingel lernen. Hört er sie, zeigen alle
 
 1. In den AKUDIKO-Optionen **Haustürklingel** öffnen, Kamera und Anzeigedauer (10 bis 120 Sekunden) wählen.
 2. An einem AKUDIKO, der die Klingel gut hört, **Über → MENÜ → KLINGEL ANLERNEN → ÄNDERN** öffnen und **START** antippen.
-3. Dreimal klingeln, jeweils mit einer Pause von ein paar Sekunden. Zwischen zwei Klingelzeichen sind zwei Minuten Zeit. Stimmen oder die Tür dazwischen stören nicht: Es zählt, was sich dreimal gleich wiederholt.
+3. Fünfmal klingeln, jeweils mit einer Pause von ein paar Sekunden. Zwischen zwei Klingelzeichen sind zwei Minuten Zeit. Stimmen oder die Tür dazwischen stören nicht: Es zählt, was sich fünfmal gleich wiederholt und keinem anderen Geräusch ähnelt.
+   Zeigt das Display nach dem Klingeln **KLANG WAR ANDERS**, ohne dass der Zähler steigt, ist die Klingel dort zu leise. Dann einen näheren AKUDIKO nehmen.
 4. Die Anzeige **GELERNT** abwarten und zur Probe noch einmal klingeln.
 
 Sind mehrere AKUDIKOs in Hörweite, den Klang an zweien anlernen. Es genügt, wenn ihn einer erkennt.
@@ -1007,9 +1009,10 @@ Sind mehrere AKUDIKOs in Hörweite, den Klang an zweien anlernen. Es genügt, we
 ### Verhalten
 
 - Zuerst erscheint **ES KLINGELT**, das Bild folgt, sobald die Kamera liefert. Bei Kameras, die ihren Videostrom erst öffnen müssen, dauert das einige Sekunden. **Videostrom offen halten** verkürzt das, belastet aber Home Assistant und die Kamera dauerhaft.
-- Das Bild wird bis zu viermal je Sekunde erneuert, je nach Kamera und WLAN auch seltener. Antippen schließt es an diesem AKUDIKO.
+- Das Bild wird bis zu viermal je Sekunde erneuert, je nach Kamera und WLAN auch seltener. Antippen schließt es an diesem AKUDIKO; er zeigt dann eine Minute lang kein weiteres Klingeln an.
 - Im Night Mode bleibt das Display unverändert. Alarm, klingelnder Wecker, Anruf und Sprachdialog haben Vorrang.
-- Hat die Kamera keinen nutzbaren Videostrom, holt AKUDIKO einzelne Bilder. Ohne Kamera erscheint nur der Hinweis.
+- Hat die Kamera keinen nutzbaren Videostrom, holt AKUDIKO einzelne Bilder. Ohne Kamera in den Optionen erscheint nur **ES KLINGELT** mit **KEINE KAMERA GEWÄHLT**.
+- Erkennt ein AKUDIKO den Klang mehr als viermal in zehn Minuten, ist es wahrscheinlich nicht die Klingel. Er überhört ihn dann eine halbe Stunde, und die Seite zum Anlernen zeigt **PAUSIERT**. Dann neu anlernen oder die Empfindlichkeit senken.
 
 Erkannt wird die Klingel nur, solange das Mikrofon läuft, also bei eingeschaltetem Aktivierungswort. Im Private Mode, während eines Anrufs und während der AKUDIKO selbst spricht, hört er sie nicht.
 

@@ -25,14 +25,23 @@ struct Step {
     return std::all_of(shape.begin(), shape.end(), [](uint8_t value) { return value == 0; });
   }
 };
-// 0 for the same spectrum, 1 for nothing in common.
+// 0 for the same spectrum, 1 for nothing in common. What is alike in all bands does not count:
+// rustling and voices would resemble each other, although they have no tone in common.
 inline float distance(const Step &a, const Step &b) {
-  int product = 0, energy = 0;
+  int product = 0, sum_a = 0, sum_b = 0;
   for (size_t i = 0; i < bands; ++i) {
     product += int(a.shape[i]) * b.shape[i];
-    energy += a.shape[i] + b.shape[i];
+    sum_a += a.shape[i];
+    sum_b += b.shape[i];
   }
-  return energy == 0 ? 0.0f : std::max(0.0f, 1.0f - float(product) / (255.0f * 255.0f));
+  if (sum_a == 0 || sum_b == 0) return sum_a == sum_b ? 0.0f : 1.0f;
+  constexpr float square = 255.0f * 255.0f;
+  const float spread_a = square - float(sum_a) * sum_a / bands, spread_b = square - float(sum_b) * sum_b / bands;
+  if (spread_a < 0.05f * square || spread_b < 0.05f * square) return 1.0f;
+  return std::clamp(1.0f - (float(product) - float(sum_a) * sum_b / bands) / std::sqrt(spread_a * spread_b), 0.0f, 1.0f);
+}
+inline size_t loud_steps(const Step *steps, size_t length) {
+  return std::count_if(steps, steps + length, [](const Step &step) { return !step.quiet(); });
 }
 
 // ---- Spectrum ----------------------------------------------------------------------
@@ -162,6 +171,8 @@ class Matcher {
   void use(const Step *steps, size_t length) {
     steps_ = steps;
     length_ = length;
+    // Pauses always resemble each other and must not make a pattern look alike.
+    loud_ = std::max<size_t>(1, loud_steps(steps, length));
     time_ = 0;
     for (auto &column : columns_) column.fill({far, 0});
   }
@@ -183,7 +194,7 @@ class Matcher {
     }
     const Path &end = now[length_ - 1];
     const float duration = float(time_ - end.begin + 1) / float(length_);
-    return end.cost < far && duration > 0.6f && duration < 1.9f ? end.cost / float(length_) : far;
+    return end.cost < far && duration > 0.6f && duration < 1.9f ? end.cost / float(loud_) : far;
   }
   static constexpr float far = 1e6f;
 
@@ -195,19 +206,26 @@ class Matcher {
     uint32_t begin;
   };
   const Step *steps_{nullptr};
-  size_t length_{0};
+  size_t length_{0}, loud_{1};
   uint32_t time_{0};
   std::array<std::array<Path, longest>, depth> columns_{};
 };
 
 // ---- Learning ------------------------------------------------------------------------
-// Collects sounds until three of them are the same. Voices or a closing door in between
-// are no problem: they are not repeated in the same way.
+// Collects sounds until five of them are the same and nothing else resembles them. Voices or a
+// closing door in between are no problem: they are not repeated in the same way.
 class Learner {
  public:
-  static constexpr int needed = 3;
+  static constexpr int needed = 5;
 
-  void reset() { *this = Learner(); }
+  // Not by assigning a new object, which would be too large for the stack.
+  void reset() {
+    sound_.length = 0;
+    count_ = 0;
+    pattern_.length = 0;
+    pause_ = found_ = heard_ = 0;
+    ready_ = false;
+  }
   int found() const { return found_; }
   // Sounds since the start, also those that do not count.
   int heard() const { return heard_; }
@@ -218,59 +236,87 @@ class Learner {
     if (done()) return;
     const bool quiet = step.quiet();
     pause_ = quiet ? pause_ + 1 : 0;
-    if (sound_.empty()) {
+    if (sound_.length == 0) {
       // Of a sound that is too long only the beginning counts, the rest is skipped.
       if (quiet) ready_ = ready_ || pause_ >= 4;
-      else if (ready_) sound_.push_back(step);
+      else if (ready_) sound_.steps[sound_.length++] = step;
       return;
     }
-    sound_.push_back(step);
-    if (pause_ < 8 && sound_.size() < longest) return;
+    sound_.steps[sound_.length++] = step;
+    if (pause_ < 8 && sound_.length < longest) return;
     ready_ = pause_ >= 4;
-    while (sound_.back().quiet()) sound_.pop_back();
-    if (sound_.size() >= 4) examine();
-    sound_.clear();
+    while (sound_.steps[sound_.length - 1].quiet()) --sound_.length;
+    // Clicks and single syllables are too short to be told apart.
+    if (loud_steps(sound_.steps.data(), sound_.length) >= shortest) examine();
+    sound_.length = 0;
   }
 
  private:
-  static constexpr float same = 0.22f;
-  static constexpr size_t most = 6;  // sounds that are remembered
+  static constexpr size_t shortest = 6;    // loud steps, 0.4 s
+  static constexpr size_t most = 12;       // sounds that are remembered
+  static constexpr float same = 0.22f;     // distance up to which two sounds are the same
+  static constexpr float apart = 0.35f;    // least distance of all other sounds
+
+  struct Sound {
+    uint8_t length{0};
+    std::array<Step, longest> steps{};
+  };
 
   // Smallest distance at which one sound contains the other.
-  float compare(const std::vector<Step> &pattern, const std::vector<Step> &sound) {
-    matcher_.use(pattern.data(), pattern.size());
+  float compare(const Sound &pattern, const Sound &sound) {
+    matcher_.use(pattern.steps.data(), pattern.length);
     float best = Matcher::far;
-    for (const auto &step : sound) best = std::min(best, matcher_.feed(step));
+    for (size_t i = 0; i < sound.length; ++i) best = std::min(best, matcher_.feed(sound.steps[i]));
     return best;
   }
   void examine() {
     ++heard_;
-    if (sounds_.size() == most) sounds_.erase(sounds_.begin());
-    sounds_.push_back(sound_);
+    const size_t place = count_ < most ? count_++ : least_useful();
+    sounds_[place] = sound_;
+    for (size_t i = 0; i < count_; ++i)
+      distances_[i][place] = distances_[place][i] =
+          i == place ? 0.0f : std::max(compare(sounds_[i], sound_), compare(sound_, sounds_[i]));
     found_ = 1;
-    for (const auto &candidate : sounds_) {
-      int count = 0;
-      float worst = 0;
-      for (const auto &other : sounds_) {
-        const float apart = &candidate == &other ? 0.0f : std::max(compare(candidate, other), compare(other, candidate));
-        if (apart > same) continue;
-        ++count;
-        worst = std::max(worst, apart);
+    for (size_t i = 0; i < count_; ++i) {
+      int alike = 0;
+      float worst = 0, stranger = 1.0f;
+      for (size_t j = 0; j < count_; ++j) {
+        if (distances_[i][j] <= same) {
+          ++alike;
+          worst = std::max(worst, distances_[i][j]);
+        } else {
+          stranger = std::min(stranger, distances_[i][j]);
+        }
       }
-      if (count <= found_) continue;
-      found_ = count;
-      keep(candidate, worst);
+      if (alike <= found_ || stranger < apart) continue;
+      found_ = alike;
+      keep(sounds_[i], worst, stranger);
     }
   }
-  void keep(const std::vector<Step> &sound, float apart) {
-    pattern_ = {};
-    pattern_.length = uint8_t(sound.size());
-    std::copy(sound.begin(), sound.end(), pattern_.steps.begin());
-    pattern_.limit = uint8_t(std::lround(std::max(0.12f, std::min(0.28f, apart * 2.0f)) * 255.0f));
+  // The oldest sound among those with the fewest others that are the same.
+  size_t least_useful() const {
+    size_t result = 0;
+    int fewest = most + 1;
+    for (size_t i = 0; i < count_; ++i) {
+      const auto &row = distances_[i];
+      const int alike = std::count_if(row.begin(), row.begin() + count_, [](float value) { return value <= same; });
+      if (alike >= fewest) continue;
+      fewest = alike;
+      result = i;
+    }
+    return result;
+  }
+  void keep(const Sound &sound, float worst, float stranger) {
+    pattern_.length = sound.length;
+    pattern_.steps = sound.steps;
+    const float limit = std::min(std::clamp(worst * 1.6f, 0.14f, 0.28f), stranger * 0.7f);
+    pattern_.limit = uint8_t(std::lround(limit * 255.0f));
   }
 
-  std::vector<Step> sound_;
-  std::vector<std::vector<Step>> sounds_;
+  Sound sound_;
+  std::array<Sound, most> sounds_{};
+  std::array<std::array<float, most>, most> distances_{};
+  size_t count_{0};
   Matcher matcher_;
   Pattern pattern_;
   int pause_{0}, found_{0}, heard_{0};
@@ -283,25 +329,37 @@ class Listener {
   void use(const Pattern &pattern) {
     pattern_ = pattern;
     if (pattern_.valid()) matcher_.use(pattern_.steps.data(), pattern_.length);
-    rest_ = 0;
+    rest_ = recent_ = window_ = paused_ = 0;
   }
   bool ready() const { return pattern_.valid(); }
+  // Nobody rings that often, so it is another sound.
+  bool paused() const { return paused_ > 0; }
   // "sensitivity" from 0 to 100, 50 is neutral. True once for each ringing.
   bool feed(const Step &step, float sensitivity) {
     if (!ready()) return false;
-    const float apart = matcher_.feed(step);
-    if (rest_ > 0) {
-      --rest_;
+    const bool same = matcher_.feed(step) <= pattern_.limit / 255.0f * (0.5f + sensitivity / 100.0f);
+    if (paused_ > 0) --paused_;
+    if (window_ > 0 && --window_ == 0) recent_ = 0;
+    const bool rests = rest_ > 0;
+    if (rests) --rest_;
+    if (!same) return false;
+    // A sound that goes on counts only once.
+    rest_ = int(8.0f / step_seconds);
+    if (rests || paused_ > 0) return false;
+    if (recent_ == 0) window_ = int(600.0f / step_seconds);
+    if (++recent_ > most_rings) {
+      paused_ = int(1800.0f / step_seconds);
+      recent_ = window_ = 0;
       return false;
     }
-    if (apart > pattern_.limit / 255.0f * (0.5f + sensitivity / 100.0f)) return false;
-    rest_ = int(8.0f / step_seconds);
     return true;
   }
 
  private:
+  static constexpr int most_rings = 4;   // within ten minutes, then half an hour of rest
+
   Pattern pattern_;
   Matcher matcher_;
-  int rest_{0};
+  int rest_{0}, recent_{0}, window_{0}, paused_{0};
 };
 }  // namespace akudiko_doorbell

@@ -1041,7 +1041,7 @@ display:
           view_target.draw_pixels_at(0, 0, width, width, picture, esphome::display::COLOR_BITNESS_565, true);
           screen.picture_label();
         } else {
-          screen.ringing(akudiko_doorbell::visitor.has_camera());
+          screen.ringing(akudiko_doorbell::visitor);
         }
       } else if (akudiko_battle::game.active() && alert == 0 && !alarm.ringing && active != View::denied &&
                  active != View::authorization) {
@@ -1065,7 +1065,7 @@ display:
           akudiko_screens::PhoneScreen(view_target, fonts, state, akudiko_phone::session).draw();
         } else if (akudiko_doorbell::session.active()) {
           akudiko_screens::DoorbellScreen(view_target, fonts, state)
-              .draw(akudiko_doorbell::session, akudiko_doorbell::hearing && akudiko_doorbell::hearing->listener.ready());
+              .draw(akudiko_doorbell::session, akudiko_doorbell::hearing);
         } else if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
           values.wake_word = id(wake_words).current_option();
