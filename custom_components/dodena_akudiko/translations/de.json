@@ -131,7 +131,7 @@
       },
       "anchor": {
         "title": "Weiterer Anker",
-        "description": "ESPHome-Gerät wählen, das Beacons wie ein AKUDIKO misst, z. B. die DODENA Smart Scale ab Version 0.2.0.",
+        "description": "ESPHome-Gerät wählen, das Beacons wie ein AKUDIKO misst, z. B. DODENA ANGIRA oder DODENA ZIGARIA.",
         "data": {
           "device_id": "Gerät"
         }

@@ -28,6 +28,7 @@ from .refusal import Refusal, refusal
 
 _LOGGER = logging.getLogger(__name__)
 WHOLE_HOUSE = "whole house"
+SHORTEST_SCAN = 4.0            # seconds; no measurement arrives sooner after a device has connected
 OLD_FIRMWARE = "firmware too old"
 MOST_ENTITIES, MOST_OTHERS = 120, 10       # in one list for the language model
 TIMES = frozenset({"timestamp", "date"})    # Home Assistant keeps them in UTC; the model gets the local time
@@ -604,8 +605,12 @@ class Coordinator:
             _LOGGER.debug("AKUDIKO does not offer the climate notice")
 
     @callback
-    def measured(self, device_id: str, state) -> None:
-        self.management.record_station(device_id, state)
+    def measured(self, device_id: str, old, new) -> None:
+        # When it connects, a device repeats its last measurement, which may be hours old.
+        if old.state == "unavailable" or (
+                old.state == "unknown" and (new.last_updated - old.last_updated).total_seconds() < SHORTEST_SCAN):
+            return
+        self.management.record_station(device_id, new)
         self.management.presence.update()
         self.hass.async_create_task(self.management.location.update())
 
@@ -631,7 +636,7 @@ class Coordinator:
         original_name = getattr(entity, "original_name_unprefixed", None) or entity.original_name
         if pod_id in self.options.get("anchors", {}):
             if new.domain == "sensor" and original_name == MEASUREMENT_NAME:
-                self.measured(pod_id, new)
+                self.measured(pod_id, old, new)
             return
         if pod_id not in self.options.get("pods", {}):
             if (original_name == LOCATION_VIEW_NAME and new.state not in {"", "unknown", "unavailable"}
@@ -639,7 +644,7 @@ class Coordinator:
                 self.hass.async_create_task(self.management.location.explain(pod_id))
             return
         if new.domain == "sensor" and original_name == MEASUREMENT_NAME:
-            self.measured(pod_id, new)
+            self.measured(pod_id, old, new)
             return
         if new.domain == "sensor" and original_name == LOCATION_VIEW_NAME:
             self.hass.async_create_task(self.management.location.update())

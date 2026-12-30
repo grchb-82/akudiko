@@ -3,8 +3,8 @@
 An iPhone changes its Bluetooth address every few minutes. Whoever has its identity key (IRK)
 recognises the addresses nevertheless. A device gets the key by pairing with the phone once, on
 its page "iPhone anlernen", and hands it over here; from here all devices get it. The keys travel
-over the encrypted connection of wake_word.py only. They never appear in a state, a log or the
-diagnostics, and are never shown again.
+over the encrypted connection of wake_word.py, or sealed for one further anchor, see sealing.py.
+They never appear in a state, a log or the diagnostics, and are never shown again.
 """
 from __future__ import annotations
 
@@ -12,15 +12,20 @@ import base64
 import binascii
 from functools import partial
 import hashlib
+import logging
 import re
 import time
 
+from homeassistant.exceptions import HomeAssistantError
+
 from .beacons import IPHONE, MAX_BEACONS, beacon_ids
-from .const import DOMAIN, PHONE_KEYS_NAME
+from .const import ANCHOR_KEY_NAME, DOMAIN, PHONE_KEYS_ACTION, PHONE_KEYS_NAME
 from .crew import CAPTAIN, FIRST_OFFICER
 from .policy import Denied
+from .sealing import public_key, seal
 from .wake_word import KEYS, MAX_PERSONS, PHONE, TICKET, person_folder
 
+_LOGGER = logging.getLogger(__name__)
 KEY_SIZE = 16
 SESSION = 300.0            # seconds in which a device may hand over a key
 RETRY = 30.0               # seconds until the keys are offered again
@@ -79,12 +84,27 @@ class Phones:
             return
         version, now = hashlib.sha256(content).hexdigest()[:12], self.clock()
         for pod in self.c.options.get("pods", {}):
-            last = self.offered.get(pod)
-            if (not self.supported(pod) or self.m.state(pod, "sensor", PHONE_KEYS_NAME) in (version, "", "unknown", "unavailable")
-                    or last and last[0] == version and now - last[1] < RETRY or self.m.wake_word.expected(pod)):
-                continue
-            self.offered[pod] = version, now
-            await self.m.wake_word.invite(pod, KEYS, TICKET, f"{version},{len(content)}", data=content)
+            if self.due(pod, version, now) and not self.m.wake_word.expected(pod):
+                self.offered[pod] = version, now
+                await self.m.wake_word.invite(pod, KEYS, TICKET, f"{version},{len(content)}", data=content)
+        for anchor in self.c.options.get("anchors", {}):
+            recipient = public_key(self.m.state(anchor, "sensor", ANCHOR_KEY_NAME))
+            if recipient and self.due(anchor, version, now):
+                self.offered[anchor] = version, now
+                await self.send(anchor, version, seal(recipient, version, content))
+
+    def due(self, device: str, version: str, now: float) -> bool:
+        """Whether a device lacks the current keys and has not been offered them a moment ago."""
+        last = self.offered.get(device)
+        return (self.supported(device) and self.m.state(device, "sensor", PHONE_KEYS_NAME) not in (version, "", "unknown", "unavailable")
+                and not (last and last[0] == version and now - last[1] < RETRY))
+
+    async def send(self, anchor: str, version: str, sealed: str) -> None:
+        """A further anchor has no address for the connection of wake_word.py if it uses Thread."""
+        try:
+            await self.m.run_pod_action(anchor, PHONE_KEYS_ACTION, version=version, content=sealed)
+        except (Denied, HomeAssistantError, TimeoutError) as err:
+            _LOGGER.warning("Keys of iPhones: an anchor could not be reached: %s", type(err).__name__)
 
     # Registration
 

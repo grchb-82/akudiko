@@ -1,6 +1,6 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.6**
+- ESPHome desktop firmware: **0.7.7**
 - Home Assistant custom integration: **0.7.7**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
@@ -318,8 +318,9 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 ### Auf 0.7.7
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
-2. **Firmware:** aktuell ist 0.7.6. Wer sie schon hat, ist fertig. Sonst auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
-3. **Haustürklingel:** wurde sie vor 0.7.6 angelernt, auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der alte Klang gilt nicht mehr.
+2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+3. **ANGIRA und ZIGARIA:** ANGIRA 0.2.0 und ZIGARIA (früher SCALOS) 0.3.0 oder neuer installieren, damit diese Anker auch iPhones messen, siehe Abschnitt 9.
+4. **Haustürklingel:** wurde sie vor 0.7.6 angelernt, auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der alte Klang gilt nicht mehr.
 
 Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.
 
@@ -744,7 +745,7 @@ Die Entität „AKUDIKO Anker Status“ nennt den jeweils nächsten fehlenden Sc
 
 Jeder AKUDIKO misst alle 30 Sekunden für fünf Sekunden, bei geöffneter Ortungsansicht und kurz nach dem Start alle 10 Sekunden. Bei Sprach- oder Alarmaktivität wird die Messung unterbrochen; der Schalter „AKUDIKO Anker Messung“ schaltet sie ganz ab. Nicht registrierte BLE-Geräte werden weder gespeichert noch gemeldet. Nur aktuelle Messwerte werden zentral verarbeitet; die HA-Recorder-Konfiguration kann die Entitäten „AKUDIKO Anker Messwerte“ und „AKUDIKO Beacon Liste“ historisieren, bei Bedarf ausschließen.
 
-**Weitere ESPHome-Geräte als Anker:** Die DODENA Smart Scale misst ab Version 0.2.0 Beacons wie ein AKUDIKO. Das Gerät in Home Assistant hinzufügen, dann in AKUDIKO „Weiterer Anker (z. B. Waage)“ öffnen, das Gerät wählen und Bereich, Deck und bei Bedarf die gemessenen X/Y/Z-Koordinaten eintragen. Ein Bereich darf mehrere solche Anker und zusätzlich einen AKUDIKO enthalten. Der Anker erhält die Liste der registrierten Beacons und meldet nur deren Signalstärke. Er nimmt keine Sprachbefehle, Alarme oder Begrüßungen an. „Aktiv“ ausschalten entfernt ihn und löscht die Liste auf dem Gerät. Weicht die Entfernung am neuen Anker deutlich ab, die RSSI-Korrektur anpassen.
+**Weitere ESPHome-Geräte als Anker:** Ein Anker mit [DODENA ANGIRA](https://github.com/grchb-82/angira) und die Waage [DODENA ZIGARIA](https://github.com/grchb-82/scalos), früher SCALOS, messen Beacons wie ein AKUDIKO. Das Gerät in Home Assistant hinzufügen, dann in AKUDIKO „Weiterer Anker (z. B. Waage)“ öffnen, das Gerät wählen und Bereich, Deck und bei Bedarf die gemessenen X/Y/Z-Koordinaten eintragen. Ein Bereich darf mehrere solche Anker und zusätzlich einen AKUDIKO enthalten. Der Anker erhält die Liste der registrierten Beacons und meldet nur deren Signalstärke. Er nimmt keine Sprachbefehle, Alarme oder Begrüßungen an. „Aktiv“ ausschalten entfernt ihn und löscht die Liste auf dem Gerät. Weicht die Entfernung am neuen Anker deutlich ab, die RSSI-Korrektur anpassen.
 
 Für den **Raspberry Pi mit HAOS**: In HA Bluetooth aktivieren, dann in AKUDIKO „Raspberry Pi Anker“ den lokalen Adapter anhand seiner Bluetooth-Quelle auswählen, Bereich und gemessene X/Y/Z-Koordinaten eintragen. Das verwendet HA's per-Quell-Advertisement-API, keine zusätzliche ESPHome-Firmware auf dem Pi. Der Pi kann mehrere registrierte Beacon-Adressen sehen. Falls Adapter oder Quelle nicht verfügbar sind, gibt es keine Pi-Messwerte. Alle Anker benötigen Koordinaten im selben Bezugsrahmen in Metern.
 
@@ -768,7 +769,7 @@ Danach kann der Eintrag „AKUDIKO …“ auf dem iPhone mit „Dieses Gerät ig
 
 Nach einem Gerätewechsel oder wenn das iPhone gelöscht wurde, neu anlernen.
 
-Der neue Beacon heißt nach der Person, z. B. `anna-iphone`, und gehört ihr auch ohne Gerätetracker. Beide Antworten lassen sich im Beacon-Dialog ändern, dort stehen auch Kalibrierung und Wecker-Ziele. Wird die Seite ohne Antwort verlassen, bleibt der Gerätetracker aus, und die Anzeige des Orts richtet sich nach den bisherigen Beacons der Person. Wird die Einwilligung entfernt, löscht das den Schlüssel in Home Assistant und auf allen AKUDIKOs.
+Der neue Beacon heißt nach der Person, z. B. `anna-iphone`, und gehört ihr auch ohne Gerätetracker. Beide Antworten lassen sich im Beacon-Dialog ändern, dort stehen auch Kalibrierung und Wecker-Ziele. Wird die Seite ohne Antwort verlassen, bleibt der Gerätetracker aus, und die Anzeige des Orts richtet sich nach den bisherigen Beacons der Person. Wird die Einwilligung entfernt, löscht das den Schlüssel in Home Assistant und auf allen AKUDIKOs und Ankern.
 
 | Anzeige | Bedeutung |
 |---|---|
@@ -784,9 +785,9 @@ Während der Kopplung pausieren an diesem AKUDIKO das Aktivierungswort und die B
 
 **Schlüssel von Hand eingeben:** Wer den Schlüssel (IRK) schon hat, wählt im Beacon-Dialog „Neues iPhone mit Schlüssel (IRK) registrieren“. Möglich sind 32 Hexadezimalziffern oder die Base64-Form aus der Schlüsselbundverwaltung eines Macs.
 
-**Datenschutz:** Wer den Schlüssel kennt, kann das iPhone überall wiedererkennen. Er wird verschlüsselt übertragen, steht auf den AKUDIKOs nur im Arbeitsspeicher und erscheint weder auf dem Display noch in Protokollen, Entitäten oder Diagnosedaten. Home Assistant speichert ihn in seiner Konfiguration, also auch in dessen Sicherungen. Ein iPhone nur mit dem Einverständnis seines Besitzers anlernen.
+**Datenschutz:** Wer den Schlüssel kennt, kann das iPhone überall wiedererkennen. Er wird verschlüsselt übertragen, steht auf den AKUDIKOs und Ankern nur im Arbeitsspeicher und erscheint weder auf dem Display noch in Protokollen, Entitäten oder Diagnosedaten. Home Assistant speichert ihn in seiner Konfiguration, also auch in dessen Sicherungen. Ein iPhone nur mit dem Einverständnis seines Besitzers anlernen.
 
-iPhones werden von AKUDIKOs und vom Raspberry Pi gemessen, nicht von anderen ESPHome-Geräten wie der Waage.
+iPhones werden von AKUDIKOs, vom Raspberry Pi und von Ankern mit DODENA ANGIRA ab Version 0.2.0 oder DODENA ZIGARIA ab Version 0.3.0 gemessen. Diese Anker erhalten die Schlüssel von selbst, versiegelt für den einzelnen Anker. Mit älterer Firmware messen sie nur die übrigen Beacons.
 
 ### Ortungsansicht einrichten
 
@@ -921,7 +922,7 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 |---|---|---|
 | KATHARCH | „Wann wurde das Bad gewischt?“, „Reinige die Küche“, „Sauge das Bad“ | jeder |
 | Home Inventory ab 0.1.16 | „Wie viel Waschpulver ist noch da?“ | jeder |
-| SCALOS | „Wie viel Weichspüler ist noch da?“ | jeder |
+| ZIGARIA | „Wie viel Weichspüler ist noch da?“ | jeder |
 | MATHEMARCH | „Was muss Lukas heute lernen?“, „Was ist bei Lukas noch offen?“, „Welche Lernaufgaben sind noch offen?“, „Wie viele Vokabeln sind bei Lukas offen?“, „Führe die Lernplanung durch“ | jeder |
 | phase6 | Übungszeit und Übungstage, nur über das Sprachmodell; Kartenzahlen kommen aus MATHEMARCH | jeder |
 | Hot Water Heat Pump | „Ist noch genug warmes Wasser da?“ | jeder |

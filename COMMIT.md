@@ -1,8 +1,6 @@
-# feat: tell bus and train connections, edit rooms and anchors as lists
+# fix: let ANGIRA and ZIGARIA measure paired iPhones
 
-- Report the coordinates of the home zone on the beacon tracker, so that DB Info also finds its start at home
-- Keep the last place on the location card, faded and with its age
-- Answer "no data" instead of "not understood" when a clear question has no answer
-- Tell connections from DB Info by voice, with delays, cancellations and the time to leave
-- Search any other connection with Transitous (off by default)
-- Edit rooms and anchors as lists in the options, and fill them with the action `dodena_akudiko.set_plan`
+- Send the keys of iPhones to further anchors that support them, sealed for each anchor
+- Ignore the measurement that a device repeats when it connects, which may be hours old
+- Keep the interval of beacon scans, the denial and the notice of the room climate correct after 25 days without a restart
+- Find the detergent scale under its new name ZIGARIA, formerly SCALOS

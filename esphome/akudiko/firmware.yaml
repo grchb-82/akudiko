@@ -927,7 +927,8 @@ display:
       const bool online = id(ha_api).is_connected_with_state_subscription();
       const int alert = id(alert_level).current_option() == "Rot" ? 2 :
                         id(alert_level).current_option() == "Gelb" ? 1 : 0;
-      const bool denied = id(denied_until) && int32_t(id(denied_until)-ms)>0;
+      if (int32_t(id(denied_until)-ms)<=0) id(denied_until) = 0;
+      const bool denied = id(denied_until) != 0;
       const View active = view(id(screen_page), id(boot_animation_active), alert,
           alarm.ringing && !id(alert_talk_until), online && !id(authorization_status).state.empty() && ms-id(authorization_at)<5000U,
           denied, id(voice_phase), id(screen_page)==0 && id(connection_changed_ms) && ms-id(connection_changed_ms)<4000U);
@@ -996,7 +997,8 @@ display:
       state.climate_on = room.values().power == akudiko_room::Power::on;
       if (state.climate_ready && !room.values().presets.empty())
         state.climate_preset = room.values().preset.empty() ? "--" : akudiko_room::preset_name(room.values().preset);
-      if (int32_t(id(climate_notice_until) - ms) > 0) state.climate_notice = id(climate_notice).state;
+      if (int32_t(id(climate_notice_until) - ms) <= 0) id(climate_notice_until) = 0;
+      if (id(climate_notice_until)) state.climate_notice = id(climate_notice).state;
       akudiko_room::preset_menu.tick(ms);
       state.actual = room.values().actual();
       state.target = room.values().target;

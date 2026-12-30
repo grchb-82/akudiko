@@ -342,7 +342,7 @@ class Management:
             await self.sync_text(pod,BEACON_LIST_NAME,encode_list(beacons,self.phones.supported(pod)))
             await self.sync_text(pod,SUMMARY,self.anchor_summary(pod))
         for anchor in self.c.options.get("anchors",{}):
-            await self.sync_text(anchor,BEACON_LIST_NAME,encode_list(beacons))
+            await self.sync_text(anchor,BEACON_LIST_NAME,encode_list(beacons,self.phones.supported(anchor)))
 
     def offers(self,pod,domain,name):
         """Whether the firmware of a device has an entity; older versions lack the newest ones."""

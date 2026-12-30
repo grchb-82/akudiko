@@ -1,4 +1,4 @@
-"""DODENA SCALOS: what is left on the detergent scale."""
+"""DODENA ZIGARIA (formerly SCALOS): what is left on the detergent scale."""
 from __future__ import annotations
 
 from homeassistant.core import State
@@ -7,7 +7,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from .source import Source
 from .values import MISSING, amount, facts, number, plain, Value, words
 
-MODELS = {"scalos", "smart-scale"}       # project names of the firmware
+MODELS = {"zigaria", "scalos", "smart-scale"}       # project names of the firmware
 # End of the entity name after the product, longest first
 VALUES = ("Durchschnittliche Dosierung", "Nachbestellung erforderlich", "Verbleibende Waschgänge",
           "Behälter vorhanden", "Letzte Entnahme", "Füllstand", "Bestand", "Status")
@@ -15,7 +15,7 @@ VALUES = ("Durchschnittliche Dosierung", "Nachbestellung erforderlich", "Verblei
 
 class Scalos(Source):
     key = "scalos"
-    title = "DODENA SCALOS"
+    title = "DODENA ZIGARIA"
     topics = "detergent on the scale: amount left, remaining washes"
 
     def devices(self) -> set[str]:
