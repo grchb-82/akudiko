@@ -55,7 +55,6 @@ packages:
   night_mode: !include night_mode.yaml
   call: !include call.yaml
   alert_talk: !include alert_talk.yaml
-  conversation: !include conversation.yaml
   settings: !include settings.yaml
   design: !include design.yaml
   warnings: !include warnings.yaml
@@ -87,7 +86,6 @@ esphome:
     - assets/mic_test.h
     - assets/voice_feedback.h
     - assets/listen_cue.h
-    - assets/follow_up.h
     - assets/room_climate.h
     - assets/tone_level.h
     - assets/alarm_schedule.h
@@ -1040,13 +1038,8 @@ display:
                                      akudiko_call::speech.talking()).draw();
       } else if (visitor_shown) {
         akudiko_screens::DoorbellScreen screen(view_target, fonts, state);
-        if (auto *picture = akudiko_doorbell::visitor.picture()) {
-          constexpr int width = akudiko_doorbell::picture_width;
-          view_target.draw_pixels_at(0, 0, width, width, picture, esphome::display::COLOR_BITNESS_565, true);
-          screen.picture_label();
-        } else {
-          screen.ringing(akudiko_doorbell::visitor);
-        }
+        if (akudiko_doorbell::visitor.picture()) screen.picture(akudiko_doorbell::visitor);
+        else screen.ringing(akudiko_doorbell::visitor);
       } else if (akudiko_battle::game.active() && alert == 0 && !alarm.ringing && active != View::denied &&
                  active != View::authorization) {
         akudiko_screens::BattleScreen(view_target, fonts, state).draw(akudiko_battle::game);
@@ -1248,8 +1241,12 @@ touchscreen:
           if(id(ha_api).is_connected_with_state_subscription() && !id(authorization_status).state.empty() && millis()-id(authorization_at)<5000U) return;
           if(id(voice_phase)) {if(tap) id(toggle_assist).execute(); return;}
           if(id(denied_until) && int32_t(id(denied_until)-millis())>0) return;
-          // Any touch closes the picture of the door.
-          if(akudiko_doorbell::visitor.shown()) {id(dismiss_visitor).execute(); return;}
+          // A tap on the picture of the door changes its size, any other touch closes it.
+          if(akudiko_doorbell::visitor.shown()) {
+            if(tap && !akudiko_screens::DoorbellScreen::closes(akudiko_doorbell::visitor, y) && akudiko_doorbell::visitor.change(millis())) return;
+            id(dismiss_visitor).execute();
+            return;
+          }
           if(tap && id(screen_page)==0 && id(connection_changed_ms) && millis()-id(connection_changed_ms)<4000U) return;
           const auto set_alarm_minute = [](int minute) {
             const int slot = id(alarm_slot);
@@ -1634,17 +1631,13 @@ voice_assistant:
         condition:
           lambda: return akudiko_feedback::session.ensure_started();
         then:
-          # Neither a wake word nor a tap: the conversation goes on.
-          - lambda: akudiko_talk::follow_up.open(millis());
           - mixer_speaker.apply_ducking:
               id: assist_reply_speaker
               decibel_reduction: 0
               duration: 0s
   on_listening:
     # During the readiness tone the script start_assist_with_cue waits for its end.
-    - lambda: |-
-        if (!akudiko_cue::cue.sounding(millis())) id(voice_phase) = 1;
-        akudiko_talk::follow_up.listening(millis());
+    - lambda: if (!akudiko_cue::cue.sounding(millis())) id(voice_phase) = 1;
     - component.update: screen
     # Private mode: stop listening that was not started by a tap.
     - if:
@@ -1653,18 +1646,11 @@ voice_assistant:
         then:
           - lambda: akudiko_feedback::session.cancel();
           - voice_assistant.stop:
-  on_stt_vad_start:
-    - lambda: akudiko_talk::follow_up.spoken();
   on_stt_end:
     - script.execute: close_private_listening
     - lambda: id(voice_phase) = 2;
     - component.update: screen
   on_tts_start:
-    - lambda: |-
-        using akudiko_feedback::Failure;
-        if (akudiko_talk::follow_up.casual() && akudiko_feedback::session.reason() == akudiko_feedback::text_of(Failure::not_understood))
-          akudiko_feedback::session.cancel();
-        akudiko_talk::follow_up.answered(x, akudiko_battle::game.active());
     - if:
         condition:
           lambda: return akudiko_feedback::is_denied(x);
@@ -1674,6 +1660,8 @@ voice_assistant:
                 lambda: return akudiko_feedback::session.fail();
               then:
                 - script.execute: reject_assist_reply
+              else:
+                - script.execute: hush_assist_reply
           - voice_assistant.stop:
         else:
           - if:
@@ -1685,6 +1673,8 @@ voice_assistant:
                       lambda: return akudiko_feedback::session.confirm();
                     then:
                       - script.execute: confirm_assist_reply
+                    else:
+                      - script.execute: hush_assist_reply
                 - voice_assistant.stop:
               else:
                 # An announcement has no request; a tone before it must not silence it.
@@ -1718,8 +1708,8 @@ voice_assistant:
     - lambda: id(voice_phase) = 0;
   on_error:
     - lambda: |-
-        // In a battle or conversation the microphone opens by itself; silence is no fault.
-        const bool pause = (akudiko_battle::game.active() || akudiko_talk::follow_up.active()) &&
+        // In a battle or after a question the microphone opens by itself; silence is no fault.
+        const bool pause = (akudiko_battle::game.active() || akudiko_feedback::session.continued()) &&
                            akudiko_feedback::failure_of(code) == akudiko_feedback::Failure::not_understood;
         if (pause || akudiko_feedback::answered_elsewhere(code)) akudiko_feedback::session.cancel();
     - if:
@@ -2217,6 +2207,17 @@ script:
           id: play_feedback_tone
           tone: 0
 
+  # A marker is never read aloud, even if nothing is waiting for it any more.
+  - id: hush_assist_reply
+    mode: single
+    then:
+      - lambda: akudiko_feedback::session.hush();
+      - mixer_speaker.apply_ducking:
+          id: assist_reply_speaker
+          decibel_reduction: 255
+          duration: 0s
+      - media_player.stop: {id: assist_reply_player}
+
   # A successful command is confirmed by a tone instead of the spoken reply.
   - id: confirm_assist_reply
     mode: single
@@ -2525,7 +2526,6 @@ script:
           then:
             - lambda: |-
                 akudiko_feedback::session.begin();
-                akudiko_talk::follow_up.close();
                 // A tap on the clock opens the microphone for this one request.
                 if (id(private_mode)) id(private_listening) = true;
             - script.execute: apply_microphone_privacy

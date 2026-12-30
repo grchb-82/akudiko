@@ -20,6 +20,7 @@ from .messages import store as message_store
 from .movement import store as movement_store
 from .personal_reminders import store as reminder_store
 from .policy import Denied
+from .positioning import FLOOR_LOSS_RANGE
 
 
 PLATFORMS = [Platform.CONVERSATION, Platform.DEVICE_TRACKER, Platform.UPDATE]
@@ -88,7 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return await management.broadcast(call.data["level"])
 
     async def set_plan(call):
-        return fill(hass, entry, call.data["rooms"], call.data["anchors"])
+        return fill(hass, entry, call.data["rooms"], call.data["anchors"], call.data.get("floor_loss"))
 
     grant={vol.Required("device_id"):str,vol.Required("area_id"):str}
     register("issue_authorization",issue,{**grant,vol.Required("duration",default=5):vol.All(int,vol.Range(min=1,max=15))},True)
@@ -96,7 +97,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     register("revoke_authorization",revoke,grant)
     register("set_alert",alert,{vol.Required("level"):vol.In(["Normal","Gelb","Rot"])},True)
     rows=vol.All([dict],vol.Length(max=100))
-    register("set_plan",set_plan,{vol.Optional("rooms",default=list):rows,vol.Optional("anchors",default=list):rows},True)
+    register("set_plan",set_plan,{vol.Optional("rooms",default=list):rows,vol.Optional("anchors",default=list):rows,
+                                  vol.Optional("floor_loss"):vol.All(vol.Coerce(float),vol.Range(*FLOOR_LOSS_RANGE))},True)
     if management.smoke_active():
         hass.async_create_task(management.broadcast("Rot"))
     await dashboard.async_setup(hass, entry)

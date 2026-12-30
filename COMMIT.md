@@ -1,8 +1,10 @@
-# feat: conversations without a wake word, angled rooms and parts of a building
+# feat: locate beacons with the anchors of all decks, whole picture of the door camera
 
-- Accept an unquoted "y" in the action `dodena_akudiko.set_plan` and name the missing fields of a row
-- Listen again for a few seconds after a spoken answer, adjustable per device
-- Combine several rows of an area into one room
-- Assign rooms and anchors to a part of the building, such as a garage or a wing
-- Measure beacons every 10 seconds, on battery every 30 seconds
-- Add the MIT license
+- Never read an internal marker aloud
+- Listen without a wake word only after a question of AKUDIKO, at most twice in a row
+- Change the own volume only after the wake word
+- Always answer questions about buses and trains without the language model, ask for a missing destination
+- Name the travel time and the changes of a connection
+- Compute deck, room and position together from all anchors, with their heights and the loss of the ceilings
+- Draw dotted lines from a beacon to its anchors on the dashboard card
+- Show the whole picture when somebody rings, a tap changes to the section

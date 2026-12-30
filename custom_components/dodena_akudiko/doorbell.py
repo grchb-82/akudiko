@@ -2,7 +2,8 @@
 
 The devices learn and recognise the sound themselves, see doorbell_sound.h of the firmware.
 camera_reader.py reads the camera; every device fetches the latest picture over the encrypted
-connection of wake_word.py as soon as it has shown the one before.
+connection of wake_word.py as soon as it has shown the one before. It gets the whole picture, or
+after a tap a section that fills the round display. Older devices only know the section.
 """
 from __future__ import annotations
 
@@ -18,7 +19,9 @@ from .wake_word import COMPARISON, PHONE, PICTURE, SAMPLE
 
 _LOGGER = logging.getLogger(__name__)
 SIZE = 240                              # width and height of the display
-PICTURE_BYTES = SIZE * SIZE * 2         # RGB565, high byte first
+WHOLE = 144                             # height at most of the whole picture; the frame needs the rest
+SECTION_BYTES, WHOLE_BYTES = SIZE * SIZE * 2, SIZE * WHOLE * 2      # RGB565, high byte first
+ASK_WHOLE = b"\x01"                     # contents of a request for the whole picture
 DEFAULTS = {"camera": "", "seconds": 30, "x": 50, "y": 50, "zoom": 100, "keep_open": False}
 AGAIN = 15.0                            # seconds without the sound until it is a new ringing
 RETRY = 30.0                            # seconds until a stream that shall stay open is opened again
@@ -29,10 +32,12 @@ def settings(options: dict) -> dict:
 
 
 def arguments(source: str, config: dict) -> list[str]:
-    """Arguments for ffmpeg: a square of the picture in the size of the display."""
+    """Arguments for ffmpeg: a square of the picture in the size of the display, and below it the whole picture."""
     side = f"min(iw,ih)*100/{int(config['zoom'])}"
     square = f"crop=w='{side}':h='{side}':x='(iw-ow)*{int(config['x'])}/100':y='(ih-oh)*{int(config['y'])}/100'"
-    return ffmpeg_arguments(source, f"{square},scale={SIZE}:{SIZE}", "rgb565be")
+    # A colour that no camera shows fills the rest, so that the size of the picture can be found again.
+    whole = f"scale={SIZE}:{WHOLE}:force_original_aspect_ratio=decrease,format=rgb24,pad={SIZE}:{WHOLE}:(ow-iw)/2:(oh-ih)/2:magenta"
+    return ffmpeg_arguments(source, f"split[a][b];[a]{square},scale={SIZE}:{SIZE},format=rgb24[c];[b]{whole}[d];[c][d]vstack", "rgb565be")
 
 
 def convert(image: bytes, config: dict) -> bytes:
@@ -42,13 +47,35 @@ def convert(image: bytes, config: dict) -> bytes:
         side = max(1, int(min(opened.size) * 100 / config["zoom"]))
         left = (opened.width - side) * config["x"] // 100
         top = (opened.height - side) * config["y"] // 100
-        pixels = opened.convert("RGB").resize((SIZE, SIZE), box=(left, top, left + side, top + side)).tobytes()
-    return rgb565(pixels)
+        colours = opened.convert("RGB")
+        scale = min(SIZE / opened.width, WHOLE / opened.height)
+        size = max(1, round(opened.width * scale)), max(1, round(opened.height * scale))
+        both = Image.new("RGB", (SIZE, SIZE + WHOLE), "magenta")
+        both.paste(colours.resize((SIZE, SIZE), box=(left, top, left + side, top + side)), (0, 0))
+        both.paste(colours.resize(size), ((SIZE - size[0]) // 2, SIZE + (WHOLE - size[1]) // 2))
+    return rgb565(both.tobytes())
+
+
+def whole(picture: bytes) -> bytes:
+    """Width, height and pixels of the whole picture without the colour around it, always equally long."""
+    content, line = picture[SECTION_BYTES:], SIZE * 2
+
+    def filled(row: int, column: int) -> bool:
+        place = row * line + column * 2
+        colour = content[place] << 8 | content[place + 1]
+        return not (colour >> 11 >= 30 and colour >> 5 & 63 <= 3 and colour & 31 >= 30)
+    # The colour is either above and below or on both sides; a few lines through the middle find it.
+    middle = (-6, 0, 6)
+    rows = [row for row in range(WHOLE) if any(filled(row, SIZE // 2 + shift) for shift in middle)] or [0]
+    columns = [column for column in range(SIZE) if any(filled(WHOLE // 2 + shift, column) for shift in middle)] or [0]
+    left, right = columns[0] * 2, columns[-1] * 2 + 2
+    lines = [content[row * line + left:row * line + right] for row in range(rows[0], rows[-1] + 1)]
+    return bytes(((right - left) // 2, len(lines))) + b"".join(lines).ljust(WHOLE_BYTES, b"\0")
 
 
 class Doorbell(CameraReader):
     title = "Doorbell"
-    picture_bytes = PICTURE_BYTES
+    picture_bytes = SECTION_BYTES + WHOLE_BYTES
 
     def __init__(self, management):
         super().__init__(management.c)
@@ -98,13 +125,13 @@ class Doorbell(CameraReader):
         busy = any(ticket.pod == pod and ticket.kind in (SAMPLE, COMPARISON, PHONE) for ticket in wake_word.tickets.values())
         if busy or not self.m.offers(pod, "event", DOORBELL_NAME):
             return
-        await wake_word.invite(pod, PICTURE, config["seconds"] + START, f"{config['seconds']},{int(bool(config['camera']))}",
+        await wake_word.invite(pod, PICTURE, config["seconds"] + START, f"{config['seconds']},{int(bool(config['camera']))},1",
                                play=partial(self.fetch, pod))
 
-    async def fetch(self, pod: str, number: int, _content: bytes) -> bytes:
+    async def fetch(self, pod: str, number: int, content: bytes) -> bytes:
         """The latest picture for a device that has shown the one with this number."""
         latest, picture = await self.latest(number)
-        return bytes((latest,)) + picture
+        return bytes((latest,)) + (whole(picture) if content == ASK_WHOLE else picture[:SECTION_BYTES])
 
     # Camera, see camera_reader.py
 

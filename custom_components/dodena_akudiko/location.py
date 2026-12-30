@@ -1,22 +1,25 @@
 """Beacon locations for the pod display: deck, room and position on the map.
 
-Accuracy follows from the anchors that receive a beacon. The deck needs one
-anchor, a measured position needs three surveyed anchors on that deck. Locations
-are sent only while a location view is open. They are handed to the ESPHome
-entity directly: the contents of an action call would be kept in the history.
+Accuracy follows from the anchors that receive a beacon. A single one gives its
+deck and room. Two or more with a position give the most probable place, see
+positioning.py; it counts as measured with three of them and a calibrated beacon.
+Locations are sent only while a location view is open. They are handed to the
+ESPHome entity directly: the contents of an action call would be kept in the history.
 """
 import asyncio
+from copy import deepcopy
 from dataclasses import dataclass, replace
 import logging
 import math
 import re
 
 from .anchors import distance
-from .building import MAIN, contains, largest, part_of, rectangles
+from .building import MAIN, largest, part_of, rectangles
 from .const import (
     FAST_SCAN_NAME, LOCATION_PLAN_NAME, LOCATION_POSITION_NAME, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME,
 )
 from .policy import Denied
+from .positioning import Building, Spot, Station, floor_loss
 
 _LOGGER = logging.getLogger(__name__)
 DECKS = (-1, 0, 1, 2, 3)
@@ -24,10 +27,9 @@ VIEW = re.compile(r"([0-9])(?::([0-4]))?\Z")  # beacon and, if chosen, index of 
 ROOM_CODE = re.compile(r"[A-ZÄÖÜß0-9 -]{1,8}\Z")
 MAX_ROOMS = 40
 MAX_TEXT = 250                # bytes; an ESPHome text accepts 255
-MAX_RANGE = 25.0              # metres; weaker signals do not locate a beacon
-ROOM_RANGE = 4.0              # metres; within this range the anchor's room is named
+ROOM_RANGE = 4.0              # metres; within this range the room of a single anchor is named without a doubt
 MARGIN = 1.0                  # metres around anchors outside the entered rooms
-DECK_CHANGE = 3.0             # dB another deck must be stronger before switching
+DECK_CHANGE = 3.0             # dB another deck or part must be stronger before switching
 MIN_ERROR, MAX_ERROR = 1.0, 10.0
 FAST_SCAN_REFRESH = 20.0      # seconds; the pod scans faster for 30 s
 NONE, APPROXIMATE, MEASURED = 0, 1, 2
@@ -42,6 +44,11 @@ class Anchor:
     x: float | None
     y: float | None
     part: str = MAIN
+    z: float | None = None
+
+    @property
+    def located(self) -> bool:
+        return self.deck is not None and None not in (self.x, self.y, self.z)
 
 
 @dataclass(frozen=True)
@@ -82,6 +89,7 @@ class Place:
     by_deck: dict
     unsure: bool = False   # room named although it cannot be relied on
     part: str = MAIN       # of the building; the display and the map only show the main house
+    used: tuple[str, ...] = ()     # anchors that the position comes from
 
 
 def clean(text: str, length: int) -> str:
@@ -105,38 +113,10 @@ def outline(anchors: list[Anchor], rooms: dict) -> House | None:
     return House(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
 
 
-def trilaterate(points: list[tuple[float, float, float]], house: House) -> Fix | None:
-    """Weighted least squares for (x, y, range); near anchors count more."""
-    weights = [1 / max(r, 0.5) ** 2 for _, _, r in points]
-    total = sum(weights)
-    x = sum(w * p[0] for w, p in zip(weights, points)) / total
-    y = sum(w * p[1] for w, p in zip(weights, points)) / total
-    # Anchors on one line cannot tell the two sides apart.
-    sxx = sum((p[0] - x) ** 2 for p in points)
-    syy = sum((p[1] - y) ** 2 for p in points)
-    sxy = sum((p[0] - x) * (p[1] - y) for p in points)
-    if sxx * syy - sxy ** 2 <= 0.02 * (sxx + syy) ** 2:
-        return None
-    for _ in range(20):
-        a = b = c = u = v = 0.0
-        for (px, py, r), w in zip(points, weights):
-            reach = max(math.hypot(x - px, y - py), 0.05)
-            dx, dy, miss = (x - px) / reach, (y - py) / reach, reach - r
-            a, b, c = a + w * dx * dx, b + w * dx * dy, c + w * dy * dy
-            u, v = u + w * dx * miss, v + w * dy * miss
-        a, c = a + 0.05 * total, c + 0.05 * total  # damping
-        determinant = a * c - b * b
-        step_x, step_y = (c * u - b * v) / determinant, (a * v - b * u) / determinant
-        x, y = house.clamp(x - step_x, y - step_y)
-        if math.hypot(step_x, step_y) < 0.01:
-            break
-    misses = [math.hypot(x - px, y - py) - r for px, py, r in points]
-    error = max(MIN_ERROR, math.sqrt(sum(w * m * m for w, m in zip(weights, misses)) / total))
-    return Fix(MEASURED, x, y, error) if error <= MAX_ERROR else None
-
-
-def room_at(rooms: dict, deck: int, x: float, y: float) -> str | None:
-    return next((area for area, room in rooms.items() if room["deck"] == deck and contains(room, x, y)), None)
+def strongest(anchors: dict, levels: dict, last):
+    """Deck or part of the building whose anchor receives best; small differences do not switch them."""
+    best = max(anchors, key=lambda key: levels[anchors[key].id], default=None)
+    return last if last in anchors and levels[anchors[best].id] - levels[anchors[last].id] < DECK_CHANGE else best
 
 
 def within(part: str, anchors: list[Anchor], rooms: dict) -> tuple[list[Anchor], dict]:
@@ -154,9 +134,13 @@ class Location:
         self.sent: dict[str, str] = {}    # plan last accepted by a pod with an open view
         self.decks: dict[str, tuple[str, int]] = {}   # beacon -> part of the building and deck shown last
         self.chosen: dict[str, str] = {}  # person -> beacon shown last
+        self.buildings: dict[str, tuple] = {}  # part -> plan and what follows from it
+        self.spots: dict[str, tuple] = {}  # beacon -> levels and the place found for them
 
     def clear(self):
         self.sent.clear()
+        self.buildings.clear()
+        self.spots.clear()
         self.decks.clear()
         self.chosen.clear()
 
@@ -267,9 +251,9 @@ class Location:
             sources.append(("ha-pi", options["pi_anchor"]))
         result = []
         for anchor, config in sources:
-            x, y, _ = config.get("coordinates") or (None, None, None)
+            x, y, z = config.get("coordinates") or (None, None, None)
             code = clean(self.area_name(config.get("area")).upper(), 3)
-            result.append(Anchor(anchor, config.get("area"), code, config.get("deck"), x, y, part_of(config)))
+            result.append(Anchor(anchor, config.get("area"), code, config.get("deck"), x, y, part_of(config), z))
         return result
 
     def texts(self, pod, index: int, chosen_deck: int | None = None) -> tuple[str, str]:
@@ -398,26 +382,59 @@ class Location:
         levels = {a.id: (samples[a.id].mean + samples[a.id].rssi) / 2 + samples[a.id].offset
                   for a in anchors if a.id in samples}
         ranges = {anchor: distance(level, config["reference"], config["exponent"]) for anchor, level in levels.items()}
-        heard: dict[tuple[str, int], float] = {}
-        for anchor in anchors:
-            if anchor.id in levels and anchor.deck is not None:
-                heard[anchor.part, anchor.deck] = max(levels[anchor.id], heard.get((anchor.part, anchor.deck), -math.inf))
-        part, deck = self.choose_deck(label, heard) or (MAIN, None)
-        by_deck = {each: heard.get((part, each)) for each in DECKS}
+        last_part, last_deck = self.decks.pop(label, (None, None))
         # Anchors of another building or wing would only disturb.
-        own, rooms = within(part, anchors, rooms)
-        house = outline(own, rooms)
-        on_deck = [a for a in own if a.deck == deck and a.id in levels] if deck is not None else []
-        fix = self.locate(on_deck, ranges, rooms, house, config) if on_deck and house else Fix()
+        rising = sorted((a for a in anchors if a.id in levels and a.deck is not None), key=lambda a: levels[a.id])
+        part = strongest({a.part: a for a in rising}, levels, last_part)
+        own, rooms = within(part or MAIN, anchors, rooms)
+        # The strongest anchor of every deck
+        best = {a.deck: a for a in rising if a.part == part}
+        by_deck = {deck: levels[best[deck].id] if deck in best else None for deck in DECKS}
+        calibrated = bool(config.get("calibrated"))
+        if spot := self.spot(label, part, own, rooms, levels, config, last_deck):
+            self.decks[label] = part, spot.deck
+            used = tuple(a.id for a in own if a.id in levels and a.located)
+            kind = MEASURED if calibrated and len(used) >= 3 and spot.error <= MAX_ERROR else APPROXIMATE
+            return Place(spot.deck, spot.area, Fix(kind, spot.x, spot.y, max(MIN_ERROR, spot.error)), samples, levels, ranges, by_deck,
+                         bool(spot.area) and not (calibrated and spot.sure), part or MAIN, used)
+        deck = strongest(best, levels, last_deck)
+        if deck is not None:
+            self.decks[label] = part, deck
         # Without any deck assignment the nearest anchor still names the room.
-        nearest = max(on_deck or [a for a in anchors if a.id in levels], key=lambda a: levels[a.id], default=None)
-        room = room_at(rooms, deck, fix.x, fix.y) if fix.kind == MEASURED else None
+        nearest = best[deck] if best else max((a for a in anchors if a.id in levels), key=lambda a: levels[a.id], default=None)
+        fix = self.middle(nearest, rooms) if best and outline(own, rooms) else Fix()
         # A distant anchor or an uncalibrated beacon still names a room, but marked.
-        unsure = bool(nearest) and (not config.get("calibrated") or ranges[nearest.id] > ROOM_RANGE)
-        if room is None and nearest:
-            room = nearest.area
-        return Place(deck, room, fix, samples, levels, ranges, by_deck, unsure and bool(room),
-                     nearest.part if nearest else part)
+        unsure = bool(nearest) and (not calibrated or ranges[nearest.id] > ROOM_RANGE)
+        area = nearest.area if nearest else None
+        return Place(deck, area, fix, samples, levels, ranges, by_deck, unsure and bool(area),
+                     nearest.part if nearest else part or MAIN, (nearest.id,) if fix.kind and nearest.located else ())
+
+    def spot(self, label, part, anchors, rooms, levels, config, last_deck) -> Spot | None:
+        """Most probable place from all anchors with a position; None if the closest one has none, or if there are too few."""
+        heard = [a for a in anchors if a.id in levels]
+        if len(heard) < 2 or not max(heard, key=lambda a: levels[a.id]).located or outline(anchors, rooms) is None:
+            return None
+        plan = ([Station(a.id, a.deck, a.x, a.y, a.z, a.area) for a in anchors if a.located], rooms, floor_loss(self.c.options))
+        if (known := self.buildings.get(part)) is None or known[0] != plan:
+            stations, _, loss = plan
+            known = self.buildings[part] = deepcopy(plan), Building(stations, rooms, loss)
+        building = known[1]
+        asked = (building, levels, config["reference"], config["exponent"], bool(config.get("calibrated")), last_deck)
+        # Several parts of the integration ask for the same place at the same time.
+        if (answer := self.spots.get(label)) is None or answer[0][0] is not building or answer[0][1:] != asked[1:]:
+            found = building.find(*asked[1:])
+            # The deck of this answer is the last one when the same levels are asked again.
+            answer = self.spots[label] = (*asked[:-1], found.deck if found else last_deck), found
+        return answer[1]
+
+    @staticmethod
+    def middle(nearest, rooms) -> Fix:
+        """A single anchor only gives its room."""
+        room = rooms.get(nearest.area)
+        if room and room["deck"] == nearest.deck:
+            shape = largest(room)
+            return Fix(APPROXIMATE, shape["x"] + shape["width"] / 2, shape["y"] + shape["depth"] / 2)
+        return Fix(APPROXIMATE, nearest.x, nearest.y) if nearest.x is not None else Fix()
 
     def position(self, name, place, anchors, house, last: float | None = None) -> str:
         """"last" is the time of the last reception if there is none at the moment."""
@@ -437,35 +454,3 @@ class Location:
             str(round(fix.error * 10)) if fix.kind == MEASURED else "", str(age),
             f"{len(levels)}/{len(anchors)}", bars,
             ",".join(str(min(999, round(ranges[a.id] * 10))) if a.id in ranges else "-" for a in anchors)))
-
-    def choose_deck(self, label, heard: dict[tuple[str, int], float]) -> tuple[str, int] | None:
-        """Part of the building and deck with the strongest anchor; small differences do not switch them."""
-        if not heard:
-            self.decks.pop(label, None)
-            return None
-        best, last = max(heard, key=heard.get), self.decks.get(label)
-        if last in heard and heard[best] - heard[last] < DECK_CHANGE:
-            best = last
-        self.decks[label] = best
-        return best
-
-    @staticmethod
-    def locate(anchors, ranges, rooms, house, config) -> Fix:
-        """Measured position, or an approximation from the nearest anchors."""
-        placed = [(a.x, a.y, ranges[a.id]) for a in anchors if a.x is not None and ranges[a.id] <= MAX_RANGE]
-        if len(placed) >= 3 and config.get("calibrated"):
-            fix = trilaterate(placed, house)
-            if fix:
-                return fix
-        if len(placed) >= 2:
-            weights = [1 / max(r, 0.5) ** 2 for _, _, r in placed]
-            return Fix(APPROXIMATE, sum(w * p[0] for w, p in zip(weights, placed)) / sum(weights),
-                       sum(w * p[1] for w, p in zip(weights, placed)) / sum(weights))
-        nearest = min(anchors, key=lambda a: ranges[a.id])
-        room = rooms.get(nearest.area)
-        if room and room["deck"] == nearest.deck:
-            middle = largest(room)
-            return Fix(APPROXIMATE, middle["x"] + middle["width"] / 2, middle["y"] + middle["depth"] / 2)
-        if nearest.x is not None:
-            return Fix(APPROXIMATE, nearest.x, nearest.y)
-        return Fix()

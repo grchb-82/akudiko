@@ -92,6 +92,8 @@ class AkudikoAgent(conversation.ConversationEntity):
     async def _async_handle_message(self, user_input: conversation.ConversationInput,
                                     chat_log: conversation.ChatLog) -> conversation.ConversationResult:
         pod, management = user_input.device_id, self.coordinator.management
+        if self.registered(pod):
+            management.talk.begin(pod)
         if code := spoken_code(user_input.text):
             # Neither the model nor any log may ever get the code.
             voice_log.write(self.coordinator, pod, "Erkannt: (Autorisierungscode)")
@@ -191,7 +193,7 @@ class AkudikoAgent(conversation.ConversationEntity):
             if answer != speech:
                 speech = answer
                 result.response.async_set_speech(speech)
-            result.continue_conversation = result.continue_conversation or self.expects_answer(pod, speech)
+            result.continue_conversation = self.expects_answer(pod, speech)
         elif answer == UNCLEAR:
             speech = NOT_UNDERSTOOD
             result.response.async_set_speech(speech)
@@ -204,10 +206,12 @@ class AkudikoAgent(conversation.ConversationEntity):
         return result
 
     def expects_answer(self, pod: str | None, speech: str | None) -> bool:
-        """The device listens again after every question of AKUDIKO, during a battle and in a conversation."""
-        return self.coordinator.management.battles.running(pod) or speech == REQUIRED or (speech or "").rstrip().endswith("?") or any(
-            question.pending(pod) and question.question in (speech or "") for question in self.confirmations()
-        ) or self.registered(pod) and self.coordinator.management.talk.goes_on(pod, speech)
+        """The device listens again only after a question of AKUDIKO, and during a battle."""
+        if not self.registered(pod):
+            return (speech or "").rstrip().endswith("?")
+        management = self.coordinator.management
+        return management.talk.goes_on(pod, speech, required=management.battles.running(pod) or speech == REQUIRED or any(
+            question.pending(pod) and question.question in (speech or "") for question in self.confirmations()))
 
     async def show_reason(self, pod: str | None, notice: str) -> bool:
         """Send the reason of a refusal to the display. False if the firmware cannot show one."""
@@ -288,6 +292,9 @@ class AkudikoAgent(conversation.ConversationEntity):
             if (reply := await self.coordinator.management.energy.answer(pod, user_input.text)) is not None:
                 return reply
             if (reply := self.coordinator.management.named_sensors.answer(pod, user_input.text)) is not None:
+                return reply
+            # Before the calendar, which would look for an appointment "Bus".
+            if (reply := self.coordinator.management.transit.incomplete(pod, user_input.text)) is not None:
                 return reply
             if question := calendar_question(user_input.text, dt_util.now().date()):
                 return await self.coordinator.management.calendar.answer(pod, question)

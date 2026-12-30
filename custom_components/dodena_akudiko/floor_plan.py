@@ -17,6 +17,7 @@ from .building import SHAPE, contains, known_parts, part_entry, part_of, part_su
 from .const import DOMAIN
 from .location import MAX_ROOMS, ROOM_CODE
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
+from .positioning import loss_entry
 
 POSITION = ("x", "y", "z")
 PODS, ANCHORS, PI = "pods", "anchors", "pi_anchor"      # where the options keep an anchor
@@ -69,7 +70,7 @@ def room_rows(options: Mapping, names: Mapping[str, str]) -> list[dict]:
     rooms = options.get("rooms", {})
     ordered = sorted((area for area in rooms if area in names), key=lambda area: (rooms[area]["deck"], names[area].casefold()))
     return [{"area": area, "deck": str(rooms[area]["deck"]), "code": rooms[area]["code"], **{key: shape[key] for key in SHAPE},
-             **part_suggestion(rooms[area])}
+             **loss_entry(rooms[area].get("floor_loss")), **part_suggestion(rooms[area])}
             for area in ordered for shape in rectangles(rooms[area])]
 
 
@@ -94,15 +95,19 @@ def read_rooms(rows: Iterable[Mapping], names: Mapping[str, str], parts: Iterabl
             raise PlanError("plan_outline", names[area]) from err
         part = part_entry(row.get("part"), parts)
         parts += part.values()
+        try:
+            loss = loss_entry(number(row.get("floor_loss")))
+        except Denied as err:
+            raise PlanError("plan_loss", names[area]) from err
         if (room := result.get(area)) is None:
-            result[area] = {"deck": deck, "code": code, **shape, **part}
+            result[area] = {"deck": deck, "code": code, **shape, **loss, **part}
             continue
         if shape in [{key: known[key] for key in SHAPE} for known in rectangles(room)]:
             raise PlanError("plan_twice", names[area])
         if deck != room["deck"]:
             raise PlanError("plan_decks", names[area])
         room.setdefault("more", []).append(shape)
-        result[area] = part | room
+        result[area] = part | loss | room
     return result
 
 
@@ -222,13 +227,13 @@ def hints(options: Mapping, anchors: list[AnchorName], names: Mapping[str, str])
     return found
 
 
-def fill(hass: HomeAssistant, entry: ConfigEntry, rooms: list[Mapping], anchors: list[Mapping]) -> dict:
+def fill(hass: HomeAssistant, entry: ConfigEntry, rooms: list[Mapping], anchors: list[Mapping], loss: float | None = None) -> dict:
     """Add or change the rooms and anchors of an action; everything that is not named stays as it is."""
     options, names = deepcopy(dict(entry.options)), area_names(hass)
     known = anchor_names(hass, options)
     try:
         options["rooms"] = limited(options.get("rooms", {}) | read_rooms(rooms, names, known_parts(options)))
-        options = with_anchors(options, known, names, anchors, complete=False)
+        options = with_anchors(options, known, names, anchors, complete=False) | loss_entry(loss)
     except PlanError as err:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key=err.key,
                                      translation_placeholders=err.placeholders) from err

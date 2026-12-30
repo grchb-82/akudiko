@@ -27,6 +27,7 @@
           "room": "Rooms for the location map",
           "room_list": "Rooms as a list",
           "anchor_list": "Anchors as a list",
+          "ceilings": "Loss of the ceilings for locating",
           "weather": "Weather source for the AKUDIKOs",
           "warnings": "Official warnings (NINA)",
           "voice": "Voice assistant and language model",
@@ -194,11 +195,13 @@
           "y": "Y in metres",
           "width": "Width along X (m)",
           "depth": "Depth along Y (m)",
+          "floor_loss": "Loss of the floor (dB)",
           "remove": "Remove the room from the map",
           "part": "Part of the building"
         },
         "data_description": {
-          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
+          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house.",
+          "floor_loss": "Only if it differs, for example 12 to 15 dB for a bathroom with screed and tiles. If empty, the value of the whole house applies."
         }
       },
       "room_list": {
@@ -213,6 +216,13 @@
         "description": "Positions of all anchors that are set up. Add new devices with their own menu item first. An anchor whose row is removed stays set up but loses its coordinates.",
         "data": {
           "anchors": "Anchors"
+        }
+      },
+      "ceilings": {
+        "title": "Loss of the ceilings",
+        "description": "How much a ceiling of the house weakens the signal of a beacon. With this value the location also uses anchors on other decks. Typical values: 5 to 6 dB for wooden beams without a heavy filling, 8 to 10 dB with a filling of clay, sand or slag, 15 to 20 dB for concrete. A single room can have a value of its own.",
+        "data": {
+          "floor_loss": "Loss per ceiling"
         }
       },
       "weather": {
@@ -345,7 +355,7 @@
       },
       "doorbell": {
         "title": "Doorbell",
-        "description": "When an AKUDIKO recognizes the doorbell, all AKUDIKOs show this camera. Teach the sound on the device (Über → Menü → Klingel anlernen); “Bild” shows the section there as a test. The display is round, so a square section of the picture is visible.",
+        "description": "When an AKUDIKO recognizes the doorbell, all AKUDIKOs show this camera. Teach the sound on the device (Über → Menü → Klingel anlernen); “Bild” shows the picture there as a test. The whole picture appears first; a tap changes to a square section that fills the display.",
         "data": {
           "camera": "Camera",
           "seconds": "Duration",
@@ -465,6 +475,7 @@
       "plan_anchor": "\"{where}\" is not set up as an anchor.",
       "plan_twice": "\"{where}\" is in the list twice.",
       "plan_code": "{where}: enter a short name with 1 to 8 letters, digits, spaces or hyphens.",
+      "plan_loss": "{where}: The loss must be between 0 and 30 dB.",
       "plan_outline": "{where}: enter the deck, X and Y, and width and depth between 0.5 and 100 m.",
       "plan_position": "{where}: enter X, Y and Z completely or none of them, and an RSSI correction from -30 to 30 dB.",
       "plan_missing": "{where}: {missing} is missing.",
@@ -548,6 +559,10 @@
         "depth": {
           "name": "Depth",
           "description": "Along Y"
+        },
+        "floor_loss": {
+          "name": "Loss of the floor",
+          "description": "Only if it differs, for example 12 to 15 dB for a bathroom with screed and tiles. If empty, the value of the whole house applies."
         },
         "part": {
           "name": "Part of the building",
@@ -642,11 +657,15 @@
       "fields": {
         "rooms": {
           "name": "Rooms",
-          "description": "List with area, deck, code, x, y, width, depth and, if needed, part (of the building). Several rows of an area form one room."
+          "description": "List with area, deck, code, x, y, width, depth and, if needed, floor_loss (of the floor of this room) and part (of the building). Several rows of an area form one room."
         },
         "anchors": {
           "name": "Anchors",
           "description": "List with anchor, deck, x, y, z and, if needed, rssi_offset and part (of the building)."
+        },
+        "floor_loss": {
+          "name": "Loss per ceiling",
+          "description": "Loss per ceiling in dB for the whole house."
         }
       }
     }
@@ -663,6 +682,9 @@
     },
     "plan_code": {
       "message": "{where}: enter a short name with 1 to 8 letters, digits, spaces or hyphens."
+    },
+    "plan_loss": {
+      "message": "{where}: The loss must be between 0 and 30 dB."
     },
     "plan_outline": {
       "message": "{where}: enter the deck, X and Y, and width and depth between 0.5 and 100 m."

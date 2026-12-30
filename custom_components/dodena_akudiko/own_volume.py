@@ -38,6 +38,9 @@ class OwnVolume:
 
     async def change(self, pod: str, direction: int, percent: int | None) -> str:
         """The confirmation, or a sentence if nothing can be changed."""
+        if self.m.talk.answering(pod):
+            # The microphone was open without a wake word: perhaps nobody meant the device.
+            return Refusal("Meine Lautstärke ändere ich nur nach dem Aktivierungswort.", "ERST HEY AKUDIKO")
         from .coordinator import pod_entity
         self.c.verify_origin(pod)
         entity_id = pod_entity(self.c.hass, pod, "media_player", SPEAKER_NAME)

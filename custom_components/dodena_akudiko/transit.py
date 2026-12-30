@@ -16,10 +16,10 @@ from homeassistant.util import dt as dt_util
 
 from .const import TRANSIT_OPTION
 from .dodena.values import MISSING, plain
-from .journeys import Journey, cancellation, told
+from .journeys import Journey, cancellation, told, told_duration
 from .scope import akin
 from .timetable import TROUBLE, NoAnswer, Timetable, name_words
-from .transit_sentences import HOME, Trip, goes_on, transit_question
+from .transit_sentences import HOME, Trip, about_transit, goes_on, how_long, transit_question, with_place, without_place
 
 _LOGGER = logging.getLogger(__name__)
 DB_INFO, START, DESTINATION = "db_info", "Startpunkt", "Ziel"     # as DB Info stores them
@@ -30,6 +30,9 @@ FOLLOWS = 120.0            # seconds in which "Und der danach?" goes on
 PATIENCE = 12.0           # seconds for all requests of one question
 MOST_TOLD = 3              # persons in one answer
 NOT_SAVED = "Dafür ist in DB Info keine Verbindung angelegt."
+NOT_SEARCHED = "Dafür ist in DB Info keine Verbindung angelegt, und die Suche nach anderen Zielen ist ausgeschaltet."
+SWITCHED_OFF = "Die Fahrplansuche ist ausgeschaltet. Einschalten lässt sie sich in den AKUDIKO-Optionen unter Bus und Bahn."
+WHERE_TO = "Wohin möchtest du fahren?"
 NOTHING_NOW = "Dafür kenne ich gerade keine Verbindung."
 NO_FURTHER = "Weitere Verbindungen kenne ich gerade nicht."
 UNKNOWN_PLACE = "Den Ort {} kenne ich nicht."
@@ -51,6 +54,7 @@ class Saved:
 class Told:
     """Last answer at a device."""
     at: float
+    journey: Journey
     further: tuple[Journey, ...]
     trip: Trip
 
@@ -80,6 +84,7 @@ class Transit:
         self.clock = time.monotonic
         self.timetable = Timetable(self.c.hass)
         self.last: dict[str, Told] = {}
+        self.wanted: dict[str, Trip] = {}         # device -> question that waits for the place
 
     def installed(self) -> bool:
         return bool(self.c.hass.config_entries.async_loaded_entries(DB_INFO))
@@ -92,18 +97,46 @@ class Transit:
 
     async def answer(self, pod: str, text: str) -> str | None:
         """Answer to a fixed question, or None if it is about something else."""
+        wanted = self.wanted.pop(pod, None)
         if not self.available():
             return None
+        if (wanted and self.m.talk.answers.get(pod) == WHERE_TO and not self.m.talk.ended(pod, text)
+                and (trip := with_place(text, wanted))):
+            return await self.ask(pod, trip)
+        if how_long(text):
+            return self.lasting(pod)
         if goes_on(text):
             return self.further(pod)
         if (trip := transit_question(text, dt_util.now())) is None or trip.person and self.person(trip.person) is None:
             return None
         return await self.ask(pod, trip)
 
+    def incomplete(self, pod: str, text: str) -> str | None:
+        """What is missing for an answer, if nothing else has understood the question. The language model would only guess."""
+        trip = without_place(text)
+        if not self.available():
+            complete = transit_question(text, dt_util.now())
+            return SWITCHED_OFF if trip or about_transit(text) or complete and complete.sure else None
+        if trip is None:
+            return None
+        self.c.verify_origin(pod)
+        self.wanted[pod] = trip
+        return WHERE_TO
+
+    def recent(self, pod: str) -> Told | None:
+        told_last = self.last.get(pod)
+        return told_last if told_last and self.clock() - told_last.at <= FOLLOWS else None
+
+    def lasting(self, pod: str) -> str | None:
+        """How long the connection told last takes."""
+        if (told_last := self.recent(pod)) is None:
+            return None
+        self.c.verify_origin(pod)
+        return told_duration(told_last.journey)
+
     def further(self, pod: str) -> str | None:
         """The connection after the one told last."""
-        told_last = self.last.get(pod)
-        if told_last is None or self.clock() - told_last.at > FOLLOWS:
+        if (told_last := self.recent(pod)) is None:
             return None
         self.c.verify_origin(pod)
         return self.tell(pod, told_last.further, told_last.trip) or NO_FURTHER
@@ -121,7 +154,7 @@ class Transit:
             return None
         if config["search"] and trip.destination:
             return await self.search(pod, trip, person)
-        return NOTHING_NOW if groups else NOT_SAVED
+        return NOTHING_NOW if groups else NOT_SEARCHED if trip.destination else NOT_SAVED
 
     # Which connection is told
 
@@ -144,8 +177,9 @@ class Transit:
         missing = [cancellation(journey) for journey in journeys[:place] if journey.cancelled and journey.planned >= earliest][:1]
         if place is None:
             return f"{missing[0]} {NO_FURTHER}" if missing else None
-        self.last[pod] = Told(self.clock(), journeys[place + 1:], trip)
-        return " ".join([*missing, told(journeys[place], leave_first=trip.leave)])
+        journey = journeys[place]
+        self.last[pod] = Told(self.clock(), journey, journeys[place + 1:], trip)
+        return " ".join([*missing, told_duration(journey) if trip.lasts else told(journey, leave_first=trip.leave)])
 
     # DB Info
 

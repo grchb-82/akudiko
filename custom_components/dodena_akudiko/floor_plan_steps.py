@@ -5,6 +5,7 @@ from homeassistant.helpers import selector
 from .building import SHAPE, known_parts, part_selector
 from .floor_plan import POSITION, PlanError, anchor_names, anchor_rows, area_names, limited, read_rooms, room_rows, with_anchors
 from .location import DECKS
+from .positioning import FLOOR_LOSS_RANGE, floor_loss
 
 
 def field(kind, required: bool = True) -> selector.ObjectSelectorField:
@@ -14,6 +15,12 @@ def field(kind, required: bool = True) -> selector.ObjectSelectorField:
 def metres(lowest: float = -1000) -> selector.NumberSelector:
     return selector.NumberSelector(selector.NumberSelectorConfig(
         min=lowest, max=1000, step=0.01, unit_of_measurement="m", mode=selector.NumberSelectorMode.BOX))
+
+
+def decibels() -> selector.NumberSelector:
+    """Loss of a ceiling."""
+    return selector.NumberSelector(selector.NumberSelectorConfig(
+        min=FLOOR_LOSS_RANGE[0], max=FLOOR_LOSS_RANGE[1], step=0.5, unit_of_measurement="dB", mode=selector.NumberSelectorMode.BOX))
 
 
 def dropdown(options) -> selector.SelectSelector:
@@ -47,7 +54,16 @@ class FloorPlanSteps:
             data_schema=self.add_suggested_values_to_schema(vol.Schema({vol.Optional("rooms"): editable("room_list", "area", {
                 "area": field(selector.AreaSelector()), "deck": field(decks()), "code": field(selector.TextSelector()),
                 **{key: field(metres(0.5 if key in SHAPE[2:] else -1000)) for key in SHAPE},
-                "part": field(part_selector(options), required=False)})}), {"rooms": rows}))
+                "floor_loss": field(decibels(), required=False), "part": field(part_selector(options), required=False)})}), {"rooms": rows}))
+
+    async def async_step_ceilings(self, user_input=None):
+        """How much the ceilings of the house weaken a beacon."""
+        options = self.current
+        if user_input is not None:
+            options["floor_loss"] = user_input["floor_loss"]
+            return self.async_create_entry(title="", data=options)
+        return self.async_show_form(step_id="ceilings", data_schema=vol.Schema({
+            vol.Required("floor_loss", default=floor_loss(options)): decibels()}))
 
     async def async_step_anchor_list(self, user_input=None):
         options, errors, about = self.current, {}, {"where": "", "missing": ""}

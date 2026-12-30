@@ -61,7 +61,8 @@ PROMPT = (
     "Never switch on a switch to fulfil a request about light, unless akudiko_list says used_as light. "
     "In answers never use the word pod; the device is called AKUDIKO. "
     f"About yourself you know: {MEANING} {MAKER} {COMPANY} "
-    "General non-device questions can be answered normally."
+    "General non-device questions can be answered normally. "
+    "Ask only what you need to carry out the wish; never add an offer of further help to an answer."
 )
 NEEDS_UPDATE = "Dieser AKUDIKO braucht dafür eine neuere Firmware."
 NO_COVERS = Refusal("Hier gibt es keine freigegebenen Rollos.", "KEIN ROLLO")

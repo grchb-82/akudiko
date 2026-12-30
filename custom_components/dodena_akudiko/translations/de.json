@@ -27,6 +27,7 @@
           "room": "Räume für die Ortungskarte",
           "room_list": "Räume als Liste",
           "anchor_list": "Anker als Liste",
+          "ceilings": "Deckendämpfung für die Ortung",
           "weather": "Wetterquelle für die AKUDIKOs",
           "warnings": "Amtliche Warnungen (NINA)",
           "voice": "Sprachassistent und Sprachmodell",
@@ -194,11 +195,13 @@
           "y": "Y in Metern",
           "width": "Breite in X-Richtung (m)",
           "depth": "Tiefe in Y-Richtung (m)",
+          "floor_loss": "Dämpfung des Fußbodens (dB)",
           "remove": "Raum von der Karte entfernen",
           "part": "Gebäudeteil"
         },
         "data_description": {
-          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
+          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus.",
+          "floor_loss": "Nur bei Abweichung, z. B. 12 bis 15 dB für ein Bad mit Estrich und Fliesen. Leer gilt der Wert für das ganze Haus."
         }
       },
       "room_list": {
@@ -213,6 +216,13 @@
         "description": "Positionen aller eingerichteten Anker. Neue Geräte zuerst über ihren eigenen Menüpunkt hinzufügen. Ein Anker, dessen Zeile entfernt wird, bleibt eingerichtet, verliert aber seine Koordinaten.",
         "data": {
           "anchors": "Anker"
+        }
+      },
+      "ceilings": {
+        "title": "Deckendämpfung",
+        "description": "Wie stark eine Decke im Haus das Signal eines Beacons schwächt. Damit rechnet die Ortung auch mit Ankern auf anderen Decks. Richtwerte: 5 bis 6 dB für Holzbalken ohne schwere Füllung, 8 bis 10 dB mit Füllung aus Lehm, Sand oder Schlacke, 15 bis 20 dB für Beton. Für einzelne Räume lässt sich beim Raum ein eigener Wert eintragen.",
+        "data": {
+          "floor_loss": "Dämpfung je Decke"
         }
       },
       "weather": {
@@ -345,7 +355,7 @@
       },
       "doorbell": {
         "title": "Haustürklingel",
-        "description": "Erkennt ein AKUDIKO die Klingel, zeigen alle AKUDIKOs dieses Kamerabild. Den Klang am AKUDIKO anlernen (Über → Menü → Klingel anlernen); dort zeigt „Bild“ den Ausschnitt zur Probe. Das Display ist rund: Vom Bild ist ein quadratischer Ausschnitt zu sehen.",
+        "description": "Erkennt ein AKUDIKO die Klingel, zeigen alle AKUDIKOs dieses Kamerabild. Den Klang am AKUDIKO anlernen (Über → Menü → Klingel anlernen); dort zeigt „Bild“ das Kamerabild zur Probe. Zuerst erscheint das ganze Bild, Antippen wechselt zu einem quadratischen Ausschnitt auf dem ganzen Display.",
         "data": {
           "camera": "Kamera",
           "seconds": "Anzeigedauer",
@@ -465,6 +475,7 @@
       "plan_anchor": "„{where}“ ist nicht als Anker eingerichtet.",
       "plan_twice": "„{where}“ steht zweimal in der Liste.",
       "plan_code": "{where}: Bitte ein Kürzel mit 1 bis 8 Buchstaben, Ziffern, Leerzeichen oder Bindestrichen eingeben.",
+      "plan_loss": "{where}: Die Dämpfung muss zwischen 0 und 30 dB liegen.",
       "plan_outline": "{where}: Bitte Deck, X und Y sowie Breite und Tiefe zwischen 0,5 und 100 m eingeben.",
       "plan_position": "{where}: Bitte X, Y und Z vollständig oder gar nicht eingeben, dazu eine RSSI-Korrektur von -30 bis 30 dB.",
       "plan_missing": "{where}: Es fehlt {missing}.",
@@ -548,6 +559,10 @@
         "depth": {
           "name": "Tiefe",
           "description": "In Y-Richtung"
+        },
+        "floor_loss": {
+          "name": "Dämpfung des Fußbodens",
+          "description": "Nur bei Abweichung, z. B. 12 bis 15 dB für ein Bad mit Estrich und Fliesen. Leer gilt der Wert für das ganze Haus."
         },
         "part": {
           "name": "Gebäudeteil",
@@ -642,11 +657,15 @@
       "fields": {
         "rooms": {
           "name": "Räume",
-          "description": "Liste mit area, deck, code, x, y, width, depth und bei Bedarf part (Gebäudeteil). Mehrere Zeilen mit demselben Bereich ergeben einen Raum."
+          "description": "Liste mit area, deck, code, x, y, width, depth und bei Bedarf floor_loss (Dämpfung des Fußbodens) und part (Gebäudeteil). Mehrere Zeilen mit demselben Bereich ergeben einen Raum."
         },
         "anchors": {
           "name": "Anker",
           "description": "Liste mit anchor, deck, x, y, z und bei Bedarf rssi_offset und part (Gebäudeteil)."
+        },
+        "floor_loss": {
+          "name": "Dämpfung je Decke",
+          "description": "Dämpfung je Decke in dB für das ganze Haus."
         }
       }
     }
@@ -663,6 +682,9 @@
     },
     "plan_code": {
       "message": "{where}: Bitte ein Kürzel mit 1 bis 8 Buchstaben, Ziffern, Leerzeichen oder Bindestrichen eingeben."
+    },
+    "plan_loss": {
+      "message": "{where}: Die Dämpfung muss zwischen 0 und 30 dB liegen."
     },
     "plan_outline": {
       "message": "{where}: Bitte Deck, X und Y sowie Breite und Tiefe zwischen 0,5 und 100 m eingeben."

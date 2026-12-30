@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.8"  # as in manifest.json
+VERSION = "0.7.9"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -69,7 +69,6 @@ ENERGY_OPTION = "energy_dashboard"         # whether the energy dashboard may be
 REPOSITORY = "grchb-82/akudiko"             # on GitHub; the firmware is loaded from there
 MEANINGS_OPTION = "meanings"          # helper -> what "on" and "off" mean and which of them is "done"
 PHONE_KEYS_NAME = "AKUDIKO iPhone Schluessel"
-CONVERSATION_NAME = "AKUDIKO Unterhaltung"
 ANCHOR_KEY_NAME = "AKUDIKO Anker Schluessel"    # public key of a further anchor, see sealing.py
 PHONE_KEYS_ACTION = "akudiko_phone_keys"
 DOORBELL_NAME = "AKUDIKO Klingel"

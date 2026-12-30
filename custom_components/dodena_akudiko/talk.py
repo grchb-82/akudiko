@@ -1,55 +1,70 @@
-"""Conversations without a wake word: after a spoken answer the device listens again for a moment.
+"""When a device listens again without a wake word: only after a question that needs an answer.
 
-The device closes the microphone by itself if nobody speaks, see follow_up.h of the firmware. Here it is
-decided after which answers it opens at all. A television in the background must not keep it open.
+A television or other people in the room must not keep the microphone open. An offer such as "Kann ich
+noch etwas tun?" is therefore no question, and after a few questions in a row the wake word is needed again.
 """
 from __future__ import annotations
 
 import re
 import time
 
-from .const import CONFIRMED, CONVERSATION_NAME, DENIED, UNCLEAR
-from .refusal import NO_DATA, NOT_UNDERSTOOD
 from .sentences import words
 
-LONGEST_PAUSE = 120.0      # seconds between two answers of one conversation
-MOST_ANSWERS = 20          # then the wake word is needed again
-FINISHED = frozenset({"", CONFIRMED, DENIED, UNCLEAR, NO_DATA, NOT_UNDERSTOOD, "Erledigt.", "Abgelehnt."})
-END = re.compile(r"(?:(?:nein|ok|okay|gut|super|alles klar)[, ]+)?(?:vielen dank|danke(?: schön| dir| sehr)?|stopp?|ende|schluss|fertig|tschüss|"
-                 r"das (?:wars|war es|war s|ist alles)(?: schon)?|nichts(?: mehr| weiter)?|nein|passt(?: so)?|alles klar|okay|ok)"
-                 r"(?: (?:akudiko|computer))?")
+ANSWER_WITHIN = 30.0       # seconds in which a sentence may be the answer; the question itself takes a part of them
+MOST_QUESTIONS = 2         # in a row that open the microphone
+SENTENCE_BEFORE = re.compile(r".*[.!?:](?=\s)", re.DOTALL)
+OFFER = re.compile(r"\b(?:kann|darf|soll|könnte) ich\b.*\b(?:helfen|behilflich|für dich tun)\b|"
+                   r"\b(?:kann|darf|soll|könnte) ich (?:dir |ihnen |euch )?(?:sonst |noch )+(?:et)?was\b|"
+                   r"\b(?:brauchst|möchtest|willst|hast|benötigst) du (?:sonst |noch )+(?:(?:et)?was|mehr|weitere|(?:eine )?fragen?|hilfe)\b|"
+                   r"\bgibt es (?:sonst |noch )+(?:et)?was\b|^(?:sonst |noch )+(?:et)?was\b|"
+                   r"\bmehr (?:darüber|dazu) (?:wissen|hören|erfahren|erzählen)\b")
+END = re.compile(r"(?:nein[, ]+)?(?:(?:vielen )?dank|danke(?: schön| dir| sehr)?|stopp?|ende|schluss|abbrechen|abbruch|nein|"
+                 r"das (?:wars|war es|war s|ist alles)(?: schon)?|nichts(?: mehr| weiter)?|egal|vergiss es)(?: (?:akudiko|computer))?")
+
+
+def asks(speech: str | None) -> bool:
+    """Whether the answer ends with a question that somebody has to answer."""
+    text = (speech or "").strip()
+    return text.endswith("?") and not OFFER.search(words(SENTENCE_BEFORE.sub("", text, count=1)))
 
 
 class Talk:
     def __init__(self, management):
         self.m = management
         self.clock = time.monotonic
-        self.answers: dict[str, tuple[float, int]] = {}      # device -> time and number of the last answer
+        self.questions: dict[str, tuple[float, int, str]] = {}   # device -> time, number in a row and text of the last question
+        self.answers: dict[str, str] = {}                        # device -> question that the present sentence answers
 
     def clear(self) -> None:
+        self.questions.clear()
         self.answers.clear()
 
-    def running(self, pod: str) -> bool:
-        last = self.answers.get(pod)
-        return last is not None and self.clock() - last[0] <= LONGEST_PAUSE
-
-    def goes_on(self, pod: str, answer: str | None) -> bool:
-        """Whether the device shall listen again after this answer."""
-        number = self.answers[pod][1] + 1 if self.running(pod) else 1
+    def begin(self, pod: str) -> None:
+        """A new sentence: is it an answer?"""
         self.answers.pop(pod, None)
-        if (answer or "").strip() in FINISHED or number > MOST_ANSWERS or not self.allowed(pod):
-            return False
-        self.answers[pod] = self.clock(), number
-        return True
+        if pod in self.questions:
+            asked, _, question = self.questions[pod]
+            if self.clock() - asked <= ANSWER_WITHIN:
+                self.answers[pod] = question
+            else:
+                del self.questions[pod]
 
-    def allowed(self, pod: str) -> bool:
-        """Older firmware has no such switch and could not close the microphone in time."""
-        return (self.m.state(pod, "switch", CONVERSATION_NAME) == "on" and self.m.state(pod, "switch", "Private Mode") != "on"
-                and self.m.state(pod, "select", "AKUDIKO Alarmstufe") in ("", "Normal") and not self.m.alarms.ringing(pod))
+    def answering(self, pod: str) -> bool:
+        """Whether the present sentence came without a wake word."""
+        return pod in self.answers
+
+    def goes_on(self, pod: str, speech: str | None, *, required: bool) -> bool:
+        """Whether the device shall listen after this answer; "required" is a question that nothing goes on without."""
+        if not required and not asks(speech):
+            self.questions.pop(pod, None)
+            return False
+        number = 0 if required else self.questions[pod][1] + 1 if pod in self.questions else 1
+        if number > MOST_QUESTIONS:
+            self.questions.pop(pod, None)
+            return False
+        self.questions[pod] = self.clock(), number, speech or ""
+        return True
 
     def ended(self, pod: str, text: str) -> bool:
-        """"Danke" or "Stopp" after an answer."""
-        if not self.running(pod) or not END.fullmatch(words(text)):
-            return False
-        del self.answers[pod]
-        return True
+        """"Danke" or "Stopp" instead of an answer."""
+        return self.answering(pod) and END.fullmatch(words(text)) is not None

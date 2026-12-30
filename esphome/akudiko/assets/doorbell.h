@@ -92,8 +92,11 @@ inline Session session;
 
 // ---- Picture at the door ---------------------------------------------------------------
 constexpr int picture_width = 240;
-constexpr size_t picture_size = picture_width * picture_width * 2;  // RGB565, high byte first
-constexpr size_t answer_size = picture_size + 1;                    // the first byte is the number of the picture
+constexpr int whole_height = 144;                                   // at most; the frame needs the rest
+constexpr size_t section_size = picture_width * picture_width * 2;  // RGB565, high byte first
+constexpr size_t whole_size = picture_width * whole_height * 2;
+// The first byte of an answer is the number of the picture; width and height of a whole one follow.
+constexpr size_t answer_size(bool whole) { return whole ? whole_size + 3 : section_size + 1; }
 
 class Visitor {
  public:
@@ -104,16 +107,21 @@ class Visitor {
   bool without_camera() const { return without_camera_; }
   // nullptr until the first picture has arrived.
   uint8_t *picture() { return received_ ? picture_.data() : nullptr; }
+  // Whether this is the whole picture, otherwise a section that fills the display.
+  bool whole() const { return width_ != 0; }
+  int width() const { return width_; }
+  int height() const { return height_; }
 
-  // "seconds,camera" from the integration.
+  // "seconds,camera,whole" from the integration; an older one only knows the section.
   void begin(const std::string &info, uint32_t now) {
     if (closed_ && now - closed_at_ < peace_ms) return;
-    int seconds = 0, camera = 0;
-    if (std::sscanf(info.c_str(), "%d,%d", &seconds, &camera) != 2 || seconds < 5 || seconds > 300) return;
+    int seconds = 0, camera = 0, whole = 0;
+    if (std::sscanf(info.c_str(), "%d,%d,%d", &seconds, &camera, &whole) < 2 || seconds < 5 || seconds > 300) return;
     end();
+    both_ = wanted_whole_ = whole == 1;
     duration_ = uint32_t(seconds) * 1000;
     without_camera_ = camera != 1;
-    camera_ = !without_camera_ && picture_.reserve(picture_size);
+    camera_ = !without_camera_ && picture_.reserve(section_size);
     // The camera needs some seconds until its first picture.
     until_ = now + duration_ + (camera_ ? 10000 : 0);
     next_ = now;
@@ -126,14 +134,24 @@ class Visitor {
     closed_ = true;
     closed_at_ = now;
   }
+  // Changes between the whole picture and the section; false if there is no choice.
+  bool change(uint32_t now) {
+    if (!both_ || !picture()) return false;
+    wanted_whole_ = !wanted_whole_;
+    // The picture on the display stays until the other one has arrived.
+    number_ = 0;
+    next_ = now;
+    return true;
+  }
   // Somebody at this device wants to see the picture.
   void welcome() { closed_ = false; }
   void end() {
     shown_ = received_ = false;
     number_ = 0;
+    width_ = height_ = 0;
     picture_.release();
   }
-  // Hardware: request(number) starts fetching the picture after that one, answer() returns 0
+  // Hardware: request(number, whole) starts fetching the picture after that one, answer() returns 0
   // while busy, 1 with a picture at received(), otherwise -1. True if the display changes.
   template<class Hardware> bool tick(uint32_t now, Hardware &hw) {
     bool changed = false;
@@ -142,10 +160,7 @@ class Visitor {
       if (answer == 0) return expired(now);
       waiting_ = false;
       next_ = now + (answer > 0 ? 0 : 500);
-      if (answer > 0 && shown_ && camera_) {
-        const uint8_t *data = hw.received();
-        number_ = data[0];
-        std::memcpy(picture_.data(), data + 1, picture_size);
+      if (answer > 0 && shown_ && camera_ && asked_whole_ == wanted_whole_ && take(hw.received())) {
         if (!received_) until_ = now + duration_;
         changed = received_ = true;
       }
@@ -154,7 +169,8 @@ class Visitor {
     if (!shown_) return changed;
     if (expired(now)) return true;
     if (camera_ && int32_t(now - next_) >= 0) {
-      waiting_ = hw.request(number_);
+      asked_whole_ = wanted_whole_;
+      waiting_ = hw.request(number_, asked_whole_);
       if (!waiting_) next_ = now + 200;
     }
     return changed;
@@ -163,6 +179,15 @@ class Visitor {
  private:
   static constexpr uint32_t peace_ms = 60000;
 
+  bool take(const uint8_t *data) {
+    const int width = asked_whole_ ? data[1] : 0, height = asked_whole_ ? data[2] : 0;
+    if (asked_whole_ && (width < 1 || width > picture_width || height < 1 || height > whole_height)) return false;
+    number_ = data[0];
+    width_ = width;
+    height_ = height;
+    std::memcpy(picture_.data(), data + (asked_whole_ ? 3 : 1), asked_whole_ ? whole_size : section_size);
+    return true;
+  }
   // Also ends the view while a picture is on its way.
   bool expired(uint32_t now) {
     if (!shown_ || int32_t(now - until_) < 0) return false;
@@ -172,8 +197,10 @@ class Visitor {
 
   akudiko_transfer::Buffer picture_;
   bool shown_{false}, camera_{false}, without_camera_{false}, received_{false}, waiting_{false}, closed_{false};
+  bool both_{false}, wanted_whole_{false}, asked_whole_{false};
   uint32_t duration_{0}, until_{0}, next_{0}, closed_at_{0};
   uint8_t number_{0};
+  int width_{0}, height_{0};      // of the whole picture, 0 with a section
 };
 inline Visitor visitor;
 inline akudiko_transfer::Target target;

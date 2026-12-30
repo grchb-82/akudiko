@@ -7,6 +7,7 @@ namespace akudiko_feedback {
 
 // Exact marker supplied by the conversation agent, also with a full stop. Do not
 // match ordinary sentences containing "nicht" or "Fehler": they can be valid answers.
+// Every other text with the beginning of a marker is a refusal too, so that none is ever read aloud.
 inline bool is_marker(std::string_view text, std::string_view marker) {
   constexpr std::string_view surrounding = " \t\r\n.";
   const auto first = text.find_first_not_of(surrounding);
@@ -14,8 +15,8 @@ inline bool is_marker(std::string_view text, std::string_view marker) {
   const auto last = text.find_last_not_of(surrounding);
   return text.substr(first, last - first + 1) == marker;
 }
-inline bool is_denied(std::string_view text) { return is_marker(text, "AKUDIKO_DENIED"); }
 inline bool is_confirmed(std::string_view text) { return is_marker(text, "AKUDIKO_OK"); }
+inline bool is_denied(std::string_view text) { return text.find("AKUDIKO_") != std::string_view::npos && !is_confirmed(text); }
 
 // Why a request ended without a result.
 enum class Failure { refused, not_understood, service };
@@ -42,12 +43,16 @@ class Session {
     reply_ = false;
     denied_ = false;
     confirmed_ = false;
+    hushed_ = false;
+    continued_ = false;
     failure_ = Failure::refused;
     reason_.clear();
   }
+  // Neither a wake word nor a tap: the microphone has opened again after a question of AKUDIKO.
   bool ensure_started() {
     if (active_) return false;
     begin();
+    continued_ = true;
     return true;
   }
   void reply() { if (active_) reply_ = true; }
@@ -78,8 +83,11 @@ class Session {
     active_ = false;
     return notify;
   }
-  // The spoken reply is replaced by a tone.
-  bool silenced() const { return denied_ || confirmed_; }
+  // A marker that needs no tone, for example because the request was cancelled before.
+  void hush() { hushed_ = true; }
+  // The reply is replaced by a tone, or is not meant to be heard at all.
+  bool silenced() const { return denied_ || confirmed_ || hushed_; }
+  bool continued() const { return continued_; }
   bool active() const { return active_; }
   Failure failure() const { return failure_; }
   // Sent before the refusal itself.
@@ -92,6 +100,8 @@ class Session {
   bool reply_{false};
   bool denied_{false};
   bool confirmed_{false};
+  bool hushed_{false};
+  bool continued_{false};
   Failure failure_{Failure::refused};
   std::string reason_;
 };

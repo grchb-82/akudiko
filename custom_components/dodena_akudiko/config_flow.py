@@ -21,11 +21,12 @@ from .dodena import CHOICES
 from .building import known_parts, part_entry, part_selector, part_suggestion, rectangles
 from .camera_steps import CameraSteps
 from .doorbell_steps import DoorbellSteps
-from .floor_plan_steps import FloorPlanSteps
+from .floor_plan_steps import FloorPlanSteps, decibels
 from .forecast import suitable
 from .meaning_steps import MeaningSteps
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
+from .positioning import loss_entry
 from .management import LABEL, MAC
 from .nina import ANNOUNCE_FROM
 from .person_steps import PersonSteps
@@ -100,7 +101,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "room_list", "anchor_list", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "transit", "calendar", "reminder", "wake_word", "doorbell", "camera", "radio", "night", "dashboard"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "room_list", "anchor_list", "ceilings", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "transit", "calendar", "reminder", "wake_word", "doorbell", "camera", "radio", "night", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -510,6 +511,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             try:
                 room = {"deck": valid_deck(user_input["deck"]), "code": code,
                         **valid_rectangle(*(user_input[k] for k in ("x", "y", "width", "depth"))),
+                        **loss_entry(user_input.get("floor_loss")),
                         **part_entry(user_input.get("part"), known_parts(options))}
                 if existing.get("more"):
                     room["more"] = existing["more"]
@@ -527,6 +529,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                 vol.Required("y"): vol.Coerce(float),
                 vol.Required("width"): vol.Coerce(float),
                 vol.Required("depth"): vol.Coerce(float),
+                vol.Optional("floor_loss"): decibels(),
                 vol.Optional("part"): part_selector(options),
                 vol.Required("remove", default=False): bool,
             }), suggested))

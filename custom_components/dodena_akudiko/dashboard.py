@@ -162,14 +162,16 @@ def house(management) -> dict:
                            "age": round(now - last.at)} if last else None,
                   "away": not place.levels and last is None and management.presence.at_home(label) is False,
                   "part": place.part, "received": bool(place.levels), "measured": place.fix.kind == 2, "error": round(place.fix.error, 1)}
-        return result | (share(place.fix.x, place.fix.y) if place.fix.kind and frame and place.part == MAIN else {})
+        if not (place.fix.kind and frame and place.part == MAIN):
+            return result
+        return result | share(place.fix.x, place.fix.y) | {"anchors": [number for number, anchor in enumerate(placed) if anchor.id in place.used]}
 
+    placed = [anchor for anchor in anchors if frame and anchor.x is not None]
     shown = sorted(set(location.visible(location.released()).values()))
     return {
         "decks": list(DECKS), "width": round(frame.width, 1) if frame else 0, "depth": round(frame.depth, 1) if frame else 0,
         "rooms": [{"name": location.area_name(area), "deck": room["deck"], "part": part_of(room), **drawn(room)}
                   for area, room in rooms.items()],
-        "anchors": [{"name": location.area_name(a.area), "deck": a.deck, **share(a.x, a.y)}
-                    for a in anchors if frame and a.x is not None],
+        "anchors": [{"name": location.area_name(a.area), "deck": a.deck, **share(a.x, a.y)} for a in placed],
         "beacons": [beacon(label) for label in shown],
     }

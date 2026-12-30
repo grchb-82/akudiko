@@ -267,7 +267,7 @@ class WakeWord:
         """One transfer. Header and content are authenticated before anything is done with them."""
         header = await reader.readexactly(HEADER)
         kind, person, size = header[2], header[3], int.from_bytes(header[4:8])
-        limit = {MODEL: 0, KEYS: 0, PICTURE: 0, PLAYBACK: 1, CAMERA: 3, PHONE: 16}.get(kind, int(LONGEST * RATE) * 2 + 1)
+        limit = {MODEL: 0, KEYS: 0, PICTURE: 1, PLAYBACK: 1, CAMERA: 3, PHONE: 16}.get(kind, int(LONGEST * RATE) * 2 + 1)
         permitted = ticket.play is not None and ticket.kind not in (PICTURE, CAMERA) if kind == PLAYBACK else kind == ticket.kind
         if header[:2] != b"AK" or not permitted or size > limit or ticket.until <= self.clock():
             raise ValueError("unexpected header")

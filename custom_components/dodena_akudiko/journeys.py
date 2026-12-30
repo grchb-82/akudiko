@@ -10,6 +10,7 @@ from .dodena.values import moment, plain
 
 LATE = timedelta(minutes=1)
 LEAVE_LATE = timedelta(minutes=1)     # somebody who hurries still gets it
+TIMES = {1: "einmal", 2: "zweimal", 3: "dreimal", 4: "viermal"}
 
 
 @dataclass(frozen=True)
@@ -44,10 +45,30 @@ def named(journey: Journey) -> str:
     return ", dann ".join(plain(line, 40) for line in journey.lines) or "Die Verbindung"
 
 
+def duration(journey: Journey) -> str:
+    """From the first departure to the arrival, for example "1 Stunde 5 Minuten"."""
+    hours, minutes = divmod(max(1, round((journey.arrival - journey.departure).total_seconds() / 60)), 60)
+    parts = [f"{hours} Stunde{'n' if hours > 1 else ''}" if hours else "", f"{minutes} Minute{'n' if minutes > 1 else ''}" if minutes else ""]
+    return " ".join(part for part in parts if part)
+
+
+def changes(journey: Journey) -> str:
+    """"einmal", or nothing for a direct connection."""
+    number = len(journey.lines) - 1
+    return TIMES.get(number, f"{number}-mal") if number > 0 else ""
+
+
+def told_duration(journey: Journey) -> str:
+    """For example "49 Minuten mit einmal Umsteigen. Nächste Abfahrt um 08:42 Uhr ab Rathaus."."""
+    change = f"mit {changes(journey)} Umsteigen" if changes(journey) else "ohne Umsteigen"
+    return f"{duration(journey)} {change}. Nächste Abfahrt {clock(journey.departure)} ab {plain(journey.start)}{delay(journey)}."
+
+
 def told(journey: Journey, *, leave_first: bool = False) -> str:
-    """For example "Bus 260 um 07:42 Uhr ab Rathaus. Ankunft in Neustadt um 07:58 Uhr. Losgehen um 07:36 Uhr."."""
+    """For example "Bus 260 um 07:42 Uhr ab Rathaus. Ankunft in Neustadt um 07:58 Uhr. Reisezeit 16 Minuten. Losgehen um 07:36 Uhr."."""
     ride = f"{named(journey)} {clock(journey.departure)} ab {plain(journey.start)}{delay(journey)}."
-    arrival = f"Ankunft in {plain(journey.end)} {clock(journey.arrival)}."
+    change = f", {changes(journey)} umsteigen" if changes(journey) else ""
+    arrival = f"Ankunft in {plain(journey.end)} {clock(journey.arrival)}. Reisezeit {duration(journey)}{change}."
     walks = journey.leave is not None and journey.departure - journey.leave >= LATE
     if leave_first:
         return f"Losgehen {clock(journey.leave if walks else journey.departure)}. {ride} {arrival}"

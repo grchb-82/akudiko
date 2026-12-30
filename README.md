@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.8**
-- Home Assistant custom integration: **0.7.8**
+- ESPHome desktop firmware: **0.7.9**
+- Home Assistant custom integration: **0.7.9**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -315,14 +315,15 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.8
+### Auf 0.7.9
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
-3. **ANGIRA und ZIGARIA:** ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
-4. **Haustürklingel:** wurde sie vor 0.7.6 angelernt, auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der alte Klang gilt nicht mehr.
+3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
+4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB.
+5. **Haustürklingel:** wurde sie vor 0.7.6 angelernt, auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der alte Klang gilt nicht mehr.
 
-AKUDIKO hört nach einer Antwort jetzt kurz weiter zu (Abschnitt 6, „Unterhaltung“). Abschalten lässt sich das je Gerät mit dem Schalter „AKUDIKO Unterhaltung“.
+AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu (Abschnitt 6, „Rückfragen“). Der Schalter „AKUDIKO Unterhaltung“ entfällt.
 
 Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.
 
@@ -444,15 +445,13 @@ Nach „Hey Akudiko“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitsc
 
 Hören zwei AKUDIKOs dasselbe Aktivierungswort, antwortet nur der erste.
 
-### Unterhaltung
+### Rückfragen
 
-Nach einer gesprochenen Antwort hört AKUDIKO etwa fünf Sekunden weiter zu. Die nächste Frage geht dann ohne Aktivierungswort, und so weiter, solange jemand spricht: „Wie warm ist es im Bad?“ – „Und in der Küche?“ – „Danke.“
+Fragt AKUDIKO selbst nach, z. B. „Welche Lampe meinst du?“ oder „Wohin möchtest du fahren?“, hört er danach ohne Aktivierungswort auf die Antwort. Nach jeder anderen Antwort ist wieder das Aktivierungswort nötig.
 
-- **Beenden:** nichts sagen, auf das Display tippen oder „Danke“, „Stopp“ oder „Ende“ sagen. Bei Stille schließt das Mikrofon ohne Ton und ohne Meldung.
-- **Nach Befehlen**, die nur mit einem Ton bestätigt werden, und nach „Dazu habe ich keine Daten.“ hört AKUDIKO nicht weiter zu.
-- **Fragt AKUDIKO selbst nach**, wartet er länger auf die Antwort.
-- **Private Mode, klingelnder Wecker und Alarm:** keine Unterhaltung. Nach 20 Antworten in Folge ist wieder das Aktivierungswort nötig.
-- **Fernseher oder andere Gespräche** im Raum können als Frage verstanden werden. Dann das Gerät besser umstellen oder die Unterhaltung mit dem Schalter „AKUDIKO Unterhaltung“ ausschalten. Er gilt je AKUDIKO und ist ab Werk eingeschaltet.
+- **Beenden:** nichts sagen, auf das Display tippen oder „Danke“, „Stopp“ oder „Abbrechen“ sagen. Bei Stille schließt das Mikrofon ohne Ton und ohne Meldung.
+- **Höchstens zwei Rückfragen** hintereinander öffnen das Mikrofon. Angebote wie „Kann ich noch etwas tun?“ zählen nicht.
+- **Eigene Lautstärke:** „Lauter“ und „Leiser“ gelten für die Stimme von AKUDIKO nur nach dem Aktivierungswort, damit ein Gespräch im Raum sie nicht verstellt.
 
 Solange das Mikrofon offen ist, geht der Ton wie nach dem Aktivierungswort an die Spracherkennung von Home Assistant.
 
@@ -832,6 +831,7 @@ data:
     - {anchor: Wohnzimmer, deck: 1, x: 1.2, y: 0.3, z: 4}
 ```
 
+- `floor_loss` ist bei einem Raum die Dämpfung seines Fußbodens, neben `rooms` und `anchors` die jeder Decke im Haus, siehe „Decken“.
 - Der Bereich `area` muss in Home Assistant bereits angelegt sein; Name oder ID genügt.
 - `y` geht mit und ohne Anführungszeichen.
 - `anchor` ist der Name aus „Anker als Liste“, z. B. „AKUDIKO Wohnzimmer“, ein Gerätename oder „Raspberry Pi“. Der Bereich allein genügt, wenn dort ein AKUDIKO oder nur ein Gerät steht.
@@ -852,13 +852,29 @@ data:
 - Raum und Anker müssen denselben Gebäudeteil haben. Ein Anker ohne Koordinaten genügt, um den Raum zu erkennen.
 - Den Beacon-Wecker berechnet AKUDIKO nur mit den Ankern des Haupthauses.
 
-| Vorhandene Anker | Anzeige |
+| Anker, die den Beacon empfangen | Anzeige |
 |---|---|
 | Ein Anker mit Deck | Deck und Raum des Ankers; bei mehr als etwa 4 m Entfernung als unsicher gekennzeichnet |
-| Zwei Anker mit Koordinaten auf dem Deck | Zusätzlich angenäherter Ort (Ring) |
-| Drei oder mehr Anker mit Koordinaten auf dem Deck, nicht auf einer Linie, und kalibrierter Beacon | Gemessene Position mit geschätzter Abweichung |
+| Zwei Anker mit Koordinaten, auf beliebigen Decks | Wahrscheinlichstes Deck, wahrscheinlichster Raum und angenäherter Ort (Ring) |
+| Drei oder mehr Anker mit Koordinaten und kalibrierter Beacon | Zusätzlich geschätzte Abweichung |
 
-Das Deck ist das des Ankers mit dem stärksten Empfang. Wände, Decken und Körper dämpfen das Signal; Abweichungen von mehreren Metern oder ein falsches Deck sind möglich. Die Ansicht eignet sich nicht für Sicherheits- oder Aufsichtszwecke. Der Beacon-Wecker verwendet weiterhin seine strengere eigene Berechnung.
+**So rechnet die Ortung:** AKUDIKO vergleicht für jede Stelle in den eingetragenen Räumen, wie stark der Beacon dort an allen Ankern ankommen müsste, und nimmt die Stelle, die am besten zu den Messwerten passt. Entfernung, Höhe der Anker und die Decken dazwischen zählen mit. Der angezeigte Ort liegt immer in dem Raum, der genannt wird.
+
+- **Alle Räume eintragen**, auch die ohne Anker. Eine Stelle außerhalb der eingetragenen Räume kommt nicht infrage, außer rund um einen Anker, dessen Raum fehlt.
+- **Höhe der Anker:** `z` in Metern, vom selben Nullpunkt aus wie bei den anderen Ankern. Der Beacon wird auf der Höhe der Anker seines Decks angenommen, auf einem Deck ohne Anker 3 m darüber oder darunter.
+- **Deck ohne Anker:** wird nur selten erkannt. Mindestens ein Anker je Deck ist zu empfehlen.
+- **Beacon kalibrieren:** ohne Kalibrierung bleibt jeder Raum als unsicher gekennzeichnet.
+
+**Decken:** In den Optionen unter **Deckendämpfung für die Ortung** steht, wie stark eine Decke das Signal schwächt. Weicht der Fußboden eines Raums ab, dort „Dämpfung des Fußbodens“ eintragen.
+
+| Decke | Richtwert |
+|---|---|
+| Holzbalken ohne schwere Füllung | 5 bis 6 dB |
+| Holzbalken mit Lehm, Sand oder Schlacke | 8 bis 10 dB |
+| Bad mit Estrich und Fliesen auf Holzbalken | 12 bis 15 dB |
+| Beton | 15 bis 20 dB |
+
+Einige dB Abweichung machen wenig aus. Wände, Decken und Körper dämpfen das Signal; Abweichungen von mehreren Metern oder ein falsches Deck sind möglich. Die Ansicht eignet sich nicht für Sicherheits- oder Aufsichtszwecke. Der Beacon-Wecker verwendet weiterhin seine strengere eigene Berechnung.
 
 Home Assistant sendet Orte nur an AKUDIKOs mit geöffneter Ortungsansicht. Diese Übertragung wird nicht im Verlauf gespeichert; der AKUDIKO verwirft sie beim Schließen der Ansicht. Räume werden nur gespeichert, wenn für den Beacon ein Gerätetracker aktiviert ist.
 
@@ -892,7 +908,7 @@ Solange der Beacon zuhause ist, meldet der Gerätetracker auch die Koordinaten d
 
 Die Person übernimmt den Raum als Zustand und zählt weiterhin zur Zone „Zuhause“, auch wenn zusätzlich das Handy zugeordnet ist. Ist der Beacon nicht mehr zu hören, bleibt der letzte Raum, solange das Handy „Zuhause“ meldet; danach gilt das Handy. Ein neuer Raum wird erst übernommen, wenn er sich 30 Sekunden lang bestätigt.
 
-**Unsichere Ortung:** Der Raum des nächsten AKUDIKOs wird auch dann übermittelt, wenn dieser mehr als etwa 4 m entfernt oder der Beacon nicht kalibriert ist. Er ist dann gekennzeichnet: im Gerätetracker als „Küche (unsicher)“, auf dem AKUDIKO als „KÜCHE?“, in der Sprachantwort mit „vermutlich“. Auch ein Wechsel zwischen sicher und unsicher gilt im Gerätetracker erst nach 30 Sekunden. Die Attribute `room` (Raumname ohne Zusatz) und `unsure` eignen sich für Automationen; ein Vergleich des Zustands mit „Küche“ trifft bei unsicherer Ortung nicht zu.
+**Unsichere Ortung:** Der wahrscheinlichste Raum wird auch dann übermittelt, wenn andere Räume zusammen wahrscheinlicher sind oder der Beacon nicht kalibriert ist. Er ist dann gekennzeichnet: im Gerätetracker als „Küche (unsicher)“, auf dem AKUDIKO als „KÜCHE?“, in der Sprachantwort mit „vermutlich“. Auch ein Wechsel zwischen sicher und unsicher gilt im Gerätetracker erst nach 30 Sekunden. Die Attribute `room` (Raumname ohne Zusatz) und `unsure` eignen sich für Automationen; ein Vergleich des Zustands mit „Küche“ trifft bei unsicherer Ortung nicht zu.
 
 **Bestehende Automationen prüfen:** Wer den Zustand der Person mit „home“ vergleicht, erhält jetzt z. B. „Küche“. Stattdessen die Zone „Zuhause“ abfragen. Für andere Personen den Gerätetracker nur mit deren Einverständnis aktivieren, da Home Assistant den Raumverlauf speichert.
 
@@ -949,7 +965,7 @@ type: custom:akudiko-location-card
 ```
 
 - **AKUDIKO Status:** alle AKUDIKOs und weiteren Anker mit Akku, Version, WLAN, Private Mode, Night Mode, nächstem Wecker und Alarm. „Update offen“ bedeutet, dass ein anderer AKUDIKO eine neuere Firmware hat. Administratoren öffnen mit einem Tippen das Gerät.
-- **AKUDIKO Ortung:** 3D-Ansicht, Deckliste und Karte mit Vergrößerung für Beacons, deren Ortsanzeige freigegeben ist. Administratoren sehen sie immer, weitere Benutzer nur, wenn sie in den Optionen „Dashboard-Karten“ ausgewählt sind. Die Integration prüft das bei jeder Abfrage. Ist ein Beacon gerade nicht zu hören, bleibt sein letzter Ort blasser und gestrichelt stehen; nach 15 Minuten steht „Zuletzt“ dabei. Ist die Person außer Haus, steht dort „Unterwegs“.
+- **AKUDIKO Ortung:** 3D-Ansicht, Deckliste und Karte mit Vergrößerung für Beacons, deren Ortsanzeige freigegeben ist. Administratoren sehen sie immer, weitere Benutzer nur, wenn sie in den Optionen „Dashboard-Karten“ ausgewählt sind. Die Integration prüft das bei jeder Abfrage. Ist ein Beacon gerade nicht zu hören, bleibt sein letzter Ort blasser und gestrichelt stehen; nach 15 Minuten steht „Zuletzt“ dabei. Ist die Person außer Haus, steht dort „Unterwegs“. Punktierte Linien führen von der Position zu den Ankern, aus denen sie berechnet ist; blasse Linien gehören zu Ankern auf anderen Decks, in der Karte steht dort deren Deck, z. B. D2.
 
 Beide Karten akzeptieren `title`. Die Schrift Antonio liegt der Integration bei (SIL Open Font License, siehe `frontend/OFL.txt`). Die Schriften Inter für das Design „Reduktion“ und Montserrat für „Vierkreis“ stehen unter derselben Lizenz und werden beim Kompilieren von Google Fonts geladen.
 
@@ -1063,12 +1079,15 @@ Ein AKUDIKO kann den Klang der Haustürklingel lernen. Hört er sie, zeigen alle
 
 Sind mehrere AKUDIKOs in Hörweite, den Klang an zweien anlernen. Es genügt, wenn ihn einer erkennt.
 
-**BILD** auf derselben Seite zeigt das Kamerabild nur an diesem AKUDIKO, ohne dass jemand klingelt. So lässt sich der Ausschnitt einstellen: Das Display ist rund und zeigt einen quadratischen Teil des Bilds. Lage und Vergrößerung stehen in den Optionen.
+**BILD** auf derselben Seite zeigt das Kamerabild nur an diesem AKUDIKO, ohne dass jemand klingelt.
+
+- **Ganzes Bild:** Zuerst erscheint das ganze Bild in seinem eigenen Format, bei 16:9 über die volle Breite. Nur die vier Ecken liegen außerhalb des runden Displays.
+- **Ausschnitt:** Antippen zeigt einen quadratischen Teil des Bilds auf dem ganzen Display, noch einmal Antippen wieder das ganze Bild. Lage und Vergrößerung des Ausschnitts stehen in den Optionen.
 
 ### Verhalten
 
 - Zuerst erscheint **ES KLINGELT**, das Bild folgt, sobald die Kamera liefert. Bei Kameras, die ihren Videostrom erst öffnen müssen, dauert das einige Sekunden. **Videostrom offen halten** verkürzt das, belastet aber Home Assistant und die Kamera dauerhaft.
-- Das Bild wird bis zu viermal je Sekunde erneuert, je nach Kamera und WLAN auch seltener. Antippen schließt es an diesem AKUDIKO; er zeigt dann eine Minute lang kein weiteres Klingeln an.
+- Das Bild wird bis zu viermal je Sekunde erneuert, je nach Kamera und WLAN auch seltener. **OK** unter dem ganzen Bild oder Wischen schließt es an diesem AKUDIKO; er zeigt dann eine Minute lang kein weiteres Klingeln an.
 - Im Night Mode bleibt das Display unverändert. Alarm, klingelnder Wecker, Anruf und Sprachdialog haben Vorrang.
 - Hat die Kamera keinen nutzbaren Videostrom, holt AKUDIKO einzelne Bilder. Ohne Kamera in den Optionen erscheint nur **ES KLINGELT** mit **KEINE KAMERA GEWÄHLT**.
 - Erkennt ein AKUDIKO den Klang mehr als viermal in zehn Minuten, ist es wahrscheinlich nicht die Klingel. Er überhört ihn dann eine halbe Stunde, und die Seite zum Anlernen zeigt **PAUSIERT**. Dann neu anlernen oder die Empfindlichkeit senken.
@@ -1215,12 +1234,15 @@ In Home Assistant hat jeder AKUDIKO dafür den Player „Radio“ mit eigener La
 
 ## 23. Bus und Bahn
 
-AKUDIKO nennt die nächste Verbindung mit Abfahrt, Haltestelle, Verspätung oder Ausfall, Ankunft und der Zeit zum Losgehen, sofern bekannt.
+AKUDIKO nennt die nächste Verbindung mit Abfahrt, Haltestelle, Verspätung oder Ausfall, Ankunft, Reisezeit, Umstiegen und der Zeit zum Losgehen, sofern bekannt. Die Reisezeit zählt von der ersten Abfahrt bis zur Ankunft, ohne den Weg zur Haltestelle.
 
 | Gesagt | Antwort |
 |---|---|
 | „Wann fährt der nächste Bus nach Neustadt?“ | Nächste Verbindung, die noch zu erreichen ist |
 | „Und der danach?“ | Die folgende, bis zwei Minuten nach der letzten Antwort |
+| „Wie lange dauert die Fahrt nach Neustadt?“ | Reisezeit, Umstiege und die nächste Abfahrt |
+| „Wie lange dauert das?“ | Reisezeit der zuletzt genannten Verbindung |
+| „Wann kommt der nächste Bus?“ | Fragt „Wohin möchtest du fahren?“, der Ort allein genügt als Antwort |
 | „Wann fährt Annas Bus zur Schule?“ | Verbindung, die für Anna angelegt ist |
 | „Wann muss Anna zur Schule los?“ | Zeit zum Losgehen zuerst |
 | „Wann fährt der Bus von der Schule nach Hause?“ | Verbindung mit anderem Start |

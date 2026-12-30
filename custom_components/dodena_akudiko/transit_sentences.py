@@ -1,7 +1,7 @@
 """German questions about buses and trains that need no language model."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 import re
 
@@ -40,6 +40,21 @@ ASKS = re.compile(r"(?:(?:und|aber|der|die|das|sage? mir) )*(?:wann|welche[nrs]?
 FOLLOWS = re.compile(rf"(?:(?:und|aber) )?(?:(?:wann|welcher) )?(?:(?:fährt|geht|kommt|ist) )?(?:(?:der|die|das) )?(?:{VEHICLE} )?"
                      rf"(?:danach|darauf|später|nächste[rn]?|übernächste[rn]?)(?: {VEHICLE})?(?: danach)?|"
                      rf"(?:gibt es|fährt|geht)(?: (?:noch|auch))* (?:eine?n? )?spätere[rnms]?(?: {VEHICLE})?")
+RIDE = r"(?:(?:bus|bahn|zug)?fahrt|fahrzeit|reisezeit|reise)"
+# "Wie lange dauert die Fahrt", "Wie lange fahre ich mit dem Bus", "Wie lang ist die Reisezeit"
+LASTS = re.compile(rf"wie lange? (?:dauert|dauern|braucht|brauche|brauchen|fährt|fahre|fahren|ist|sind)(?: (?:ich|man|wir|denn|eigentlich))*"
+                   rf"(?: (?:der|die|das|eine?))?(?: (?:{RIDE}|{VEHICLE}))?\b")
+LASTS_THAT = re.compile(rf"(?:und )?wie lange? (?:dauert|ist|braucht)(?: denn)? (?:das|die|der|es|sie|er)(?: (?:{RIDE}|{VEHICLE}))?(?: denn)?(?: dann)?")
+CONNECTION = re.compile(r"\b(?:wann|nächste[nrs]?|schnellste[nrs]?|welche[nrs]?|gibt|lange?|bus|zug|bahn)\b")
+BY_CAR = re.compile(r"\b(?:auto|wagen|taxi|fahrrad|rad|fuß|laufen)\b")
+# "Wann kommt der nächste Bus?" does not say where to. Nothing else may be in such a sentence.
+NEXT = frozenset("wann um wie viel uhr und sag sage mir der die das ein eine fährt fahren geht gehen kommt kommen ist welcher welche als "
+                 "nächste nächster nächstes nächsten heute noch denn eigentlich da ab los dann".split())
+# Before the place in an answer such as "Ich möchte nach Neustadt"
+WISH = frozenset("ich wir man möchte möchten will wollen muss müssen fahre fahren gerne gern am liebsten einfach und dann mit".split())
+# In a short answer to "Wohin?" these words show that something else is meant.
+NO_PLACE = frozenset("an aus ein auf ab lauter leiser licht lampe lampen mache mach schalte stelle öffne schließe spiele zeige zeig sag sage rufe erinnere "
+                     "wie was wer wo wann warum wieso welche welcher welches wohin ist sind wird kannst soll nicht nichts egal ja nein".split())
 MOST_WORDS = 6             # of the name of a place
 LONGEST = 200              # characters of a question
 
@@ -56,6 +71,7 @@ class Trip:
     arrive: bool = False           # "at" is the latest arrival instead
     bus: bool = False              # a bus was asked for, not any connection
     leave: bool = False            # when to leave the house
+    lasts: bool = False            # how long it takes
     sure: bool = True              # certainly about buses and trains
 
 
@@ -75,14 +91,58 @@ def goes_on(text: str) -> bool:
     return len(text) <= LONGEST and FOLLOWS.fullmatch(words(text).replace("-", " ")) is not None
 
 
+def how_long(text: str) -> bool:
+    """"Wie lange dauert das?" is about the connection told last."""
+    return len(text) <= LONGEST and LASTS_THAT.fullmatch(words(text).replace("-", " ")) is not None
+
+
+def without_place(text: str) -> Trip | None:
+    """Question about the next bus or train, or how long it takes, that does not say where to."""
+    sentence = words(text).replace("-", " ")
+    if len(text) > LONGEST or BY_CAR.search(sentence) or ANY_TIME.search(sentence):
+        return None
+    lasts = re.fullmatch(rf"wie lange? (?:dauert|ist) (?:die|der) (?:{RIDE}|{VEHICLE})", sentence)
+    vehicle = VEHICLES.search(sentence)
+    if not lasts and not (vehicle and NEXT.issuperset(VEHICLES.sub(" ", sentence).split())
+                          and (sentence.startswith(("wann", "um wie", "nächste")) or "nächste" in sentence)):
+        return None
+    return Trip("", bus=bool(vehicle and BUS.search(vehicle[0])), lasts=bool(lasts))
+
+
+def about_transit(text: str) -> bool:
+    """Any question that names a bus or train."""
+    sentence = words(text).replace("-", " ")
+    return len(text) <= LONGEST and ASKS.match(sentence) is not None and any(
+        not vehicle[0].startswith("verbindung") for vehicle in VEHICLES.finditer(sentence))
+
+
+def with_place(text: str, asked: Trip) -> Trip | None:
+    """The question asked before with the place of an answer such as "Nach Neustadt" or "Neustadt Bahnhof"."""
+    sentence = words(text).replace("-", " ")
+    route = next((match for pattern in ROUTES if (match := pattern.search(sentence)) and WISH.issuperset(sentence[:match.start()].split())), None)
+    if route is None and (NO_PLACE.intersection(sentence.split()) or text.rstrip().endswith("?")):
+        return None
+    destination = place(route["destination"] if route else sentence)
+    origin = place(route["origin"]) if route and "origin" in route.groupdict() else ""
+    if not destination or max(len(destination.split()), len(origin.split())) > MOST_WORDS:
+        return None
+    return replace(asked, destination=destination, origin="" if origin == HOME else origin)
+
+
 def transit_question(text: str, now: datetime) -> Trip | None:
     """None if the sentence is about something else, or if only the language model can understand it."""
     if len(text) > LONGEST:
         return None
     sentence = words(text).replace("-", " ")
-    leaves, vehicle = LEAVE.search(sentence), VEHICLES.search(sentence)
-    if not leaves and not (vehicle and ASKS.match(sentence)):
+    leaves, vehicle, lasts = LEAVE.search(sentence), VEHICLES.search(sentence), LASTS.match(sentence)
+    if lasts and (BY_CAR.search(sentence) or not vehicle and not re.search(rf"\b{RIDE}\b", sentence)):
+        return None                         # perhaps by car
+    if not leaves and not lasts and not (vehicle and ASKS.match(sentence)):
         return None
+    if vehicle and vehicle[0].startswith("verbindung") and not CONNECTION.search(sentence):
+        return None                         # to the internet or to a printer
+    if lasts:
+        sentence = sentence[lasts.end():].strip()
     sentence, at = FROM_HOUR.sub("um", sentence), None
     if match := TIME.search(sentence):
         if (at := due(match.groupdict(), now)) is None:
@@ -104,4 +164,4 @@ def transit_question(text: str, now: datetime) -> Trip | None:
     if len(person) > 2 or not route and not (leaves and person):
         return None
     return Trip(destination, "" if origin == HOME else origin, " ".join(person), at,
-                bus=bool(vehicle and BUS.search(vehicle[0])), leave=bool(leaves), sure=bool(vehicle))
+                bus=bool(vehicle and BUS.search(vehicle[0])), leave=bool(leaves), lasts=bool(lasts), sure=bool(vehicle or lasts))

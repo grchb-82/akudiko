@@ -167,10 +167,12 @@ interval:
           // Picture of the camera
           struct Hardware {
             uint32_t now;
-            bool request(uint8_t number) {
+            bool request(uint8_t number, bool whole) {
+              static constexpr uint8_t ask_whole = 1;
               return !exchange.busy() && !akudiko_okay::fetching() && akudiko_phone::expected_version.empty() &&
                      !akudiko_call::session.active() && !akudiko_camera::page.fetching() &&
-                     akudiko_okay::begin(target, akudiko_transfer::picture, number, nullptr, 0, answer_size, now);
+                     akudiko_okay::begin(target, akudiko_transfer::picture, number, whole ? &ask_whole : nullptr, whole ? 1 : 0,
+                                         answer_size(whole), now);
             }
             int answer() { return exchange.busy() ? 0 : exchange.state() == State::done ? 1 : -1; }
             const uint8_t *received() { return exchange.answer(); }

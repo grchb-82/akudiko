@@ -213,6 +213,10 @@ class AkudikoStatusCard extends AkudikoCard {
   }
 }
 
+/** Dotted line from a beacon to an anchor that its position comes from; paler if the anchor is on another deck. */
+const ray = (from, to, near, scale = 1) => svg('path', { d: line([from, to]), fill: 'none', stroke: COLOR.purple, 'stroke-width': 2.5 / scale,
+  'stroke-linecap': 'round', 'stroke-dasharray': `0.1 ${6 / scale}`, 'stroke-opacity': near ? 1 : 0.55 });
+
 class AkudikoLocationCard extends AkudikoCard {
   static interval = 5000;
   static request = 'dodena_akudiko/location';
@@ -262,7 +266,7 @@ class AkudikoLocationCard extends AkudikoCard {
   /** Decks one above the other in oblique view. */
   cube(beacon) {
     const at = seen(beacon);
-    const { decks, rooms } = this.data, space = 58, width = 210, depth = 0.42 * 130, slant = 95;
+    const { decks, rooms, anchors } = this.data, space = 58, width = 210, depth = 0.42 * 130, slant = 95;
     const height = decks.length * space, top = depth + 12;
     const point = (x, y, level) => [60 + x * width + y * slant, top + height - level * space - y * depth];
     const face = (level) => `${line([[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => point(x, y, level)))}Z`;
@@ -277,7 +281,15 @@ class AkudikoLocationCard extends AkudikoCard {
       const [x, y] = point(0, 0, level);
       root.append(svg('text', { x: x - 12, y: y - 12, fill: deck !== at.deck ? COLOR.peach : at.now ? COLOR.orange : FADED, 'text-anchor': 'end', 'font-size': 16 }, String(deck)));
     });
-    const level = decks.indexOf(at.deck);
+    const level = decks.indexOf(at.deck), here = level >= 0 && at.now && beacon.x !== undefined;
+    // Anchors are as high above the floor as the beacon.
+    const used = here && beacon.anchors ? beacon.anchors : [], high = 0.45;
+    anchors.forEach((anchor, number) => {
+      if (!decks.includes(anchor.deck)) return;
+      const [x, y] = point(anchor.x, anchor.y, decks.indexOf(anchor.deck) + high), counts = used.includes(number);
+      if (counts) root.append(ray(point(beacon.x, beacon.y, level + high), [x, y], anchor.deck === at.deck));
+      root.append(svg('rect', { x: x - 3, y: y - 3, width: 6, height: 6, fill: COLOR.purple, 'fill-opacity': counts ? 1 : 0.35 }));
+    });
     if (level >= 0) {
       for (const room of rooms.filter((r) => r.deck === at.deck)) {
         const last = !at.now && room.name === at.room, on = (x, y) => point(x, y, level);
@@ -285,8 +297,8 @@ class AkudikoLocationCard extends AkudikoCard {
         root.append(svg('path', { d: edges(room, on), fill: 'none',
           stroke: last ? COLOR.orange : COLOR.peach, 'stroke-opacity': 0.7, ...(last && { 'stroke-dasharray': '4 4' }) }));
       }
-      if (at.now && beacon.x !== undefined) {
-        const [x, y] = point(beacon.x, beacon.y, level), [, above] = point(beacon.x, beacon.y, level + 0.45);
+      if (here) {
+        const [x, y] = point(beacon.x, beacon.y, level), [, above] = point(beacon.x, beacon.y, level + high);
         root.append(svg('path', { d: `M${x} ${y}V${above}`, stroke: COLOR.orange, 'stroke-width': 2 }),
           svg('circle', { cx: x, cy: above, r: 8, fill: COLOR.orange, 'fill-opacity': beacon.measured ? 1 : 0.6 }));
       }
@@ -334,9 +346,19 @@ class AkudikoLocationCard extends AkudikoCard {
       const size = Math.min(15, x(end - start) / Math.max(3, room.name.length) * 1.9) / (zoomed ? 1.4 : 1);
       root.append(svg('text', { x: x(start) + 5, y: y(top) + size + 3, fill: COLOR.peach, 'font-size': size }, room.name));
     }
-    for (const anchor of anchors.filter((a) => a.deck === deck)) {
-      root.append(svg('rect', { x: x(anchor.x) - 4 / scale, y: y(anchor.y) - 4 / scale, width: 8 / scale, height: 8 / scale, fill: COLOR.purple }));
-    }
+    const used = here && beacon.anchors ? beacon.anchors : [];
+    anchors.forEach((anchor, number) => {
+      const own = anchor.deck === deck, counts = used.includes(number), at = [x(anchor.x), y(anchor.y)];
+      if (!own && !counts) return;
+      if (counts) root.append(ray([x(beacon.x), y(beacon.y)], at, own, scale));
+      const size = (own ? 8 : 7) / scale;
+      root.append(svg('rect', { x: at[0] - size / 2, y: at[1] - size / 2, width: size, height: size,
+        ...(own ? { fill: COLOR.purple } : { fill: '#000', stroke: COLOR.purple, 'stroke-width': 1.5 / scale }) }));
+      // An anchor on another deck lies above or below this place.
+      const outer = at[0] > w - 24;
+      if (!own) root.append(svg('text', { x: at[0] + (outer ? -7 : 7) / scale, y: at[1] + 4 / scale, fill: COLOR.purple, 'font-size': 11 / scale,
+        'text-anchor': outer ? 'end' : 'start' }, `D${anchor.deck}`));
+    });
     if (here) {
       if (beacon.measured) root.append(svg('ellipse', { cx: x(beacon.x), cy: y(beacon.y), rx: (beacon.error / width) * w, ry: (beacon.error / depth) * h, fill: 'rgba(255,153,102,.12)', stroke: COLOR.orange, 'stroke-dasharray': '4 4', 'stroke-width': 1 / scale }));
       root.append(svg('circle', { cx: x(beacon.x), cy: y(beacon.y), r: 8 / scale, fill: COLOR.orange, 'fill-opacity': beacon.measured ? 1 : 0.6 }));
