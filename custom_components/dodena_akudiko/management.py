@@ -12,6 +12,7 @@ from .anchors import Anchors, distance
 from .authorization import Authorizations
 from .battle import Battles
 from .beacons import IBEACON, IPHONE, decode_measurements, encode_list, ibeacon_payload
+from .building import coordinates_of
 from .calls import Calls
 from .cameras import Cameras
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
@@ -47,6 +48,7 @@ from .recent_actions import RecentActions
 from .reminders import Reminders
 from .scope import Scope
 from .thermostat import Thermostats
+from .talk import Talk
 from .transit import Transit
 from .voice_code import VoiceCodes
 from .wake_word import WakeWord
@@ -95,6 +97,7 @@ class Management:
         self.history = History(self)
         self.energy = Energy(self)
         self.transit = Transit(self)
+        self.talk = Talk(self)
         self.calendar = FamilyCalendar(self)
         self.reminders = Reminders(self)
         self.personal_reminders = PersonalReminders(self)
@@ -125,6 +128,7 @@ class Management:
         self.cameras.clear()
         self.battles.clear()
         self.radio.clear()
+        self.talk.clear()
         self.filter_comparison.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
         self.location.clear()
@@ -275,7 +279,7 @@ class Management:
         prior=self.anchors.samples.get(("ha-pi",beacon))
         if prior and self.anchors.clock()-prior.received<1:
             return
-        self.anchors.record("ha-pi",beacon,config.get("coordinates"),float(info.rssi),config.get("rssi_offset",0))
+        self.anchors.record("ha-pi",beacon,coordinates_of(config),float(info.rssi),config.get("rssi_offset",0))
 
     def record_station(self,pod,state):
         """Measurement of a pod or of a further anchor."""
@@ -292,7 +296,7 @@ class Management:
             if not 0<=age<=5:
                 return
             for beacon,rssi in decode_measurements(state.state,self.c.options.get("beacons",{})).items():
-                self.anchors.record(pod,beacon,cfg.get("coordinates"),rssi,cfg.get("rssi_offset",0))
+                self.anchors.record(pod,beacon,coordinates_of(cfg),rssi,cfg.get("rssi_offset",0))
             if pod not in further:
                 self.greeting.check(pod)
         except (Denied,TypeError,ValueError):

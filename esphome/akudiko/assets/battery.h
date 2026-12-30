@@ -13,6 +13,10 @@ constexpr Point curve[] = {{3.30f, 0},  {3.50f, 5},  {3.65f, 12}, {3.70f, 20}, {
                            {3.90f, 64}, {3.95f, 71}, {4.00f, 77}, {4.05f, 83}, {4.10f, 91}, {4.15f, 100}};
 constexpr size_t points = sizeof(curve) / sizeof(curve[0]);
 constexpr float no_cell = 2.5f;  // a connected cell never has a lower voltage
+constexpr float powered = 4.10f;  // with USB and a full cell the voltage stays above it
+
+// Whether the cell supplies the device or is still being charged. The board has no signal for USB.
+inline bool in_use(float volts) { return std::isfinite(volts) && volts >= no_cell && volts < powered; }
 
 // NAN without a usable measurement.
 inline float percent(float volts) {

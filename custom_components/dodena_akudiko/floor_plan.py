@@ -13,22 +13,24 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 
+from .building import SHAPE, contains, known_parts, part_entry, part_of, part_suggestion, rectangles
 from .const import DOMAIN
 from .location import MAX_ROOMS, ROOM_CODE
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
 
-SHAPE, POSITION = ("x", "y", "width", "depth"), ("x", "y", "z")
+POSITION = ("x", "y", "z")
 PODS, ANCHORS, PI = "pods", "anchors", "pi_anchor"      # where the options keep an anchor
 PI_NAME = "Raspberry Pi"
 TOUCH = 0.06                                            # metres two rooms may overlap because of rounding
 
 
 class PlanError(Exception):
-    """A mistake in a list: key of the message, and the room or anchor it is about."""
+    """A mistake in a list: key of the message, the room or anchor it is about, and the fields that are missing."""
 
-    def __init__(self, key: str, where: str = ""):
+    def __init__(self, key: str, where: str = "", missing: Iterable[str] = ()):
         super().__init__(key)
-        self.key, self.where = key, where
+        self.key = key
+        self.placeholders = {"where": where, "missing": ", ".join(missing)}
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,15 @@ class AnchorName:
     section: str
     key: str
     area: str
+
+
+def column(row: Mapping, key: str) -> object:
+    """The editor of Home Assistant reads an unquoted y as "yes", so the column arrives under another name."""
+    return next((row[name] for name in ((key, True, "true") if key == "y" else (key,)) if name in row), None)
+
+
+def given(row: Mapping, keys: Iterable[str]) -> list[str]:
+    return [key for key in keys if column(row, key) not in (None, "")]
 
 
 def number(value: object) -> object:
@@ -57,37 +68,46 @@ def area_names(hass: HomeAssistant) -> dict[str, str]:
 def room_rows(options: Mapping, names: Mapping[str, str]) -> list[dict]:
     rooms = options.get("rooms", {})
     ordered = sorted((area for area in rooms if area in names), key=lambda area: (rooms[area]["deck"], names[area].casefold()))
-    return [{"area": area, "deck": str(rooms[area]["deck"]), "code": rooms[area]["code"], **{key: rooms[area][key] for key in SHAPE}}
-            for area in ordered]
+    return [{"area": area, "deck": str(rooms[area]["deck"]), "code": rooms[area]["code"], **{key: shape[key] for key in SHAPE},
+             **part_suggestion(rooms[area])}
+            for area in ordered for shape in rectangles(rooms[area])]
 
 
-def read_rooms(rows: Iterable[Mapping], names: Mapping[str, str]) -> dict[str, dict]:
-    """Rooms of a list; an area is named by its ID or its name."""
+def read_rooms(rows: Iterable[Mapping], names: Mapping[str, str], parts: Iterable[str]) -> dict[str, dict]:
+    """Rooms of a list; an area is named by its ID or its name. Several rows of an area are one room."""
     known = {name.casefold(): area for area, name in names.items()} | {area: area for area in names}
-    result: dict[str, dict] = {}
+    result, parts = {}, list(parts)
     for row in rows:
         spoken = str(row.get("area") or "").strip()
         area = known.get(spoken) or known.get(spoken.casefold())
         if area is None:
             raise PlanError("plan_area", spoken or "?")
-        if area in result:
-            raise PlanError("plan_twice", names[area])
+        if missing := [key for key in ("deck", *SHAPE) if key not in given(row, ("deck", *SHAPE))]:
+            raise PlanError("plan_missing", names[area], missing)
         code = str(row.get("code") or names[area][:8]).strip().upper()
         if not ROOM_CODE.fullmatch(code):
             raise PlanError("plan_code", names[area])
         try:
             deck = valid_deck(row.get("deck"))
-            shape = valid_rectangle(*(number(row.get(key)) for key in SHAPE))
+            shape = valid_rectangle(*(number(column(row, key)) for key in SHAPE))
         except Denied as err:
             raise PlanError("plan_outline", names[area]) from err
-        if deck is None:
-            raise PlanError("plan_outline", names[area])
-        result[area] = {"deck": deck, "code": code, **shape}
+        part = part_entry(row.get("part"), parts)
+        parts += part.values()
+        if (room := result.get(area)) is None:
+            result[area] = {"deck": deck, "code": code, **shape, **part}
+            continue
+        if shape in [{key: known[key] for key in SHAPE} for known in rectangles(room)]:
+            raise PlanError("plan_twice", names[area])
+        if deck != room["deck"]:
+            raise PlanError("plan_decks", names[area])
+        room.setdefault("more", []).append(shape)
+        result[area] = part | room
     return result
 
 
 def limited(rooms: dict[str, dict]) -> dict[str, dict]:
-    if len(rooms) > MAX_ROOMS:
+    if sum(len(rectangles(room)) for room in rooms.values()) > MAX_ROOMS:
         raise PlanError("room_limit")
     return rooms
 
@@ -125,7 +145,7 @@ def anchor_rows(options: Mapping, anchors: list[AnchorName]) -> list[dict]:
         row = {"anchor": anchor.name, "rssi_offset": config.get("rssi_offset", 0.0)}
         if config.get("deck") is not None:
             row["deck"] = str(config["deck"])
-        rows.append(row | dict(zip(POSITION, config.get("coordinates") or ())))
+        rows.append(row | dict(zip(POSITION, config.get("coordinates") or ())) | part_suggestion(config))
     return rows
 
 
@@ -143,7 +163,7 @@ def called(anchors: list[AnchorName], names: Mapping[str, str]) -> dict[str, Anc
 def with_anchors(options: Mapping, anchors: list[AnchorName], names: Mapping[str, str], rows: Iterable[Mapping], *,
                  complete: bool) -> dict:
     """Options with the positions of a list. An anchor that is missing in a complete list loses its position."""
-    result, named, seen = deepcopy(dict(options)), called(anchors, names), set()
+    result, named, seen, parts = deepcopy(dict(options)), called(anchors, names), set(), known_parts(options)
     for row in rows:
         spoken = str(row.get("anchor") or "").strip()
         if (anchor := named.get(spoken.casefold())) is None:
@@ -151,16 +171,19 @@ def with_anchors(options: Mapping, anchors: list[AnchorName], names: Mapping[str
         if anchor in seen:
             raise PlanError("plan_twice", anchor.name)
         seen.add(anchor)
-        config, position = settings_of(result, anchor), [number(row.get(key)) for key in POSITION]
-        given = [value not in (None, "") for value in position]
-        if any(given) and not all(given):
-            raise PlanError("plan_position", anchor.name)
+        config, position = settings_of(result, anchor), [number(column(row, key)) for key in POSITION]
+        measured = given(row, POSITION)
+        if measured and len(measured) < len(POSITION):
+            raise PlanError("plan_missing", anchor.name, [key for key in POSITION if key not in measured])
         try:
-            config.update(valid_coordinates(all(given), *position, number(row.get("rssi_offset", config.get("rssi_offset", 0.0)))))
+            config.update(valid_coordinates(bool(measured), *position, number(row.get("rssi_offset", config.get("rssi_offset", 0.0)))))
             if row.get("deck") not in (None, ""):
                 config["deck"] = valid_deck(row["deck"])
         except Denied as err:
             raise PlanError("plan_position", anchor.name) from err
+        if complete or "part" in row:
+            config.pop("part", None)
+            config.update(part_entry(row.get("part"), parts))
     if complete:
         for anchor in anchors:
             if anchor not in seen:
@@ -175,19 +198,26 @@ def hints(options: Mapping, anchors: list[AnchorName], names: Mapping[str, str])
 
     def common(one: float, size: float, other: float, other_size: float) -> float:
         return min(one + size, other + other_size) - max(one, other)
+
+    def overlap(one: Mapping, other: Mapping, least: float = TOUCH) -> bool:
+        return (common(one["x"], one["width"], other["x"], other["width"]) > least
+                and common(one["y"], one["depth"], other["y"], other["depth"]) > least)
     listed = list(rooms.items())
     for index, (area, room) in enumerate(listed):
         for second, other in listed[index + 1:]:
-            if (room["deck"] == other["deck"] and common(room["x"], room["width"], other["x"], other["width"]) > TOUCH
-                    and common(room["y"], room["depth"], other["y"], other["depth"]) > TOUCH):
+            if (room["deck"] == other["deck"] and part_of(room) == part_of(other)
+                    and any(overlap(one, two) for one in rectangles(room) for two in rectangles(other))):
                 found.append(f"{names.get(area, area)} und {names.get(second, second)} überschneiden sich.")
+        shapes = rectangles(room)
+        if any(not any(overlap(one, two, -TOUCH) for two in shapes if two is not one) for one in shapes[1:]):
+            found.append(f"Die Flächen von {names.get(area, area)} berühren sich nicht.")
     for anchor in anchors:
         config, room = settings_of(options, anchor), rooms.get(anchor.area)
         if not (position := config.get("coordinates")) or not room:
             continue
-        inside = all(room[start] - TOUCH <= value <= room[start] + room[size] + TOUCH
-                     for value, start, size in ((position[0], "x", "width"), (position[1], "y", "depth")))
-        if not inside or config.get("deck") not in (None, room["deck"]):
+        if part_of(config) != part_of(room):
+            found.append(f"{anchor.name} und {names.get(anchor.area, anchor.area)} haben verschiedene Gebäudeteile.")
+        elif not contains(room, *position[:2], TOUCH) or config.get("deck") not in (None, room["deck"]):
             found.append(f"{anchor.name} liegt außerhalb von {names.get(anchor.area, anchor.area)}.")
     return found
 
@@ -197,10 +227,10 @@ def fill(hass: HomeAssistant, entry: ConfigEntry, rooms: list[Mapping], anchors:
     options, names = deepcopy(dict(entry.options)), area_names(hass)
     known = anchor_names(hass, options)
     try:
-        options["rooms"] = limited(options.get("rooms", {}) | read_rooms(rooms, names))
+        options["rooms"] = limited(options.get("rooms", {}) | read_rooms(rooms, names, known_parts(options)))
         options = with_anchors(options, known, names, anchors, complete=False)
     except PlanError as err:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key=err.key,
-                                     translation_placeholders={"where": err.where}) from err
+                                     translation_placeholders=err.placeholders) from err
     hass.config_entries.async_update_entry(entry, options=options)
     return {"rooms": len(rooms), "anchors": len(anchors), "hints": hints(options, known, names)}

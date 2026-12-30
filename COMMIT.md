@@ -1,6 +1,8 @@
-# fix: let ANGIRA and ZIGARIA measure paired iPhones
+# feat: conversations without a wake word, angled rooms and parts of a building
 
-- Send the keys of iPhones to further anchors that support them, sealed for each anchor
-- Ignore the measurement that a device repeats when it connects, which may be hours old
-- Keep the interval of beacon scans, the denial and the notice of the room climate correct after 25 days without a restart
-- Find the detergent scale under its new name ZIGARIA, formerly SCALOS
+- Accept an unquoted "y" in the action `dodena_akudiko.set_plan` and name the missing fields of a row
+- Listen again for a few seconds after a spoken answer, adjustable per device
+- Combine several rows of an area into one room
+- Assign rooms and anchors to a part of the building, such as a garage or a wing
+- Measure beacons every 10 seconds, on battery every 30 seconds
+- Add the MIT license

@@ -55,6 +55,7 @@ packages:
   night_mode: !include night_mode.yaml
   call: !include call.yaml
   alert_talk: !include alert_talk.yaml
+  conversation: !include conversation.yaml
   settings: !include settings.yaml
   design: !include design.yaml
   warnings: !include warnings.yaml
@@ -86,6 +87,7 @@ esphome:
     - assets/mic_test.h
     - assets/voice_feedback.h
     - assets/listen_cue.h
+    - assets/follow_up.h
     - assets/room_climate.h
     - assets/tone_level.h
     - assets/alarm_schedule.h
@@ -1632,13 +1634,17 @@ voice_assistant:
         condition:
           lambda: return akudiko_feedback::session.ensure_started();
         then:
+          # Neither a wake word nor a tap: the conversation goes on.
+          - lambda: akudiko_talk::follow_up.open(millis());
           - mixer_speaker.apply_ducking:
               id: assist_reply_speaker
               decibel_reduction: 0
               duration: 0s
   on_listening:
     # During the readiness tone the script start_assist_with_cue waits for its end.
-    - lambda: if (!akudiko_cue::cue.sounding(millis())) id(voice_phase) = 1;
+    - lambda: |-
+        if (!akudiko_cue::cue.sounding(millis())) id(voice_phase) = 1;
+        akudiko_talk::follow_up.listening(millis());
     - component.update: screen
     # Private mode: stop listening that was not started by a tap.
     - if:
@@ -1647,11 +1653,18 @@ voice_assistant:
         then:
           - lambda: akudiko_feedback::session.cancel();
           - voice_assistant.stop:
+  on_stt_vad_start:
+    - lambda: akudiko_talk::follow_up.spoken();
   on_stt_end:
     - script.execute: close_private_listening
     - lambda: id(voice_phase) = 2;
     - component.update: screen
   on_tts_start:
+    - lambda: |-
+        using akudiko_feedback::Failure;
+        if (akudiko_talk::follow_up.casual() && akudiko_feedback::session.reason() == akudiko_feedback::text_of(Failure::not_understood))
+          akudiko_feedback::session.cancel();
+        akudiko_talk::follow_up.answered(x, akudiko_battle::game.active());
     - if:
         condition:
           lambda: return akudiko_feedback::is_denied(x);
@@ -1705,8 +1718,8 @@ voice_assistant:
     - lambda: id(voice_phase) = 0;
   on_error:
     - lambda: |-
-        // In a battle the microphone stays open for the next order; silence is no fault.
-        const bool pause = akudiko_battle::game.active() &&
+        // In a battle or conversation the microphone opens by itself; silence is no fault.
+        const bool pause = (akudiko_battle::game.active() || akudiko_talk::follow_up.active()) &&
                            akudiko_feedback::failure_of(code) == akudiko_feedback::Failure::not_understood;
         if (pause || akudiko_feedback::answered_elsewhere(code)) akudiko_feedback::session.cancel();
     - if:
@@ -2512,6 +2525,7 @@ script:
           then:
             - lambda: |-
                 akudiko_feedback::session.begin();
+                akudiko_talk::follow_up.close();
                 // A tap on the clock opens the microphone for this one request.
                 if (id(private_mode)) id(private_listening) = true;
             - script.execute: apply_microphone_privacy

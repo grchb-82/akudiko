@@ -81,7 +81,11 @@
           "z": "Z in metres",
           "rssi_offset": "RSSI calibration correction in dB",
           "deck": "Deck (-1 = basement to 3 = attic)",
-          "show_location": "Enable the location view on this AKUDIKO"
+          "show_location": "Enable the location view on this AKUDIKO",
+          "part": "Part of the building"
+        },
+        "data_description": {
+          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
         }
       },
       "remove": {
@@ -147,7 +151,11 @@
           "y": "Y (m)",
           "z": "Z (m)",
           "rssi_offset": "RSSI offset (dB)",
-          "deck": "Deck (-1 = basement to 3 = attic)"
+          "deck": "Deck (-1 = basement to 3 = attic)",
+          "part": "Part of the building"
+        },
+        "data_description": {
+          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
         }
       },
       "pi_anchor": {
@@ -162,7 +170,11 @@
           "y": "Y (m)",
           "z": "Z (m)",
           "rssi_offset": "RSSI offset (dB)",
-          "deck": "Deck (-1 = basement to 3 = attic)"
+          "deck": "Deck (-1 = basement to 3 = attic)",
+          "part": "Part of the building"
+        },
+        "data_description": {
+          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
         }
       },
       "room": {
@@ -182,12 +194,16 @@
           "y": "Y in metres",
           "width": "Width along X (m)",
           "depth": "Depth along Y (m)",
-          "remove": "Remove the room from the map"
+          "remove": "Remove the room from the map",
+          "part": "Part of the building"
+        },
+        "data_description": {
+          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
         }
       },
       "room_list": {
         "title": "Rooms as a list",
-        "description": "Rooms of the location display. X and Y are the corner with the smallest values, in the same coordinate system as the anchors. A removed row takes the room off the map.",
+        "description": "Rooms of the location map. X and Y are the corner with the lowest values, in the same coordinate system as the anchors. Several rows of the same room form one area together, for example for an angled corridor. Removing a row takes this area off the map.",
         "data": {
           "rooms": "Rooms"
         }
@@ -450,7 +466,9 @@
       "plan_twice": "\"{where}\" is in the list twice.",
       "plan_code": "{where}: enter a short name with 1 to 8 letters, digits, spaces or hyphens.",
       "plan_outline": "{where}: enter the deck, X and Y, and width and depth between 0.5 and 100 m.",
-      "plan_position": "{where}: enter X, Y and Z completely or none of them, and an RSSI correction from -30 to 30 dB."
+      "plan_position": "{where}: enter X, Y and Z completely or none of them, and an RSSI correction from -30 to 30 dB.",
+      "plan_missing": "{where}: {missing} is missing.",
+      "plan_decks": "{where}: all areas of a room have to be on the same deck."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",
@@ -530,6 +548,10 @@
         "depth": {
           "name": "Depth",
           "description": "Along Y"
+        },
+        "part": {
+          "name": "Part of the building",
+          "description": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
         }
       }
     },
@@ -554,6 +576,10 @@
         },
         "rssi_offset": {
           "name": "RSSI correction"
+        },
+        "part": {
+          "name": "Part of the building",
+          "description": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
         }
       }
     }
@@ -616,11 +642,11 @@
       "fields": {
         "rooms": {
           "name": "Rooms",
-          "description": "List with area, deck, code, x, y, width and depth."
+          "description": "List with area, deck, code, x, y, width, depth and, if needed, part (of the building). Several rows of an area form one room."
         },
         "anchors": {
           "name": "Anchors",
-          "description": "List with anchor, deck, x, y, z and optionally rssi_offset."
+          "description": "List with anchor, deck, x, y, z and, if needed, rssi_offset and part (of the building)."
         }
       }
     }
@@ -646,6 +672,12 @@
     },
     "room_limit": {
       "message": "No more than 40 rooms are possible."
+    },
+    "plan_missing": {
+      "message": "{where}: {missing} is missing."
+    },
+    "plan_decks": {
+      "message": "{where}: all areas of a room have to be on the same deck."
     }
   }
 }

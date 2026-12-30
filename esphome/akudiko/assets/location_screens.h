@@ -266,6 +266,42 @@ class LocationScreen : public Screen {
     return !elsewhere() && pos_.fix != Fix::none && pos_.x >= room.x && pos_.x <= room.x + room.width &&
            pos_.y >= room.y && pos_.y <= room.y + room.height;
   }
+  // Pixels of a room on the map.
+  struct Area {
+    int left, top, right, bottom;
+    bool contains(int x, int y) const { return x >= left && x <= right && y >= top && y <= bottom; }
+  };
+  Area area(const akudiko_location::Room &room) const {
+    const Pixel corner = on_map(room.x, room.y + room.height), end = on_map(room.x + room.width, room.y);
+    return {corner.x, corner.y, end.x, end.y};
+  }
+  // Several areas can belong to one room; the lines between them are not drawn.
+  void room(size_t first, size_t end, Color inside, Color line) {
+    std::vector<Area> areas;
+    bool here = false;
+    for (size_t i = first; i < end; ++i) {
+      areas.push_back(area(plan_.rooms[i]));
+      here = here || contains_beacon(plan_.rooms[i]);
+    }
+    for (const auto &each : areas)
+      if (here) it_.filled_rectangle(each.left, each.top, each.right - each.left + 1, each.bottom - each.top + 1, inside);
+    // A line is drawn where the pixel beyond it belongs to no area of the room.
+    const auto edge = [&](int x, int y, int beyond_x, int beyond_y) {
+      for (const auto &each : areas)
+        if (each.contains(beyond_x, beyond_y)) return;
+      it_.draw_pixel_at(x, y, line);
+    };
+    for (const auto &each : areas) {
+      for (int x = each.left; x <= each.right; ++x) {
+        edge(x, each.top, x, each.top - 1);
+        edge(x, each.bottom, x, each.bottom + 1);
+      }
+      for (int y = each.top; y <= each.bottom; ++y) {
+        edge(each.left, y, each.left - 1, y);
+        edge(each.right, y, each.right + 1, y);
+      }
+    }
+  }
   void map() {
     const int deck = page_.shown_deck();
     const bool here = !elsewhere();
@@ -285,10 +321,9 @@ class LocationScreen : public Screen {
         it_.draw_pixel_at(origin_x_ + int(x * scale_), origin_y_ - int(y * scale_), net);
     const bool rooms = plan_.deck == deck;
     if (rooms) {
-      for (const auto &room : plan_.rooms) {
-        const Pixel corner = on_map(room.x, room.y + room.height), end = on_map(room.x + room.width, room.y);
-        if (contains_beacon(room)) it_.filled_rectangle(corner.x, corner.y, end.x - corner.x, end.y - corner.y, plane);
-        it_.rectangle(corner.x, corner.y, end.x - corner.x + 1, end.y - corner.y + 1, edge);
+      for (size_t first = 0, end; first < plan_.rooms.size(); first = end) {
+        for (end = first + 1; end < plan_.rooms.size() && plan_.rooms[end].joined;) ++end;
+        room(first, end, plane, edge);
       }
     }
     // Measured distances of the pods on the deck of the beacon.

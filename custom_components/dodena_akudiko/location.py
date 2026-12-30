@@ -12,6 +12,7 @@ import math
 import re
 
 from .anchors import distance
+from .building import MAIN, contains, largest, part_of, rectangles
 from .const import (
     FAST_SCAN_NAME, LOCATION_PLAN_NAME, LOCATION_POSITION_NAME, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME,
 )
@@ -40,11 +41,12 @@ class Anchor:
     deck: int | None
     x: float | None
     y: float | None
+    part: str = MAIN
 
 
 @dataclass(frozen=True)
 class House:
-    """Common outline of all decks."""
+    """Common outline of all decks of one part of the building."""
     x: float
     y: float
     width: float
@@ -79,6 +81,7 @@ class Place:
     ranges: dict
     by_deck: dict
     unsure: bool = False   # room named although it cannot be relied on
+    part: str = MAIN       # of the building; the display and the map only show the main house
 
 
 def clean(text: str, length: int) -> str:
@@ -88,9 +91,9 @@ def clean(text: str, length: int) -> str:
 
 def outline(anchors: list[Anchor], rooms: dict) -> House | None:
     xs, ys = [], []
-    for room in rooms.values():
-        xs += (room["x"], room["x"] + room["width"])
-        ys += (room["y"], room["y"] + room["depth"])
+    for shape in (shape for room in rooms.values() for shape in rectangles(room)):
+        xs += (shape["x"], shape["x"] + shape["width"])
+        ys += (shape["y"], shape["y"] + shape["depth"])
     # Without rooms the anchors define the outline.
     margin = 0.0 if rooms else MARGIN
     for anchor in anchors:
@@ -133,11 +136,12 @@ def trilaterate(points: list[tuple[float, float, float]], house: House) -> Fix |
 
 
 def room_at(rooms: dict, deck: int, x: float, y: float) -> str | None:
-    for area, room in rooms.items():
-        if (room["deck"] == deck and room["x"] <= x <= room["x"] + room["width"]
-                and room["y"] <= y <= room["y"] + room["depth"]):
-            return area
-    return None
+    return next((area for area, room in rooms.items() if room["deck"] == deck and contains(room, x, y)), None)
+
+
+def within(part: str, anchors: list[Anchor], rooms: dict) -> tuple[list[Anchor], dict]:
+    """Anchors and rooms of one part of the building."""
+    return [anchor for anchor in anchors if anchor.part == part], {area: room for area, room in rooms.items() if part_of(room) == part}
 
 
 class Location:
@@ -148,7 +152,7 @@ class Location:
         self.again = False
         self.fast_scan_at = -math.inf
         self.sent: dict[str, str] = {}    # plan last accepted by a pod with an open view
-        self.decks: dict[str, int] = {}   # beacon -> deck shown last
+        self.decks: dict[str, tuple[str, int]] = {}   # beacon -> part of the building and deck shown last
         self.chosen: dict[str, str] = {}  # person -> beacon shown last
 
     def clear(self):
@@ -265,7 +269,7 @@ class Location:
         for anchor, config in sources:
             x, y, _ = config.get("coordinates") or (None, None, None)
             code = clean(self.area_name(config.get("area")).upper(), 3)
-            result.append(Anchor(anchor, config.get("area"), code, config.get("deck"), x, y))
+            result.append(Anchor(anchor, config.get("area"), code, config.get("deck"), x, y, part_of(config)))
         return result
 
     def texts(self, pod, index: int, chosen_deck: int | None = None) -> tuple[str, str]:
@@ -277,19 +281,20 @@ class Location:
         if not beacons:
             return "", "!Kein Beacon frei"
         anchors, rooms = self.anchors(), options.get("rooms", {})
-        house = outline(anchors, rooms)
+        own, shown_rooms = within(MAIN, anchors, rooms)
+        house = outline(own, shown_rooms)
         visible = self.visible(beacons)
         label = visible[beacons[index % len(beacons)]]
         shown_beacons = sorted(set(visible.values()))
         number = shown_beacons.index(label)
         following = beacons.index(shown_beacons[(number + 1) % len(shown_beacons)])
-        place = self.locate_beacon(label, options["beacons"][label], anchors, rooms, house)
+        place = self.locate_beacon(label, options["beacons"][label], anchors, rooms)
         last = None if place.levels else self.m.presence.last(label)
         if last:
             place = replace(place, deck=last.deck, area=last.area, unsure=last.unsure)
         position = self.position(self.m.presence.person_name(label) or label, place, anchors, house, last.at if last else None)
         shown = place.deck if chosen_deck is None else chosen_deck
-        return self.plan(anchors, rooms, house, shown), f"{position}|{number + 1}/{len(shown_beacons)}/{following}"
+        return self.plan(anchors, shown_rooms, house, shown), f"{position}|{number + 1}/{len(shown_beacons)}/{following}"
 
     def released(self) -> list[str]:
         """Beacons whose location may be shown; the position in the list is their number."""
@@ -355,20 +360,25 @@ class Location:
         """Current location of one beacon, independent of an open view."""
         options = self.c.options
         anchors, rooms = self.anchors(), options.get("rooms", {})
-        return self.locate_beacon(label, options["beacons"][label], anchors, rooms, outline(anchors, rooms))
+        return self.locate_beacon(label, options["beacons"][label], anchors, rooms)
 
     def plan(self, anchors, rooms, house, deck) -> str:
         if house is None:
             return ""
         def symbol(anchor, code):
-            place = house.share(anchor.x, anchor.y) if anchor.x is not None else "----"
+            place = house.share(anchor.x, anchor.y) if anchor.x is not None and anchor.part == MAIN else "----"
             return f"{'-' if anchor.deck is None else DECKS.index(anchor.deck)}{place}{code}"
-        def rectangle(room):
-            start, end = house.share(room["x"], room["y"]), house.share(room["x"] + room["width"], room["y"] + room["depth"])
-            return f"{start}{int(end[:2]) - int(start[:2]):02d}{int(end[2:]) - int(start[2:]):02d}{room['code']}"
+        def rectangle(shape, code):
+            start, end = house.share(shape["x"], shape["y"]), house.share(shape["x"] + shape["width"], shape["y"] + shape["depth"])
+            return f"{start}{int(end[:2]) - int(start[:2]):02d}{int(end[2:]) - int(start[2:]):02d}{code}"
+
+        def whole(room):
+            """The largest rectangle carries the name; "+" joins the others to it."""
+            first = largest(room)
+            return [rectangle(first, room["code"]), *(rectangle(shape, "+") for shape in rectangles(room) if shape is not first)]
         head = f"{min(9999, round(house.width * 10))},{min(9999, round(house.depth * 10))},"
         head += "" if deck is None else str(DECKS.index(deck))
-        shown = [rectangle(room) for room in rooms.values() if room["deck"] == deck]
+        shown = [entry for room in rooms.values() if room["deck"] == deck for entry in whole(room)]
         symbols = [symbol(anchor, anchor.code) for anchor in anchors]
         # Shorten to the size of the text entity: first the codes, then rooms.
         if len(self._join(head, symbols, shown).encode()) > MAX_TEXT:
@@ -382,16 +392,22 @@ class Location:
     def _join(head, symbols, rooms) -> str:
         return ";".join((head, ",".join(symbols), ",".join(rooms)))
 
-    def locate_beacon(self, label, config, anchors, rooms, house) -> Place:
+    def locate_beacon(self, label, config, anchors, rooms) -> Place:
         # The summary mean reacts slowly; half of the latest scan follows a moving beacon.
         samples = {s.anchor: s for s in self.m.anchors.fresh(label)}
         levels = {a.id: (samples[a.id].mean + samples[a.id].rssi) / 2 + samples[a.id].offset
                   for a in anchors if a.id in samples}
         ranges = {anchor: distance(level, config["reference"], config["exponent"]) for anchor, level in levels.items()}
-        by_deck = {deck: max((levels[a.id] for a in anchors if a.deck == deck and a.id in levels), default=None)
-                   for deck in DECKS}
-        deck = self.choose_deck(label, by_deck)
-        on_deck = [a for a in anchors if a.deck == deck and a.id in levels] if deck is not None else []
+        heard: dict[tuple[str, int], float] = {}
+        for anchor in anchors:
+            if anchor.id in levels and anchor.deck is not None:
+                heard[anchor.part, anchor.deck] = max(levels[anchor.id], heard.get((anchor.part, anchor.deck), -math.inf))
+        part, deck = self.choose_deck(label, heard) or (MAIN, None)
+        by_deck = {each: heard.get((part, each)) for each in DECKS}
+        # Anchors of another building or wing would only disturb.
+        own, rooms = within(part, anchors, rooms)
+        house = outline(own, rooms)
+        on_deck = [a for a in own if a.deck == deck and a.id in levels] if deck is not None else []
         fix = self.locate(on_deck, ranges, rooms, house, config) if on_deck and house else Fix()
         # Without any deck assignment the nearest anchor still names the room.
         nearest = max(on_deck or [a for a in anchors if a.id in levels], key=lambda a: levels[a.id], default=None)
@@ -400,11 +416,13 @@ class Location:
         unsure = bool(nearest) and (not config.get("calibrated") or ranges[nearest.id] > ROOM_RANGE)
         if room is None and nearest:
             room = nearest.area
-        return Place(deck, room, fix, samples, levels, ranges, by_deck, unsure and bool(room))
+        return Place(deck, room, fix, samples, levels, ranges, by_deck, unsure and bool(room),
+                     nearest.part if nearest else part)
 
     def position(self, name, place, anchors, house, last: float | None = None) -> str:
         """"last" is the time of the last reception if there is none at the moment."""
-        now, fix, levels, ranges, by_deck = self.m.anchors.clock(), place.fix, place.levels, place.ranges, place.by_deck
+        now, levels, ranges, by_deck = self.m.anchors.clock(), place.levels, place.ranges, place.by_deck
+        fix = place.fix if place.part == MAIN else Fix()
         at = house.share(fix.x, fix.y) if fix.kind else ""
         age = min(9999, max(0, round(now - max((place.samples[a].received for a in levels), default=now if last is None else last))))
         bars = "".join("0" if by_deck[d] is None else str(max(1, min(5, math.ceil((by_deck[d] + 100) / 12))))
@@ -420,9 +438,8 @@ class Location:
             f"{len(levels)}/{len(anchors)}", bars,
             ",".join(str(min(999, round(ranges[a.id] * 10))) if a.id in ranges else "-" for a in anchors)))
 
-    def choose_deck(self, label, by_deck) -> int | None:
-        """Deck with the strongest anchor; small differences do not switch it."""
-        heard = {deck: level for deck, level in by_deck.items() if level is not None}
+    def choose_deck(self, label, heard: dict[tuple[str, int], float]) -> tuple[str, int] | None:
+        """Part of the building and deck with the strongest anchor; small differences do not switch them."""
         if not heard:
             self.decks.pop(label, None)
             return None
@@ -447,7 +464,8 @@ class Location:
         nearest = min(anchors, key=lambda a: ranges[a.id])
         room = rooms.get(nearest.area)
         if room and room["deck"] == nearest.deck:
-            return Fix(APPROXIMATE, room["x"] + room["width"] / 2, room["y"] + room["depth"] / 2)
+            middle = largest(room)
+            return Fix(APPROXIMATE, middle["x"] + middle["width"] / 2, middle["y"] + middle["depth"] / 2)
         if nearest.x is not None:
             return Fix(APPROXIMATE, nearest.x, nearest.y)
         return Fix()

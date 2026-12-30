@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.7**
-- Home Assistant custom integration: **0.7.7**
+- ESPHome desktop firmware: **0.7.8**
+- Home Assistant custom integration: **0.7.8**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -315,12 +315,14 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.7
+### Auf 0.7.8
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
-3. **ANGIRA und ZIGARIA:** ANGIRA 0.2.0 und ZIGARIA (früher SCALOS) 0.3.0 oder neuer installieren, damit diese Anker auch iPhones messen, siehe Abschnitt 9.
+3. **ANGIRA und ZIGARIA:** ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Haustürklingel:** wurde sie vor 0.7.6 angelernt, auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der alte Klang gilt nicht mehr.
+
+AKUDIKO hört nach einer Antwort jetzt kurz weiter zu (Abschnitt 6, „Unterhaltung“). Abschalten lässt sich das je Gerät mit dem Schalter „AKUDIKO Unterhaltung“.
 
 Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.
 
@@ -441,6 +443,18 @@ Nach „Hey Akudiko“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitsc
 | SPRACHDIENST GESTÖRT | Spracherkennung, Sprachmodell, Sprachausgabe oder die Verbindung zu Home Assistant ist ausgefallen. Der Grund steht in den Protokollen von Home Assistant |
 
 Hören zwei AKUDIKOs dasselbe Aktivierungswort, antwortet nur der erste.
+
+### Unterhaltung
+
+Nach einer gesprochenen Antwort hört AKUDIKO etwa fünf Sekunden weiter zu. Die nächste Frage geht dann ohne Aktivierungswort, und so weiter, solange jemand spricht: „Wie warm ist es im Bad?“ – „Und in der Küche?“ – „Danke.“
+
+- **Beenden:** nichts sagen, auf das Display tippen oder „Danke“, „Stopp“ oder „Ende“ sagen. Bei Stille schließt das Mikrofon ohne Ton und ohne Meldung.
+- **Nach Befehlen**, die nur mit einem Ton bestätigt werden, und nach „Dazu habe ich keine Daten.“ hört AKUDIKO nicht weiter zu.
+- **Fragt AKUDIKO selbst nach**, wartet er länger auf die Antwort.
+- **Private Mode, klingelnder Wecker und Alarm:** keine Unterhaltung. Nach 20 Antworten in Folge ist wieder das Aktivierungswort nötig.
+- **Fernseher oder andere Gespräche** im Raum können als Frage verstanden werden. Dann das Gerät besser umstellen oder die Unterhaltung mit dem Schalter „AKUDIKO Unterhaltung“ ausschalten. Er gilt je AKUDIKO und ist ab Werk eingeschaltet.
+
+Solange das Mikrofon offen ist, geht der Ton wie nach dem Aktivierungswort an die Spracherkennung von Home Assistant.
 
 ### Raumklima
 
@@ -743,7 +757,17 @@ Die Entität „AKUDIKO Anker Status“ nennt den jeweils nächsten fehlenden Sc
 | Beacon offen | Beacon noch nicht kalibriert |
 | Kalibriert | Anker vermessen und Beacon kalibriert, unabhängig vom aktuellen Empfang |
 
-Jeder AKUDIKO misst alle 30 Sekunden für fünf Sekunden, bei geöffneter Ortungsansicht und kurz nach dem Start alle 10 Sekunden. Bei Sprach- oder Alarmaktivität wird die Messung unterbrochen; der Schalter „AKUDIKO Anker Messung“ schaltet sie ganz ab. Nicht registrierte BLE-Geräte werden weder gespeichert noch gemeldet. Nur aktuelle Messwerte werden zentral verarbeitet; die HA-Recorder-Konfiguration kann die Entitäten „AKUDIKO Anker Messwerte“ und „AKUDIKO Beacon Liste“ historisieren, bei Bedarf ausschließen.
+Jeder AKUDIKO misst alle 10 Sekunden für fünf Sekunden, im Akkubetrieb zum Stromsparen nur alle 30 Sekunden, außer bei geöffneter Ortungsansicht, kurz nach dem Start und bei Alarm. Das Gerät erkennt den Akkubetrieb an der Spannung des Akkus, beim Laden eines leeren Akkus gilt er daher noch eine Weile. Bei Sprach- oder Alarmaktivität und während das Radio läuft, wird die Messung unterbrochen; der Schalter „AKUDIKO Anker Messung“ schaltet sie ganz ab. Nicht registrierte BLE-Geräte werden weder gespeichert noch gemeldet. Nur aktuelle Messwerte werden zentral verarbeitet.
+
+Home Assistant zeichnet die Messwerte aller Anker auf. Wer sie dort nicht braucht, hält die Datenbank mit diesem Eintrag in der `configuration.yaml` klein:
+
+```yaml
+recorder:
+  exclude:
+    entity_globs:
+      - sensor.*anker_messwerte*
+      - text.*beacon_liste*
+```
 
 **Weitere ESPHome-Geräte als Anker:** Ein Anker mit [DODENA ANGIRA](https://github.com/grchb-82/angira) und die Waage [DODENA ZIGARIA](https://github.com/grchb-82/scalos), früher SCALOS, messen Beacons wie ein AKUDIKO. Das Gerät in Home Assistant hinzufügen, dann in AKUDIKO „Weiterer Anker (z. B. Waage)“ öffnen, das Gerät wählen und Bereich, Deck und bei Bedarf die gemessenen X/Y/Z-Koordinaten eintragen. Ein Bereich darf mehrere solche Anker und zusätzlich einen AKUDIKO enthalten. Der Anker erhält die Liste der registrierten Beacons und meldet nur deren Signalstärke. Er nimmt keine Sprachbefehle, Alarme oder Begrüßungen an. „Aktiv“ ausschalten entfernt ihn und löscht die Liste auf dem Gerät. Weicht die Entfernung am neuen Anker deutlich ab, die RSSI-Korrektur anpassen.
 
@@ -808,10 +832,25 @@ data:
     - {anchor: Wohnzimmer, deck: 1, x: 1.2, y: 0.3, z: 4}
 ```
 
-- Der Bereich `area` muss in Home Assistant bereits angelegt sein; Name oder ID genügt. Je Bereich ist ein Raum möglich.
+- Der Bereich `area` muss in Home Assistant bereits angelegt sein; Name oder ID genügt.
+- `y` geht mit und ohne Anführungszeichen.
 - `anchor` ist der Name aus „Anker als Liste“, z. B. „AKUDIKO Wohnzimmer“, ein Gerätename oder „Raspberry Pi“. Der Bereich allein genügt, wenn dort ein AKUDIKO oder nur ein Gerät steht.
 - Nicht genannte Räume und Anker bleiben, wie sie sind. Bei einem Fehler wird nichts übernommen.
 - Die Antwort weist auf überschneidende Räume und auf Anker außerhalb ihres Raums hin.
+
+**Verwinkelte Räume:** Mehrere Zeilen mit demselben Bereich ergeben zusammen einen Raum. Alle Flächen müssen auf demselben Deck liegen. Eine Zeile in der Aktion ersetzt alle bisherigen Flächen dieses Raums. Insgesamt sind 40 Flächen möglich.
+
+```yaml
+    - {area: Flur, deck: 1, code: FLUR, x: 4.2, y: 0, width: 2.4, depth: 6.8}
+    - {area: Flur, deck: 1, code: FLUR, x: 6.6, y: 5.8, width: 0.8, depth: 2.3}
+```
+
+**Nebengebäude und Gebäudeteile:** Räume und Anker haben das Feld „Gebäudeteil“ (`part`), z. B. „Garage“ oder „Westflügel“. Leer bedeutet Haupthaus.
+
+- Karte und 3D-Ansicht zeigen nur das Haupthaus. Räume anderer Teile stehen in der Deckliste, und wer dort ist, wird mit dem Raum genannt.
+- Zuerst entscheidet der Anker mit dem stärksten Empfang über den Gebäudeteil, dann zählen nur noch die Anker dieses Teils. So stören sich zwei Gebäude oder die Flügel eines Hauses nicht.
+- Raum und Anker müssen denselben Gebäudeteil haben. Ein Anker ohne Koordinaten genügt, um den Raum zu erkennen.
+- Den Beacon-Wecker berechnet AKUDIKO nur mit den Ankern des Haupthauses.
 
 | Vorhandene Anker | Anzeige |
 |---|---|
@@ -1204,3 +1243,11 @@ Beides lässt sich dort getrennt abschalten.
 ## 24. Der Name AKUDIKO
 
 AKUDIKO ist ein Kunstwort aus dem Griechischen: ακούω (akoúo, „hören“) und δεικ- (deik-, Wortstamm von „zeigen“).
+
+## 25. Lizenz
+
+Der Quellcode steht unter der [MIT-Lizenz](LICENSE). Nicht darunter fallen:
+
+- die Töne (`esphome/akudiko/assets/*.wav`); ihre Rechte liegen bei den jeweiligen Inhabern
+- die Schrift Antonio (SIL Open Font License, siehe `custom_components/dodena_akudiko/frontend/OFL.txt`)
+- Fahrplandaten von Transitous (siehe Abschnitt 23)

@@ -12,8 +12,9 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.util import dt as dt_util
 
 from .alarms import ALARMS, next_ring
+from .building import MAIN, outer_edges, part_of, rectangles
 from .const import DOMAIN, LOCATION_USERS_OPTION, VERSION
-from .location import DECKS, outline
+from .location import DECKS, outline, within
 from .policy import Denied
 
 FOLDER = Path(__file__).parent / "frontend"
@@ -136,11 +137,19 @@ class Overview:
 def house(management) -> dict:
     """Rooms, anchors and released beacons; positions as shares of the house from 0 to 1."""
     location, options = management.location, management.c.options
-    anchors, rooms = location.anchors(), options.get("rooms", {})
-    frame = outline(anchors, rooms)
+    rooms = options.get("rooms", {})
+    anchors, drawn_rooms = within(MAIN, location.anchors(), rooms)
+    frame = outline(anchors, drawn_rooms)
 
     def share(x, y) -> dict:
         return {"x": round((x - frame.x) / frame.width, 3), "y": round((y - frame.y) / frame.depth, 3)}
+
+    def drawn(room) -> dict:
+        """Areas and outer lines of a room; both are empty in another part of the building."""
+        corners = [(share(shape["x"], shape["y"]), share(shape["x"] + shape["width"], shape["y"] + shape["depth"]))
+                   for shape in rectangles(room)] if frame and part_of(room) == MAIN else []
+        shapes = [(lower["x"], lower["y"], upper["x"], upper["y"]) for lower, upper in corners]
+        return {"shapes": sorted(shapes, key=lambda shape: (shape[0] - shape[2]) * (shape[3] - shape[1])), "edges": outer_edges(shapes)}
 
     def beacon(label) -> dict:
         place, now = location.place(label), management.anchors.clock()
@@ -152,15 +161,14 @@ def house(management) -> dict:
                   "last": {"room": location.area_name(last.area) if last.area else "", "deck": last.deck,
                            "age": round(now - last.at)} if last else None,
                   "away": not place.levels and last is None and management.presence.at_home(label) is False,
-                  "received": bool(place.levels), "measured": place.fix.kind == 2, "error": round(place.fix.error, 1)}
-        return result | (share(place.fix.x, place.fix.y) if place.fix.kind and frame else {})
+                  "part": place.part, "received": bool(place.levels), "measured": place.fix.kind == 2, "error": round(place.fix.error, 1)}
+        return result | (share(place.fix.x, place.fix.y) if place.fix.kind and frame and place.part == MAIN else {})
 
     shown = sorted(set(location.visible(location.released()).values()))
     return {
         "decks": list(DECKS), "width": round(frame.width, 1) if frame else 0, "depth": round(frame.depth, 1) if frame else 0,
-        "rooms": [{"name": location.area_name(area), "deck": room["deck"], **share(room["x"], room["y"]),
-                   "width": round(room["width"] / frame.width, 3), "depth": round(room["depth"] / frame.depth, 3)}
-                  for area, room in rooms.items()] if frame else [],
+        "rooms": [{"name": location.area_name(area), "deck": room["deck"], "part": part_of(room), **drawn(room)}
+                  for area, room in rooms.items()],
         "anchors": [{"name": location.area_name(a.area), "deck": a.deck, **share(a.x, a.y)}
                     for a in anchors if frame and a.x is not None],
         "beacons": [beacon(label) for label in shown],

@@ -1,0 +1,25 @@
+# Conversation without a wake word, loaded by firmware.yaml; see follow_up.h.
+
+switch:
+  - platform: template
+    id: conversation_enabled
+    name: AKUDIKO Unterhaltung
+    icon: mdi:forum
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+interval:
+  - interval: 250ms
+    then:
+      - if:
+          condition:
+            lambda: return id(voice_phase) == 1 && akudiko_talk::follow_up.expired(millis());
+          then:
+            - logger.log: "Conversation ended, nobody has spoken"
+            - lambda: |-
+                akudiko_talk::follow_up.close();
+                akudiko_feedback::session.cancel();
+                id(voice_phase) = 0;
+            - voice_assistant.stop:
+            - component.update: screen

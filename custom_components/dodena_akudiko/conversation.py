@@ -204,9 +204,10 @@ class AkudikoAgent(conversation.ConversationEntity):
         return result
 
     def expects_answer(self, pod: str | None, speech: str | None) -> bool:
-        """The device listens again after every question of AKUDIKO, and as long as a battle is running."""
+        """The device listens again after every question of AKUDIKO, during a battle and in a conversation."""
         return self.coordinator.management.battles.running(pod) or speech == REQUIRED or (speech or "").rstrip().endswith("?") or any(
-            question.pending(pod) and question.question in (speech or "") for question in self.confirmations())
+            question.pending(pod) and question.question in (speech or "") for question in self.confirmations()
+        ) or self.registered(pod) and self.coordinator.management.talk.goes_on(pod, speech)
 
     async def show_reason(self, pod: str | None, notice: str) -> bool:
         """Send the reason of a refusal to the display. False if the firmware cannot show one."""
@@ -290,6 +291,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return reply
             if question := calendar_question(user_input.text, dt_util.now().date()):
                 return await self.coordinator.management.calendar.answer(pod, question)
+            if self.coordinator.management.talk.ended(pod, user_input.text):
+                return self.done(pod)
             if nearly_red_alert(user_input.text):
                 return self.coordinator.management.alert_question.ask(pod)
         except (Denied, HomeAssistantError, TimeoutError) as err:

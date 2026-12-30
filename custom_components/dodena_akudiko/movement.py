@@ -19,6 +19,7 @@ SAVE_DELAY = 5.0      # seconds; several changes are written once
 CLEAR = 12.0          # dB at one anchor
 SLIGHT = 8.0          # dB at two anchors at the same time
 CONFIRMED = 2         # measurements of an anchor in a row
+PACE = 25.0           # seconds between two measurements that count; most anchors measure more often
 LEARNING = 180.0      # seconds after the first reception in which further anchors only complete the picture
 SETTLING = 0.1        # share of a new measurement in the levels of a beacon that lies still
 UNHEARD = -95.0       # dBm; level that is assumed for an anchor that did not receive the beacon before
@@ -73,8 +74,9 @@ class Movement:
         for sample in self.m.anchors.fresh(label):
             # The mean alone reacts slowly, a single scan is not reliable.
             level = levels[sample.anchor] = (sample.mean + sample.rssi) / 2 + sample.offset
-            fresh = rest.seen.get(sample.anchor) != sample.received
-            rest.seen[sample.anchor] = sample.received
+            fresh = sample.received - rest.seen.get(sample.anchor, float("-inf")) >= PACE
+            if fresh:
+                rest.seen[sample.anchor] = sample.received
             if sample.anchor not in rest.levels:
                 rest.levels[sample.anchor] = level if now - rest.since <= LEARNING else UNHEARD
             shift = abs(level - rest.levels[sample.anchor])

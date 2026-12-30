@@ -18,6 +18,7 @@ from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
 from .crew import CAPTAIN, FIRST_OFFICER
 from .dodena import CHOICES
+from .building import known_parts, part_entry, part_selector, part_suggestion, rectangles
 from .camera_steps import CameraSteps
 from .doorbell_steps import DoorbellSteps
 from .floor_plan_steps import FloorPlanSteps
@@ -189,6 +190,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                     "area": area, **geometry,
                     "deck": valid_deck(user_input.get("deck")),
                     "show_location": user_input["show_location"],
+                    **part_entry(user_input.get("part"), known_parts(options)),
                 }
                 return self.async_create_entry(title="", data=options)
             except Denied as err:
@@ -204,10 +206,11 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             vol.Required("z", default=coord[2]): vol.Coerce(float),
             vol.Required("rssi_offset", default=existing.get("rssi_offset", 0.0)): vol.Coerce(float),
             vol.Optional("deck"): deck_selector(),
+            vol.Optional("part"): part_selector(options),
             vol.Required("show_location", default=existing.get("show_location", False)): bool,
         }
         # After an error the entered values stay in the form.
-        suggested = user_input if user_input is not None else deck_suggestion(existing)
+        suggested = user_input if user_input is not None else {**deck_suggestion(existing), **part_suggestion(existing)}
         return self.async_show_form(step_id="pod_details", errors=errors,
             data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), suggested))
 
@@ -401,7 +404,8 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                 geometry = valid_coordinates(user_input["coordinates_known"], user_input["x"],
                                              user_input["y"], user_input["z"], user_input["rssi_offset"])
                 options.setdefault("anchors", {})[anchor] = {
-                    "area": user_input["area"], **geometry, "deck": valid_deck(user_input.get("deck"))}
+                    "area": user_input["area"], **geometry, "deck": valid_deck(user_input.get("deck")),
+                    **part_entry(user_input.get("part"), known_parts(options))}
                 return self.async_create_entry(title="", data=options)
             except Denied as err:
                 errors["base"] = "anchor_device" if str(err) == "anchor" else "coordinates"
@@ -417,8 +421,9 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             vol.Required("z", default=coord[2]): vol.Coerce(float),
             vol.Required("rssi_offset", default=existing.get("rssi_offset", 0.0)): vol.Coerce(float),
             vol.Optional("deck"): deck_selector(),
+            vol.Optional("part"): part_selector(options),
         })
-        suggested = user_input if user_input is not None else deck_suggestion(existing)
+        suggested = user_input if user_input is not None else {**deck_suggestion(existing), **part_suggestion(existing)}
         return self.async_show_form(step_id="anchor_details", errors=errors,
                                     data_schema=self.add_suggested_values_to_schema(schema, suggested))
 
@@ -443,7 +448,8 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                 if source not in {scanner.source for scanner in scanners}:
                     raise Denied("source")
                 geometry=valid_coordinates(user_input["coordinates_known"],user_input["x"],user_input["y"],user_input["z"],user_input["rssi_offset"])
-                options["pi_anchor"]={"source":source,"area":area,**geometry,"deck":valid_deck(user_input.get("deck"))}
+                options["pi_anchor"]={"source":source,"area":area,**geometry,"deck":valid_deck(user_input.get("deck")),
+                                      **part_entry(user_input.get("part"),known_parts(options))}
                 return self.async_create_entry(title="",data=options)
             except (Denied,ValueError,TypeError):
                 errors["base"]="anchor_invalid"
@@ -469,7 +475,8 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             vol.Required("z",default=coords[2]):vol.Coerce(float),
             vol.Required("rssi_offset",default=existing.get("rssi_offset",0.0)):vol.Coerce(float),
             vol.Optional("deck"):deck_selector(),
-        }),deck_suggestion(existing)))
+            vol.Optional("part"):part_selector(options),
+        }),{**deck_suggestion(existing),**part_suggestion(existing)}))
 
     async def async_step_room(self, user_input=None):
         """Choose the room whose outline is entered for the location display."""
@@ -498,11 +505,14 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             code = user_input["code"].strip().upper()
             if not ROOM_CODE.fullmatch(code):
                 errors["code"] = "room_code"
-            if not existing and len(rooms) >= MAX_ROOMS:
+            if not existing and sum(len(rectangles(room)) for room in rooms.values()) >= MAX_ROOMS:
                 errors["base"] = "room_limit"
             try:
                 room = {"deck": valid_deck(user_input["deck"]), "code": code,
-                        **valid_rectangle(*(user_input[k] for k in ("x", "y", "width", "depth")))}
+                        **valid_rectangle(*(user_input[k] for k in ("x", "y", "width", "depth"))),
+                        **part_entry(user_input.get("part"), known_parts(options))}
+                if existing.get("more"):
+                    room["more"] = existing["more"]
             except Denied:
                 errors["base"] = "room_outline"
             if not errors:
@@ -517,6 +527,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                 vol.Required("y"): vol.Coerce(float),
                 vol.Required("width"): vol.Coerce(float),
                 vol.Required("depth"): vol.Coerce(float),
+                vol.Optional("part"): part_selector(options),
                 vol.Required("remove", default=False): bool,
             }), suggested))
 

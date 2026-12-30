@@ -82,6 +82,12 @@ function ago(seconds) {
   return seconds < 7200 ? `vor ${Math.round(seconds / 60)} min` : `vor ${Math.round(seconds / 3600)} h`;
 }
 
+/** Paths for the areas and the outer lines of a room; "on" places a point on the picture. */
+const line = (points) => `M${points.map((point) => point.map((value) => value.toFixed(1)).join(' ')).join('L')}`;
+const areas = (room, on) => room.shapes.map(([left, lower, right, upper]) =>
+  `${line([on(left, lower), on(right, lower), on(right, upper), on(left, upper)])}Z`).join('');
+const edges = (room, on) => room.edges.map(([x1, y1, x2, y2]) => line([on(x1, y1), on(x2, y2)])).join('');
+
 function svg(tag, props = {}, ...children) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [key, value] of Object.entries(props)) node.setAttribute(key, value);
@@ -259,14 +265,13 @@ class AkudikoLocationCard extends AkudikoCard {
     const { decks, rooms } = this.data, space = 58, width = 210, depth = 0.42 * 130, slant = 95;
     const height = decks.length * space, top = depth + 12;
     const point = (x, y, level) => [60 + x * width + y * slant, top + height - level * space - y * depth];
-    const path = (points) => `M${points.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}`;
-    const face = (level) => `${path([[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => point(x, y, level)))}Z`;
+    const face = (level) => `${line([[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => point(x, y, level)))}Z`;
     const root = svg('svg', { viewBox: `0 0 380 ${height + top + 8}`, role: 'img', 'aria-label': 'Haus mit allen Decks' });
     const lines = svg('g', { fill: 'none', stroke: COLOR.blue, 'stroke-width': 1.5 });
     for (let level = 0; level <= decks.length; level += 1) {
       lines.append(svg('path', { d: face(level), stroke: level % decks.length ? COLOR.purple : COLOR.blue, 'stroke-opacity': level % decks.length ? 0.55 : 1 }));
     }
-    for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) lines.append(svg('path', { d: path([point(x, y, 0), point(x, y, decks.length)]) }));
+    for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) lines.append(svg('path', { d: line([point(x, y, 0), point(x, y, decks.length)]) }));
     root.append(lines);
     decks.forEach((deck, level) => {
       const [x, y] = point(0, 0, level);
@@ -275,9 +280,9 @@ class AkudikoLocationCard extends AkudikoCard {
     const level = decks.indexOf(at.deck);
     if (level >= 0) {
       for (const room of rooms.filter((r) => r.deck === at.deck)) {
-        const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => point(room.x + a * room.width, room.y + b * room.depth, level));
-        const last = !at.now && room.name === at.room;
-        root.append(svg('path', { d: `${path(corners)}Z`, fill: last && at.recent ? 'rgba(255,153,102,.2)' : 'none',
+        const last = !at.now && room.name === at.room, on = (x, y) => point(x, y, level);
+        if (last && at.recent) root.append(svg('path', { d: areas(room, on), fill: 'rgba(255,153,102,.2)' }));
+        root.append(svg('path', { d: edges(room, on), fill: 'none',
           stroke: last ? COLOR.orange : COLOR.peach, 'stroke-opacity': 0.7, ...(last && { 'stroke-dasharray': '4 4' }) }));
       }
       if (at.now && beacon.x !== undefined) {
@@ -293,7 +298,8 @@ class AkudikoLocationCard extends AkudikoCard {
     const { decks, rooms, beacons } = this.data;
     return [...decks].reverse().map((deck, index) => {
       const color = [COLOR.purple, COLOR.blue, COLOR.peach][index % 3];
-      const names = rooms.filter((room) => room.deck === deck).map((room) => room.name).join(' · ');
+      const names = rooms.filter((room) => room.deck === deck)
+        .map((room) => (room.part && room.part !== room.name ? `${room.name} (${room.part})` : room.name)).join(' · ');
       const here = beacons.map((b) => [b, seen(b)]).filter(([, at]) => at.deck === deck)
         .map(([b, at]) => el('em', at.now ? {} : { style: `color:${FADED}` },
           [`${b === beacon ? '● ' : ''}${b.name}`, at.room, !at.now && ago(at.age)].filter(Boolean).join(' · ')));
@@ -309,7 +315,7 @@ class AkudikoLocationCard extends AkudikoCard {
     const w = 360, h = Math.max(150, Math.min(420, (w * depth) / width)), zoomed = this.zoomed && here;
     // As on the device, the y axis points upwards.
     const x = (v) => v * w, y = (v) => (1 - v) * h;
-    const shown = rooms.filter((room) => room.deck === deck);
+    const shown = rooms.filter((room) => room.deck === deck && room.shapes.length);
     // The section stays within the house.
     const left = zoomed ? Math.max(0, Math.min(w / 2, x(beacon.x) - w / 4)) : 0;
     const upper = zoomed ? Math.max(0, Math.min(h / 2, y(beacon.y) - h / 4)) : 0;
@@ -318,13 +324,15 @@ class AkudikoLocationCard extends AkudikoCard {
     root.style.cursor = here ? 'zoom-in' : '';
     root.append(svg('rect', { x: 0, y: 0, width: w, height: h, fill: 'none', stroke: COLOR.blue, 'stroke-width': 2 / scale }));
     for (const room of shown) {
-      const box = { x: x(room.x), y: y(room.y + room.depth), width: x(room.width), height: room.depth * h };
+      // The first area is the largest one and carries the name.
+      const [start, , end, top] = room.shapes[0], on = (a, b) => [x(a), y(b)];
       const last = !at.now && at.deck === deck && room.name === at.room;
       const filled = (room.name === beacon.room && here) || (last && at.recent);
-      root.append(svg('rect', { ...box, fill: filled ? `rgba(255,153,102,${last ? 0.1 : 0.18})` : 'none', stroke: last ? COLOR.orange : COLOR.blue,
-        'stroke-width': 2 / scale, ...(last && { 'stroke-dasharray': '6 5' }) }));
-      const size = Math.min(15, box.width / Math.max(3, room.name.length) * 1.9) / (zoomed ? 1.4 : 1);
-      root.append(svg('text', { x: box.x + 5, y: box.y + size + 3, fill: COLOR.peach, 'font-size': size }, room.name));
+      if (filled) root.append(svg('path', { d: areas(room, on), fill: `rgba(255,153,102,${last ? 0.1 : 0.18})` }));
+      root.append(svg('path', { d: edges(room, on), fill: 'none', stroke: last ? COLOR.orange : COLOR.blue,
+        'stroke-width': 2 / scale, 'stroke-linecap': 'square', ...(last && { 'stroke-dasharray': '6 5' }) }));
+      const size = Math.min(15, x(end - start) / Math.max(3, room.name.length) * 1.9) / (zoomed ? 1.4 : 1);
+      root.append(svg('text', { x: x(start) + 5, y: y(top) + size + 3, fill: COLOR.peach, 'font-size': size }, room.name));
     }
     for (const anchor of anchors.filter((a) => a.deck === deck)) {
       root.append(svg('rect', { x: x(anchor.x) - 4 / scale, y: y(anchor.y) - 4 / scale, width: 8 / scale, height: 8 / scale, fill: COLOR.purple }));
@@ -335,7 +343,7 @@ class AkudikoLocationCard extends AkudikoCard {
     }
     const zoom = () => here && this.select({ zoomed: !this.zoomed });
     root.addEventListener('click', zoom);
-    const caption = !shown.length ? 'Keine Räume eingetragen' : here ? (zoomed ? 'Tippen: ganzes Deck' : 'Tippen: vergrößern') : beacon.received ? 'Beacon auf anderem Deck' : '';
+    const caption = !shown.length ? 'Keine Räume eingetragen' : here ? (zoomed ? 'Tippen: ganzes Deck' : 'Tippen: vergrößern') : !beacon.received ? '' : beacon.part ? `Beacon außerhalb der Karte: ${beacon.part}` : 'Beacon auf anderem Deck';
     return [root, here ? el('button', { class: 'note', 'data-key': 'zoom', style: 'background:none;text-align:left;padding:0', onclick: zoom }, `Deck ${deck} · ${caption}`)
       : el('div', { class: 'note' }, `Deck ${deck}${caption ? ` · ${caption}` : ''}`)];
   }

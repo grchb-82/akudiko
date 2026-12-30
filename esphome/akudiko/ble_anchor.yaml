@@ -90,7 +90,7 @@ switch:
     restore_mode: RESTORE_DEFAULT_ON
 
 interval:
-  # Every 30 s, or every 10 s while a location view is open, a greeting is due or an alert is active.
+  # Every 10 s; to save the battery only every 30 s, unless a location view is open, a greeting is due or an alert is active.
   - interval: 10s
     then:
       - if:
@@ -101,7 +101,7 @@ interval:
                   tick = (tick + 1) % 3;
                   const bool fast = id(akudiko_fast_scans) > 0;
                   if (fast) --id(akudiko_fast_scans);
-                  return tick == 0 || fast || id(greeting_open).state ||
+                  return tick == 0 || !akudiko_battery::in_use(id(battery_voltage).state) || fast || id(greeting_open).state ||
                          id(alert_level).current_option() != "Normal";
               - switch.is_on: anchor_scan_enabled
               - wifi.connected:

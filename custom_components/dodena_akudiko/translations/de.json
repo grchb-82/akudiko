@@ -81,7 +81,11 @@
           "z": "Z in Metern",
           "rssi_offset": "RSSI-Kalibrierkorrektur in dB",
           "deck": "Deck (-1 = KG bis 3 = DG)",
-          "show_location": "Ortungsansicht auf diesem AKUDIKO freigeben"
+          "show_location": "Ortungsansicht auf diesem AKUDIKO freigeben",
+          "part": "Gebäudeteil"
+        },
+        "data_description": {
+          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
         }
       },
       "remove": {
@@ -147,7 +151,11 @@
           "y": "Y (m)",
           "z": "Z (m)",
           "rssi_offset": "RSSI-Korrektur (dB)",
-          "deck": "Deck (-1 = KG bis 3 = DG)"
+          "deck": "Deck (-1 = KG bis 3 = DG)",
+          "part": "Gebäudeteil"
+        },
+        "data_description": {
+          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
         }
       },
       "pi_anchor": {
@@ -162,7 +170,11 @@
           "y": "Y (m)",
           "z": "Z (m)",
           "rssi_offset": "RSSI-Korrektur (dB)",
-          "deck": "Deck (-1 = KG bis 3 = DG)"
+          "deck": "Deck (-1 = KG bis 3 = DG)",
+          "part": "Gebäudeteil"
+        },
+        "data_description": {
+          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
         }
       },
       "room": {
@@ -182,12 +194,16 @@
           "y": "Y in Metern",
           "width": "Breite in X-Richtung (m)",
           "depth": "Tiefe in Y-Richtung (m)",
-          "remove": "Raum von der Karte entfernen"
+          "remove": "Raum von der Karte entfernen",
+          "part": "Gebäudeteil"
+        },
+        "data_description": {
+          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
         }
       },
       "room_list": {
         "title": "Räume als Liste",
-        "description": "Räume der Ortungskarte. X und Y bezeichnen die Ecke mit den kleinsten Werten, im selben Koordinatensystem wie die Anker. Eine entfernte Zeile nimmt den Raum von der Karte.",
+        "description": "Räume der Ortungskarte. X und Y bezeichnen die Ecke mit den kleinsten Werten, im selben Koordinatensystem wie die Anker. Mehrere Zeilen mit demselben Raum ergeben zusammen eine Fläche, z. B. für einen verwinkelten Flur. Eine entfernte Zeile nimmt diese Fläche von der Karte.",
         "data": {
           "rooms": "Räume"
         }
@@ -450,7 +466,9 @@
       "plan_twice": "„{where}“ steht zweimal in der Liste.",
       "plan_code": "{where}: Bitte ein Kürzel mit 1 bis 8 Buchstaben, Ziffern, Leerzeichen oder Bindestrichen eingeben.",
       "plan_outline": "{where}: Bitte Deck, X und Y sowie Breite und Tiefe zwischen 0,5 und 100 m eingeben.",
-      "plan_position": "{where}: Bitte X, Y und Z vollständig oder gar nicht eingeben, dazu eine RSSI-Korrektur von -30 bis 30 dB."
+      "plan_position": "{where}: Bitte X, Y und Z vollständig oder gar nicht eingeben, dazu eine RSSI-Korrektur von -30 bis 30 dB.",
+      "plan_missing": "{where}: Es fehlt {missing}.",
+      "plan_decks": "{where}: Alle Flächen eines Raums müssen auf demselben Deck liegen."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
@@ -530,6 +548,10 @@
         "depth": {
           "name": "Tiefe",
           "description": "In Y-Richtung"
+        },
+        "part": {
+          "name": "Gebäudeteil",
+          "description": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
         }
       }
     },
@@ -554,6 +576,10 @@
         },
         "rssi_offset": {
           "name": "RSSI-Korrektur"
+        },
+        "part": {
+          "name": "Gebäudeteil",
+          "description": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
         }
       }
     }
@@ -616,11 +642,11 @@
       "fields": {
         "rooms": {
           "name": "Räume",
-          "description": "Liste mit area, deck, code, x, y, width und depth."
+          "description": "Liste mit area, deck, code, x, y, width, depth und bei Bedarf part (Gebäudeteil). Mehrere Zeilen mit demselben Bereich ergeben einen Raum."
         },
         "anchors": {
           "name": "Anker",
-          "description": "Liste mit anchor, deck, x, y, z und bei Bedarf rssi_offset."
+          "description": "Liste mit anchor, deck, x, y, z und bei Bedarf rssi_offset und part (Gebäudeteil)."
         }
       }
     }
@@ -646,6 +672,12 @@
     },
     "room_limit": {
       "message": "Es sind höchstens 40 Räume möglich."
+    },
+    "plan_missing": {
+      "message": "{where}: Es fehlt {missing}."
+    },
+    "plan_decks": {
+      "message": "{where}: Alle Flächen eines Raums müssen auf demselben Deck liegen."
     }
   }
 }

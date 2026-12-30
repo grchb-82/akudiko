@@ -24,9 +24,11 @@ struct Anchor {
 struct Room {
   float x{0}, y{0}, width{0}, height{0};  // 0..1 within the house
   std::string code;
+  bool joined{false};                     // further area of the room before
 };
 // "width,depth,deck;anchor,...;room,..." with metres/10 and hundredths of the
-// house. Anchor: deck index, xx, yy ("--" if not surveyed), code.
+// house. Anchor: deck index, xx, yy ("--" if not surveyed), code. A room with the
+// code "+" is a further area of the room before.
 struct Plan {
   float width{0}, depth{0};             // metres
   int deck{-1};                         // deck of the rooms
@@ -122,6 +124,10 @@ inline Plan parse_plan(const std::string &text) {
       if (!share(entry, 0, room.x) || !share(entry, 2, room.y) || !share(entry, 4, room.width) ||
           !share(entry, 6, room.height)) return {};
       room.code = entry.substr(8);
+      if (room.code == "+") {
+        room.joined = !plan.rooms.empty();
+        room.code.clear();
+      }
       plan.rooms.push_back(room);
     }
   }

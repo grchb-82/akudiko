@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from .const import DOMAIN
 
-SETTLE = 30.0    # seconds a new room must persist; two regular scans
+SETTLE = 30.0    # seconds a new room must persist
 AWAY = 180.0     # seconds without reception until the beacon counts as absent
 KEPT = 86400.0   # seconds the last place of a silent beacon is told
 TRACKER = "device_tracker"
