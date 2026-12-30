@@ -151,6 +151,7 @@ def house(management) -> dict:
                   "range": round(min(place.ranges.values()), 1) if place.ranges else None,
                   "last": {"room": location.area_name(last.area) if last.area else "", "deck": last.deck,
                            "age": round(now - last.at)} if last else None,
+                  "away": not place.levels and last is None and management.presence.at_home(label) is False,
                   "received": bool(place.levels), "measured": place.fix.kind == 2, "error": round(place.fix.error, 1)}
         return result | (share(place.fix.x, place.fix.y) if place.fix.kind and frame else {})
 

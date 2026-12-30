@@ -174,11 +174,14 @@ class DodenaAPI(AkudikoAPI):
         from .message_tool import PROMPT_MESSAGES, TellTool
         from .radio_tool import PROMPT_RADIO, RadioTool
         from .reminder_tool import PROMPT_REMINDERS, RemindTool
+        from .transit_tool import PROMPT_TRANSIT, TransitTool
         further, instructions = knowledge(self.coordinator)
         tools, text = [*tools, *further, RemindTool, TellTool], text + instructions + PROMPT_REMINDERS + PROMPT_MESSAGES
         energy = self.coordinator.management.energy
         if energy.released and await energy.setup():
             tools, text = [*tools, EnergyTool], text + PROMPT_ENERGY
+        if self.coordinator.management.transit.available():
+            tools, text = [*tools, TransitTool], text + PROMPT_TRANSIT
         if self.coordinator.management.radio.offered(llm_context.device_id):
             tools, text = [*tools, RadioTool], text + PROMPT_RADIO
         return replace(instance, api_prompt=instance.api_prompt + text,

@@ -25,6 +25,8 @@
           "anchor": "Further anchor (e.g. scale)",
           "pi_anchor": "Raspberry Pi anchor",
           "room": "Rooms for the location map",
+          "room_list": "Rooms as a list",
+          "anchor_list": "Anchors as a list",
           "weather": "Weather source for the AKUDIKOs",
           "warnings": "Official warnings (NINA)",
           "voice": "Voice assistant and language model",
@@ -32,6 +34,7 @@
           "crew": "Captain and Number One",
           "sources": "DODENA integrations",
           "energy": "Energy dashboard",
+          "transit": "Buses and trains",
           "dashboard": "Dashboard cards",
           "person": "Persons: authorization code, private quarters, calendars",
           "calendar": "Family calendar",
@@ -182,6 +185,20 @@
           "remove": "Remove the room from the map"
         }
       },
+      "room_list": {
+        "title": "Rooms as a list",
+        "description": "Rooms of the location display. X and Y are the corner with the smallest values, in the same coordinate system as the anchors. A removed row takes the room off the map.",
+        "data": {
+          "rooms": "Rooms"
+        }
+      },
+      "anchor_list": {
+        "title": "Anchors as a list",
+        "description": "Positions of all anchors that are set up. Add new devices with their own menu item first. An anchor whose row is removed stays set up but loses its coordinates.",
+        "data": {
+          "anchors": "Anchors"
+        }
+      },
       "weather": {
         "title": "Weather source",
         "description": "Source of the weather page on all AKUDIKOs, e.g. Open-Meteo. Leave empty to remove it.",
@@ -235,6 +252,18 @@
         },
         "data_description": {
           "energy_dashboard": "Everybody at an AKUDIKO can then ask for consumption and costs. Devices in private quarters are only named there."
+        }
+      },
+      "transit": {
+        "title": "Buses and trains",
+        "description": "Next connections by voice, for example \"Wann fährt der nächste Bus nach Neustadt?\".",
+        "data": {
+          "saved": "Tell the connections of DB Info",
+          "search": "Also search for any other connection"
+        },
+        "data_description": {
+          "saved": "Everybody at an AKUDIKO can then ask for the connections that are set up in the integration DB Info. If a person is the start, the answer also names the stop near this person.",
+          "search": "Start, destination and time are sent to Transitous, a free service run by volunteers, and never where a person is. Only for private use. Rules: {rules}, sources of the data: {sources}"
         }
       },
       "dashboard": {
@@ -415,7 +444,13 @@
       "meaning_read_only": "This sensor cannot be switched.",
       "camera_name": "Please enter a name.",
       "radio_terms": "Please enter at least one search term, at most 200 characters in total.",
-      "radio_search": "The stations could not be loaded. Is the integration \"Radio Browser\" set up, and is a country set in Home Assistant?"
+      "radio_search": "The stations could not be loaded. Is the integration \"Radio Browser\" set up, and is a country set in Home Assistant?",
+      "plan_area": "There is no area \"{where}\" in Home Assistant.",
+      "plan_anchor": "\"{where}\" is not set up as an anchor.",
+      "plan_twice": "\"{where}\" is in the list twice.",
+      "plan_code": "{where}: enter a short name with 1 to 8 letters, digits, spaces or hyphens.",
+      "plan_outline": "{where}: enter the deck, X and Y, and width and depth between 0.5 and 100 m.",
+      "plan_position": "{where}: enter X, Y and Z completely or none of them, and an RSSI correction from -30 to 30 dB."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",
@@ -465,6 +500,61 @@
       "options": {
         "local": "Nearby",
         "country": "Whole country"
+      }
+    },
+    "room_list": {
+      "fields": {
+        "area": {
+          "name": "Room"
+        },
+        "deck": {
+          "name": "Deck",
+          "overview_label": "Deck {value}"
+        },
+        "code": {
+          "name": "Short name on the map",
+          "description": "At most 8 characters"
+        },
+        "x": {
+          "name": "X",
+          "description": "Corner with the smallest value"
+        },
+        "y": {
+          "name": "Y",
+          "description": "Corner with the smallest value"
+        },
+        "width": {
+          "name": "Width",
+          "description": "Along X"
+        },
+        "depth": {
+          "name": "Depth",
+          "description": "Along Y"
+        }
+      }
+    },
+    "anchor_list": {
+      "fields": {
+        "anchor": {
+          "name": "Anchor"
+        },
+        "deck": {
+          "name": "Deck",
+          "overview_label": "Deck {value}"
+        },
+        "x": {
+          "name": "X"
+        },
+        "y": {
+          "name": "Y"
+        },
+        "z": {
+          "name": "Z",
+          "description": "Height above the common zero point"
+        },
+        "rssi_offset": {
+          "name": "RSSI correction"
+        }
       }
     }
   },
@@ -519,6 +609,43 @@
           "name": "Alert level"
         }
       }
+    },
+    "set_plan": {
+      "name": "Fill rooms and anchors",
+      "description": "Adds or changes rooms and anchor positions of the location display. Rooms and anchors that are not named stay as they are.",
+      "fields": {
+        "rooms": {
+          "name": "Rooms",
+          "description": "List with area, deck, code, x, y, width and depth."
+        },
+        "anchors": {
+          "name": "Anchors",
+          "description": "List with anchor, deck, x, y, z and optionally rssi_offset."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "plan_area": {
+      "message": "There is no area \"{where}\" in Home Assistant."
+    },
+    "plan_anchor": {
+      "message": "\"{where}\" is not set up as an anchor."
+    },
+    "plan_twice": {
+      "message": "\"{where}\" is in the list twice."
+    },
+    "plan_code": {
+      "message": "{where}: enter a short name with 1 to 8 letters, digits, spaces or hyphens."
+    },
+    "plan_outline": {
+      "message": "{where}: enter the deck, X and Y, and width and depth between 0.5 and 100 m."
+    },
+    "plan_position": {
+      "message": "{where}: enter X, Y and Z completely or none of them, and an RSSI correction from -30 to 30 dB."
+    },
+    "room_limit": {
+      "message": "No more than 40 rooms are possible."
     }
   }
 }

@@ -15,6 +15,7 @@ from .battle import store as battle_store
 from .const import DOMAIN
 from .coordinator import Coordinator
 from .dodena_tools import DodenaAPI
+from .floor_plan import fill
 from .messages import store as message_store
 from .movement import store as movement_store
 from .personal_reminders import store as reminder_store
@@ -86,11 +87,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def alert(call):
         return await management.broadcast(call.data["level"])
 
+    async def set_plan(call):
+        return fill(hass, entry, call.data["rooms"], call.data["anchors"])
+
     grant={vol.Required("device_id"):str,vol.Required("area_id"):str}
     register("issue_authorization",issue,{**grant,vol.Required("duration",default=5):vol.All(int,vol.Range(min=1,max=15))},True)
     register("redeem_authorization",redeem,{**grant,vol.Required("code"):str})
     register("revoke_authorization",revoke,grant)
     register("set_alert",alert,{vol.Required("level"):vol.In(["Normal","Gelb","Rot"])},True)
+    rows=vol.All([dict],vol.Length(max=100))
+    register("set_plan",set_plan,{vol.Optional("rooms",default=list):rows,vol.Optional("anchors",default=list):rows},True)
     if management.smoke_active():
         hass.async_create_task(management.broadcast("Rot"))
     await dashboard.async_setup(hass, entry)

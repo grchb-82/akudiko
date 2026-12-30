@@ -94,4 +94,14 @@ class BeaconTracker(BaseScannerEntity):
     @property
     def extra_state_attributes(self) -> dict:
         _, room, deck, unsure, counts = self.shown
-        return {"room": room or None, "deck": deck, "unsure": unsure, "counts": counts}
+        return {"room": room or None, "deck": deck, "unsure": unsure, "counts": counts, **self.position()}
+
+    def position(self) -> dict[str, float]:
+        """Coordinates of the zone while the beacon is there.
+
+        The person takes over this tracker before the one of the phone, and integrations such as DB Info
+        need coordinates of the person. Away from home there are none, so that those of the phone count.
+        """
+        zones = self.state_attributes["in_zones"]
+        zone = self.hass.states.get(zones[0]) if zones else None
+        return {key: zone.attributes[key] for key in ("latitude", "longitude") if key in zone.attributes} if zone else {}

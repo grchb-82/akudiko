@@ -54,3 +54,11 @@ set_alert:
             - "Normal"
             - "Gelb"
             - "Rot"
+set_plan:
+  fields:
+    rooms:
+      selector:
+        object:
+    anchors:
+      selector:
+        object:

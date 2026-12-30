@@ -1,15 +1,16 @@
-# DODENA AKUDIKO 0.7.6
+# DODENA AKUDIKO 0.7.7
 
 ## Fixed
-- **No more constant "ES KLINGELT".** Three similar everyday sounds were enough to be learned as the doorbell, and AKUDIKO then heard it all the time. Learning now takes five rings, and a sound is only accepted if nothing else heard meanwhile resembles it.
-- **The view of the doorbell closes.** A sound that goes on counts only once. After a touch, the AKUDIKO shows no further ringing for one minute.
-- **A clear reason instead of "KEIN BILD".** If no camera is chosen in the options, the display says "KEINE KAMERA GEWÄHLT".
+- **DB Info works at home.** The tracker of a beacon now reports the coordinates of the home zone. Before, a person at home had no coordinates, and connections that start at this person failed.
+- **The location card keeps the last place.** If a beacon is not heard, its last place stays on the card, faded and dashed. After 15 minutes the card adds "Zuletzt", and it says "Unterwegs" when the person is away.
+- **"NICHT VERSTANDEN" only when it is true.** If AKUDIKO understood a question but has no data for it, it now says so.
 
 ## New
-- **Pause after too many rings.** If the sound is recognised more than four times in ten minutes, AKUDIKO ignores it for half an hour, and the page for learning shows "PAUSIERT".
+- **Bus and train by voice.** "Wann fährt der nächste Bus nach …?", "Und der danach?" and "Wann muss Anna zur Schule los?" are answered with the connections set up in [DB Info](https://github.com/EiS94/db_info), including delays, cancellations and the time to leave.
+- **Any other destination.** Optionally AKUDIKO also searches connections that are not in DB Info, with or without a start. The timetable comes from [Transitous](https://transitous.org), a free service for non-commercial use ([sources](https://transitous.org/sources/)). Start, destination and time are sent there, never where a person is. This is off by default.
+- **Rooms and anchors as lists.** The options have the new entries "Räume als Liste" and "Anker als Liste". Administrators can also take over a finished list with the action `dodena_akudiko.set_plan`.
 
 ## Upgrade notes
 1. Update the integration and restart Home Assistant.
-2. Install the firmware on every AKUDIKO.
-3. Learn the sound of the doorbell again; the sound learned before is no longer used.
-4. Choose the camera in the options of AKUDIKO under "Haustürklingel" if the display asks for it.
+2. Reload dashboards in the browser once.
+3. To search any destination, switch it on in the options of AKUDIKO under "Bus und Bahn".

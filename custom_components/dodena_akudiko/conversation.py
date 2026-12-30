@@ -150,7 +150,7 @@ class AkudikoAgent(conversation.ConversationEntity):
     async def model_answer(self, user_input: conversation.ConversationInput) -> conversation.ConversationResult:
         """Answer of the language model, corrected by what really happened."""
         pod, management = user_input.device_id, self.coordinator.management
-        registered, speech, notice = self.registered(pod), None, ""
+        registered, speech, notice, looked_again = self.registered(pod), None, "", False
         about_light = LIGHT_TOPIC.search(user_input.text.casefold())
         if about_light:
             self.coordinator.light_requests.add(pod)
@@ -163,6 +163,7 @@ class AkudikoAgent(conversation.ConversationEntity):
             if management.outcomes.unknown(pod, speech) and is_question(user_input.text) and management.scope.overlooked(pod):
                 # It has looked in the wrong place. Nothing is unknown before the released entities were seen.
                 voice_log.write(self.coordinator, pod, "Das Sprachmodell soll in den freigegebenen Entitäten nachsehen")
+                looked_again = True
                 result = await self.ask_model(replace(user_input, text=LOOK_AGAIN.format(user_input.text)))
                 speech = result.response.speech.get("plain", {}).get("speech")
         finally:
@@ -171,6 +172,9 @@ class AkudikoAgent(conversation.ConversationEntity):
             if about_light:
                 self.coordinator.light_requests.discard(pod)
         if registered:
+            if answer == UNCLEAR and looked_again:
+                # It had understood the question; only the data are missing.
+                answer = NO_DATA
             if pod in management.codes.requested:
                 answer = REQUIRED
                 management.codes.keep(pod, user_input.text)
@@ -237,6 +241,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return reply
             if asked := recent_question(user_input.text):
                 return self.coordinator.management.recent.answer(pod, asked)
+            if (reply := await self.coordinator.management.transit.answer(pod, user_input.text)) is not None:
+                return reply
             if shows_nothing(user_input.text):
                 return SHOW_WHAT
             # Several rooms at once, or the room of the sentence before

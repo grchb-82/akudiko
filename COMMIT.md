@@ -1,7 +1,8 @@
-# fix: learn the doorbell reliably and stop constant false alarms
+# feat: tell bus and train connections, edit rooms and anchors as lists
 
-- Learn from five rings, and only if no other sound resembles them
-- Compare tones instead of the overall spectrum, and leave pauses out of the comparison
-- Count a sound that goes on only once, and pause for half an hour after more than four rings in ten minutes
-- Do not show the doorbell again for a minute after it was closed by a touch
-- Say on the display if no camera is chosen
+- Report the coordinates of the home zone on the beacon tracker, so that DB Info also finds its start at home
+- Keep the last place on the location card, faded and with its age
+- Answer "no data" instead of "not understood" when a clear question has no answer
+- Tell connections from DB Info by voice, with delays, cancellations and the time to leave
+- Search any other connection with Transitous (off by default)
+- Edit rooms and anchors as lists in the options, and fill them with the action `dodena_akudiko.set_plan`

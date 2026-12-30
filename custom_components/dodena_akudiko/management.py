@@ -47,6 +47,7 @@ from .recent_actions import RecentActions
 from .reminders import Reminders
 from .scope import Scope
 from .thermostat import Thermostats
+from .transit import Transit
 from .voice_code import VoiceCodes
 from .wake_word import WakeWord
 
@@ -93,6 +94,7 @@ class Management:
         self.dodena = Dodena(self)
         self.history = History(self)
         self.energy = Energy(self)
+        self.transit = Transit(self)
         self.calendar = FamilyCalendar(self)
         self.reminders = Reminders(self)
         self.personal_reminders = PersonalReminders(self)

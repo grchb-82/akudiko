@@ -68,6 +68,14 @@ function el(tag, props = {}, ...children) {
   node.append(...children.filter((child) => child !== null && child !== undefined));
   return node;
 }
+const FADED = 'rgba(255,153,102,.75)';
+const RECENT = 900;   // seconds; afterwards the last place is only outlined
+/** Where a beacon is, or where it was received last; "room" and "deck" are missing if nothing is known. */
+function seen(beacon) {
+  if (beacon.received) return { room: beacon.room, deck: beacon.deck, now: true, recent: true };
+  const last = beacon.last || { room: '', deck: null, age: 0 };
+  return { ...last, now: false, recent: !!beacon.last && last.age < RECENT };
+}
 /** Time since the last reception, for example "vor 12 min". */
 function ago(seconds) {
   if (seconds < 120) return `vor ${seconds} s`;
@@ -235,18 +243,19 @@ class AkudikoLocationCard extends AkudikoCard {
   }
 
   content(beacon) {
-    const last = beacon.last && [beacon.last.room, beacon.last.deck !== null && `Deck ${beacon.last.deck}`].filter(Boolean).join(' · ');
-    const place = !beacon.received ? (last ? `Zuletzt ${last}` : 'Kein Empfang')
-      : [beacon.room || 'Unbekannt', beacon.deck !== null && `Deck ${beacon.deck}`].filter(Boolean).join(' · ');
-    const note = !beacon.received ? (last ? ago(beacon.last.age) : '') : [beacon.unsure ? 'unsicher' : 'sicher', `vor ${beacon.age} s`,
+    const at = seen(beacon), named = [at.room, at.deck !== null && `Deck ${at.deck}`].filter(Boolean).join(' · ');
+    const place = at.now ? [beacon.room || 'Unbekannt', beacon.deck !== null && `Deck ${beacon.deck}`].filter(Boolean).join(' · ')
+      : !named ? (beacon.away ? 'Unterwegs' : 'Kein Empfang') : at.recent ? named : `Zuletzt ${named}`;
+    const note = !at.now ? (named ? `Kein Empfang · ${ago(at.age)}` : '') : [beacon.unsure ? 'unsicher' : 'sicher', `vor ${beacon.age} s`,
       beacon.range !== null && `${beacon.range.toLocaleString('de-DE')} m entfernt`].filter(Boolean).join(' · ');
     const picture = this.view === 'list' ? this.list(beacon)
       : !this.data.width ? el('div', { class: 'empty' }, 'Keine Räume eingetragen') : this.view === 'map' ? this.map(beacon) : this.cube(beacon);
-    return [el('div', { class: 'place' }, place), el('div', { class: 'note' }, note), ...[picture].flat()];
+    return [el('div', { class: 'place', style: at.now ? '' : `color:${FADED}` }, place), el('div', { class: 'note' }, note), ...[picture].flat()];
   }
 
   /** Decks one above the other in oblique view. */
   cube(beacon) {
+    const at = seen(beacon);
     const { decks, rooms } = this.data, space = 58, width = 210, depth = 0.42 * 130, slant = 95;
     const height = decks.length * space, top = depth + 12;
     const point = (x, y, level) => [60 + x * width + y * slant, top + height - level * space - y * depth];
@@ -261,15 +270,17 @@ class AkudikoLocationCard extends AkudikoCard {
     root.append(lines);
     decks.forEach((deck, level) => {
       const [x, y] = point(0, 0, level);
-      root.append(svg('text', { x: x - 12, y: y - 12, fill: deck === beacon.deck ? COLOR.orange : COLOR.peach, 'text-anchor': 'end', 'font-size': 16 }, String(deck)));
+      root.append(svg('text', { x: x - 12, y: y - 12, fill: deck !== at.deck ? COLOR.peach : at.now ? COLOR.orange : FADED, 'text-anchor': 'end', 'font-size': 16 }, String(deck)));
     });
-    const level = decks.indexOf(beacon.deck);
-    if (beacon.received && level >= 0) {
-      for (const room of rooms.filter((r) => r.deck === beacon.deck)) {
+    const level = decks.indexOf(at.deck);
+    if (level >= 0) {
+      for (const room of rooms.filter((r) => r.deck === at.deck)) {
         const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => point(room.x + a * room.width, room.y + b * room.depth, level));
-        root.append(svg('path', { d: `${path(corners)}Z`, fill: 'none', stroke: COLOR.peach, 'stroke-opacity': 0.7 }));
+        const last = !at.now && room.name === at.room;
+        root.append(svg('path', { d: `${path(corners)}Z`, fill: last && at.recent ? 'rgba(255,153,102,.2)' : 'none',
+          stroke: last ? COLOR.orange : COLOR.peach, 'stroke-opacity': 0.7, ...(last && { 'stroke-dasharray': '4 4' }) }));
       }
-      if (beacon.x !== undefined) {
+      if (at.now && beacon.x !== undefined) {
         const [x, y] = point(beacon.x, beacon.y, level), [, above] = point(beacon.x, beacon.y, level + 0.45);
         root.append(svg('path', { d: `M${x} ${y}V${above}`, stroke: COLOR.orange, 'stroke-width': 2 }),
           svg('circle', { cx: x, cy: above, r: 8, fill: COLOR.orange, 'fill-opacity': beacon.measured ? 1 : 0.6 }));
@@ -283,17 +294,18 @@ class AkudikoLocationCard extends AkudikoCard {
     return [...decks].reverse().map((deck, index) => {
       const color = [COLOR.purple, COLOR.blue, COLOR.peach][index % 3];
       const names = rooms.filter((room) => room.deck === deck).map((room) => room.name).join(' · ');
-      const here = beacons.filter((b) => b.received && b.deck === deck)
-        .map((b) => `${b === beacon ? '● ' : ''}${b.name}${b.room ? ` · ${b.room}` : ''}`);
+      const here = beacons.map((b) => [b, seen(b)]).filter(([, at]) => at.deck === deck)
+        .map(([b, at]) => el('em', at.now ? {} : { style: `color:${FADED}` },
+          [`${b === beacon ? '● ' : ''}${b.name}`, at.room, !at.now && ago(at.age)].filter(Boolean).join(' · ')));
       return el('button', { class: 'deck', 'data-key': `deck${deck}`, onclick: () => this.select({ view: 'map', deck, zoomed: false }) },
         el('b', { style: `background:${color}` }, `Deck ${deck}`),
-        el('span', { style: `border:2px solid ${color}` }, names || '–', ...here.map((text) => el('em', {}, text))));
+        el('span', { style: `border:2px solid ${color}` }, names || '–', ...here));
     });
   }
 
   map(beacon) {
     const { decks, rooms, anchors, width, depth } = this.data;
-    const deck = this.deck ?? beacon.deck ?? decks[1], here = beacon.received && beacon.deck === deck && beacon.x !== undefined;
+    const at = seen(beacon), deck = this.deck ?? at.deck ?? decks[1], here = beacon.received && beacon.deck === deck && beacon.x !== undefined;
     const w = 360, h = Math.max(150, Math.min(420, (w * depth) / width)), zoomed = this.zoomed && here;
     // As on the device, the y axis points upwards.
     const x = (v) => v * w, y = (v) => (1 - v) * h;
@@ -307,7 +319,10 @@ class AkudikoLocationCard extends AkudikoCard {
     root.append(svg('rect', { x: 0, y: 0, width: w, height: h, fill: 'none', stroke: COLOR.blue, 'stroke-width': 2 / scale }));
     for (const room of shown) {
       const box = { x: x(room.x), y: y(room.y + room.depth), width: x(room.width), height: room.depth * h };
-      root.append(svg('rect', { ...box, fill: room.name === beacon.room && here ? 'rgba(255,153,102,.18)' : 'none', stroke: COLOR.blue, 'stroke-width': 2 / scale }));
+      const last = !at.now && at.deck === deck && room.name === at.room;
+      const filled = (room.name === beacon.room && here) || (last && at.recent);
+      root.append(svg('rect', { ...box, fill: filled ? `rgba(255,153,102,${last ? 0.1 : 0.18})` : 'none', stroke: last ? COLOR.orange : COLOR.blue,
+        'stroke-width': 2 / scale, ...(last && { 'stroke-dasharray': '6 5' }) }));
       const size = Math.min(15, box.width / Math.max(3, room.name.length) * 1.9) / (zoomed ? 1.4 : 1);
       root.append(svg('text', { x: box.x + 5, y: box.y + size + 3, fill: COLOR.peach, 'font-size': size }, room.name));
     }

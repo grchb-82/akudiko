@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.7.6**
-- Home Assistant custom integration: **0.7.6**
+- Home Assistant custom integration: **0.7.7**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -315,11 +315,11 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.6
+### Auf 0.7.7
 
-1. **Integration:** in HACS aktualisieren und Home Assistant neu starten.
-2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
-3. **Haustürklingel:** auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der bisher gelernte Klang gilt nicht mehr.
+1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
+2. **Firmware:** aktuell ist 0.7.6. Wer sie schon hat, ist fertig. Sonst auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+3. **Haustürklingel:** wurde sie vor 0.7.6 angelernt, auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der alte Klang gilt nicht mehr.
 
 Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.
 
@@ -795,6 +795,23 @@ iPhones werden von AKUDIKOs und vom Raspberry Pi gemessen, nicht von anderen ESP
 3. **Räume:** Unter „Räume für die Ortungskarte“ je Raum Deck, Ecke mit den kleinsten X-/Y-Werten, Breite, Tiefe und ein Kürzel eintragen. Alle Decks verwenden denselben Nullpunkt wie die Ankerkoordinaten. Zum Entfernen den Raum auswählen und „Raum von der Karte entfernen“ aktivieren.
 4. **Raspberry Pi:** Im Dialog des Pi-Ankers ebenfalls das Deck wählen.
 
+**Viele Räume und Anker auf einmal:** „Räume als Liste“ und „Anker als Liste“ zeigen alle Einträge untereinander; jede Zeile lässt sich bearbeiten, hinzufügen und entfernen. Ein Anker muss dafür schon eingerichtet sein. Eine fertige Liste übernimmt ein Administrator unter **Entwicklerwerkzeuge → Aktionen**:
+
+```yaml
+action: dodena_akudiko.set_plan
+data:
+  rooms:
+    - {area: Wohnzimmer, deck: 1, code: WZ, x: 0, y: 0, width: 4.2, depth: 3.8}
+    - {area: Küche, deck: 1, code: KÜCH, x: 4.2, y: 0, width: 3, depth: 3.8}
+  anchors:
+    - {anchor: Wohnzimmer, deck: 1, x: 1.2, y: 0.3, z: 4}
+```
+
+- Der Bereich `area` muss in Home Assistant bereits angelegt sein; Name oder ID genügt. Je Bereich ist ein Raum möglich.
+- `anchor` ist der Name aus „Anker als Liste“, z. B. „AKUDIKO Wohnzimmer“, ein Gerätename oder „Raspberry Pi“. Der Bereich allein genügt, wenn dort ein AKUDIKO oder nur ein Gerät steht.
+- Nicht genannte Räume und Anker bleiben, wie sie sind. Bei einem Fehler wird nichts übernommen.
+- Die Antwort weist auf überschneidende Räume und auf Anker außerhalb ihres Raums hin.
+
 | Vorhandene Anker | Anzeige |
 |---|---|
 | Ein Anker mit Deck | Deck und Raum des Ankers; bei mehr als etwa 4 m Entfernung als unsicher gekennzeichnet |
@@ -820,6 +837,8 @@ Ohne Daten nennt der AKUDIKO den Grund:
 
 1. Im Beacon-Dialog „Gerätetracker mit dem Raum als Aufenthaltsort bereitstellen“ aktivieren. Es entsteht die Entität `device_tracker.beacon_<Beacon-ID>`.
 2. In Home Assistant unter **Einstellungen → Personen** die Person öffnen und diesen Gerätetracker hinzufügen. Eine Person kann mehrere Beacons haben.
+
+Solange der Beacon zuhause ist, meldet der Gerätetracker auch die Koordinaten der Zone „Zuhause“. Damit finden Integrationen, die vom Ort einer Person ausgehen, z. B. DB Info, auch zuhause ihren Start.
 
 **Mehrere Beacons einer Person:** Eine Person erscheint auf Display und Karte immer nur einmal. Es zählt der Beacon, der sich zuletzt wirklich bewegt hat, z. B. das Handy in der Tasche und nicht die Uhr auf der Ladeschale. Das gilt für Ortung, „Wo ist …?“, Begrüßung, Erinnerungen, Anrufe und den roten Alarm. Beacons melden keine Bewegung; AKUDIKO schließt darauf aus deutlichen Änderungen des Signals über mehrere Messungen. Das dauert etwa eine bis zwei Minuten, und kleine Bewegungen im selben Raum bleiben unbemerkt. Ein anderer Beacon übernimmt erst, wenn der bisherige mindestens eine Minute still lag. AKUDIKO merkt sich den zuletzt bewegten Beacon über einen Neustart von Home Assistant hinweg. Hat sich noch keiner bewegt, zählt der mit dem besten Empfang.
 
@@ -890,7 +909,7 @@ type: custom:akudiko-location-card
 ```
 
 - **AKUDIKO Status:** alle AKUDIKOs und weiteren Anker mit Akku, Version, WLAN, Private Mode, Night Mode, nächstem Wecker und Alarm. „Update offen“ bedeutet, dass ein anderer AKUDIKO eine neuere Firmware hat. Administratoren öffnen mit einem Tippen das Gerät.
-- **AKUDIKO Ortung:** 3D-Ansicht, Deckliste und Karte mit Vergrößerung für Beacons, deren Ortsanzeige freigegeben ist. Administratoren sehen sie immer, weitere Benutzer nur, wenn sie in den Optionen „Dashboard-Karten“ ausgewählt sind. Die Integration prüft das bei jeder Abfrage.
+- **AKUDIKO Ortung:** 3D-Ansicht, Deckliste und Karte mit Vergrößerung für Beacons, deren Ortsanzeige freigegeben ist. Administratoren sehen sie immer, weitere Benutzer nur, wenn sie in den Optionen „Dashboard-Karten“ ausgewählt sind. Die Integration prüft das bei jeder Abfrage. Ist ein Beacon gerade nicht zu hören, bleibt sein letzter Ort blasser und gestrichelt stehen; nach 15 Minuten steht „Zuletzt“ dabei. Ist die Person außer Haus, steht dort „Unterwegs“.
 
 Beide Karten akzeptieren `title`. Die Schrift Antonio liegt der Integration bei (SIL Open Font License, siehe `frontend/OFL.txt`). Die Schriften Inter für das Design „Reduktion“ und Montserrat für „Vierkreis“ stehen unter derselben Lizenz und werden beim Kompilieren von Google Fonts geladen.
 
@@ -1154,6 +1173,33 @@ In Home Assistant hat jeder AKUDIKO dafür den Player „Radio“ mit eigener La
 - Home Assistant ruft den Sender ab und wandelt ihn für den AKUDIKO um. Radio Browser zählt dabei jeden Start eines Senders.
 - Titel und Interpret werden nicht angezeigt.
 
-## 23. Der Name AKUDIKO
+## 23. Bus und Bahn
+
+AKUDIKO nennt die nächste Verbindung mit Abfahrt, Haltestelle, Verspätung oder Ausfall, Ankunft und der Zeit zum Losgehen, sofern bekannt.
+
+| Gesagt | Antwort |
+|---|---|
+| „Wann fährt der nächste Bus nach Neustadt?“ | Nächste Verbindung, die noch zu erreichen ist |
+| „Und der danach?“ | Die folgende, bis zwei Minuten nach der letzten Antwort |
+| „Wann fährt Annas Bus zur Schule?“ | Verbindung, die für Anna angelegt ist |
+| „Wann muss Anna zur Schule los?“ | Zeit zum Losgehen zuerst |
+| „Wann fährt der Bus von der Schule nach Hause?“ | Verbindung mit anderem Start |
+| „Wann fährt morgen um 7 Uhr 30 ein Zug nach Ulm?“ | Verbindung ab dieser Zeit |
+
+### Verbindungen aus DB Info
+
+Die Verbindungen kommen aus der Integration [DB Info](https://github.com/EiS94/db_info). Was dort angelegt ist, z. B. „Anna → Schule“, ist ohne weitere Einstellung und ohne Freigabe der Sensoren abfragbar. Ohne Angabe zählt der Weg ab zuhause. Verbindungen, die bei einer Person unterwegs beginnen, nennt AKUDIKO nur, wenn nach dieser Person oder nach dem Heimweg gefragt wird. DB Info kennt nur die nächsten Verbindungen, für morgen also meist noch keine.
+
+### Jedes andere Ziel
+
+Ab Werk ausgeschaltet. In den AKUDIKO-Optionen unter **Bus und Bahn** „Auch jede andere Verbindung suchen“ einschalten. Dann sind auch Ziele und Starts möglich, die nicht in DB Info stehen: „Wann fährt der nächste Zug von Altstadt nach Stuttgart?“ Ohne Start gilt zuhause.
+
+- Die Auskunft kommt von [Transitous](https://transitous.org), einem kostenlosen Dienst von Freiwilligen. Er ist nur für [nicht kommerzielle Nutzung](https://transitous.org/api/) gedacht. Die Fahrplandaten stammen aus [diesen Quellen](https://transitous.org/sources/).
+- Transitous erhält Start, Ziel und Uhrzeit, bei Fahrten ab zuhause auch die Koordinaten der Zone „Zuhause“. Der Aufenthaltsort einer Person wird nie gesendet.
+- AKUDIKO stellt höchstens 300 Anfragen am Tag.
+
+Beides lässt sich dort getrennt abschalten.
+
+## 24. Der Name AKUDIKO
 
 AKUDIKO ist ein Kunstwort aus dem Griechischen: ακούω (akoúo, „hören“) und δεικ- (deik-, Wortstamm von „zeigen“).
