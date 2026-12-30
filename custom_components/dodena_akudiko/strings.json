@@ -355,20 +355,24 @@
       },
       "doorbell": {
         "title": "Doorbell",
-        "description": "When an AKUDIKO recognizes the doorbell, all AKUDIKOs show this camera. Teach the sound on the device (Über → Menü → Klingel anlernen); “Bild” shows the picture there as a test. The whole picture appears first; a tap changes to a square section that fills the display.",
+        "description": "When an AKUDIKO recognizes the doorbell, all AKUDIKOs show this camera, and those that have not heard it themselves play a sound twice. Teach the sound on the device (Über → Menü → Klingel anlernen); “Bild” shows the picture there as a test. The whole picture appears first; a tap changes to a square section that fills the display.",
         "data": {
           "camera": "Camera",
           "seconds": "Duration",
           "x": "Horizontal section",
           "y": "Vertical section",
           "zoom": "Magnification",
-          "keep_open": "Keep the video stream open"
+          "keep_open": "Keep the video stream open",
+          "tone": "Sound",
+          "tone_file": "Own sound"
         },
         "data_description": {
           "camera": "Without a camera only a note appears that somebody rings.",
           "x": "0 % is the left edge, 100 % the right one.",
           "y": "0 % is the top, 100 % the bottom.",
-          "keep_open": "The picture appears at once. This is a permanent load for Home Assistant and the camera."
+          "keep_open": "The picture appears at once. This is a permanent load for Home Assistant and the camera.",
+          "tone": "A recording is offered by an AKUDIKO when it learns the doorbell. Every AKUDIKO has a switch and a volume for the sound.",
+          "tone_file": "Audio file, of which the first 5 seconds are played. Choosing one also selects it as the sound."
         }
       },
       "camera": {
@@ -439,6 +443,8 @@
       }
     },
     "error": {
+      "tone_missing": "There is no such sound yet. Learn the doorbell again for a recording, or choose a file below.",
+      "tone_file": "This file contains no usable sound.",
       "area_overlap": "Areas cannot be both private and shared.",
       "invalid_entity": "Cannot be released: {entities}. Only entities with a unique ID and a supported type are possible.",
       "area": "Selected area does not match the device assignment.",
@@ -497,6 +503,13 @@
         "new": "Register a new beacon by MAC",
         "new_ibeacon": "Register a new iBeacon",
         "new_iphone": "Register a new iPhone with its key (IRK)"
+      }
+    },
+    "doorbell_tone": {
+      "options": {
+        "standard": "Ring tone of a call",
+        "recording": "Recording of the doorbell",
+        "file": "Own sound"
       }
     },
     "severity": {

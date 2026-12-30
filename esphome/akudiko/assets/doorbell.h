@@ -1,10 +1,11 @@
 #pragma once
 #include <new>
 #include "doorbell_sound.h"
+#include "doorbell_tone.h"
 #include "transfer.h"
 
 // The doorbell: page "Klingel anlernen" of the settings, and the picture of the camera when it
-// rings. Recognition is in doorbell_sound.h; drawing and network are elsewhere.
+// rings. Recognition is in doorbell_sound.h, the sound in doorbell_tone.h; drawing and network are elsewhere.
 namespace akudiko_doorbell {
 
 // Needs 35 KB in the external memory, but only if the doorbell is used.
@@ -26,7 +27,7 @@ inline bool prepare() {
 }
 
 // ---- Learning ------------------------------------------------------------------------
-enum class Phase { closed, start, listen, finished, failed };
+enum class Phase { closed, start, listen, offer, sending, finished, failed };
 
 class Session {
  public:
@@ -45,47 +46,94 @@ class Session {
     return now - started_ < patience ? int((patience - (now - started_) + 999) / 1000) : 0;
   }
 
+  // Whether the recording is now the sound for the other devices, or could not be stored.
+  bool stored() const { return stored_; }
+  bool refused() const { return refused_; }
+
   void open() { phase_ = Phase::start; }
-  void close() { phase_ = Phase::closed; }
+  void close() {
+    captured.release();
+    phase_ = Phase::closed;
+  }
   void fail(const char *problem) {
     if (!active()) return;
+    captured.release();
     problem_ = problem;
     phase_ = Phase::failed;
   }
+  // Answers to the question whether the recording shall be the sound for the other devices.
+  bool accept(uint32_t now) {
+    if (phase_ != Phase::offer) return false;
+    invited_ = begun_ = refused_ = false;
+    started_ = now;
+    phase_ = Phase::sending;
+    return true;
+  }
+  void decline() {
+    if (phase_ == Phase::offer) finish(false);
+  }
+  // The integration waits for the recording.
+  void invited() { invited_ = phase_ == Phase::sending; }
   void start(uint32_t now) {
     if (phase_ == Phase::closed || phase_ == Phase::listen) return;
     if (!prepare()) return fail("SPEICHER VOLL");
     hearing->learner.reset();
     found_ = heard_ = 0;
-    matched_ = false;
+    matched_ = stored_ = refused_ = false;
     started_ = now;
+    captured.start();
     phase_ = Phase::listen;
   }
   void feed(const Step &step, uint32_t now) {
     if (phase_ != Phase::listen) return;
     auto &learner = hearing->learner;
     learner.feed(step);
-    if (learner.heard() == heard_) return;
-    heard_ = learner.heard();
-    matched_ = learner.found() > found_;
-    found_ = learner.found();
-    started_ = now;
-    if (learner.done()) phase_ = Phase::finished;
+    const bool fresh = learner.heard() != heard_;
+    if (fresh) {
+      heard_ = learner.heard();
+      matched_ = learner.found() > found_;
+      found_ = learner.found();
+      started_ = now;
+    }
+    captured.follow(step.quiet(), fresh && matched_, learner.difference());
+    if (!learner.done()) return;
+    captured.stop();
+    phase_ = captured.ready() ? Phase::offer : Phase::finished;
   }
-  // True if the display changes.
-  bool tick(uint32_t now) {
+  // Hardware: send(data, size) starts sending the recording, sent() returns 0 while busy, 1 if it
+  // was stored, otherwise -1. True if the display changes.
+  template<class Hardware> bool tick(uint32_t now, Hardware &hw) {
     if (phase_ == Phase::listen && now - started_ >= patience) fail("ZEIT ABGELAUFEN");
-    const int state = int(phase_) * 1000 + (phase_ == Phase::listen ? heard_ * 10 + found_ : 0);
+    if (phase_ == Phase::sending) send(now, hw);
+    const int state = int(phase_) * 1000 + (phase_ == Phase::listen ? heard_ * 10 + found_ : int(refused_));
     const bool changed = state != shown_;
     shown_ = state;
     return changed;
   }
 
  private:
+  static constexpr uint32_t longest_transfer = 12000;
+
+  template<class Hardware> void send(uint32_t now, Hardware &hw) {
+    int result = 0;
+    if (begun_) result = hw.sent();
+    else if (invited_) begun_ = hw.send(captured.data(), captured.size());
+    if (result > 0) return finish(true);
+    if (result == 0 && now - started_ < longest_transfer) return;
+    refused_ = true;
+    phase_ = Phase::offer;
+  }
+  void finish(bool stored) {
+    captured.release();
+    stored_ = stored;
+    refused_ = false;
+    phase_ = Phase::finished;
+  }
+
   Phase phase_{Phase::closed};
   uint32_t started_{0};
   int found_{0}, heard_{0}, shown_{0};
-  bool matched_{false};
+  bool matched_{false}, invited_{false}, begun_{false}, stored_{false}, refused_{false};
   const char *problem_{""};
 };
 inline Session session;
@@ -117,6 +165,11 @@ class Visitor {
     if (closed_ && now - closed_at_ < peace_ms) return;
     int seconds = 0, camera = 0, whole = 0;
     if (std::sscanf(info.c_str(), "%d,%d,%d", &seconds, &camera, &whole) < 2 || seconds < 5 || seconds > 300) return;
+    if (received_ && camera == 1 && both_ == (whole == 1)) {
+      // Rung again: the picture stays, only longer.
+      until_ = now + duration_;
+      return;
+    }
     end();
     both_ = wanted_whole_ = whole == 1;
     duration_ = uint32_t(seconds) * 1000;
@@ -203,5 +256,5 @@ class Visitor {
   int width_{0}, height_{0};      // of the whole picture, 0 with a section
 };
 inline Visitor visitor;
-inline akudiko_transfer::Target target;
+inline akudiko_transfer::Target target, recording_target;
 }  // namespace akudiko_doorbell

@@ -1,7 +1,9 @@
 # Doorbell, loaded by firmware.yaml.
 # The device recognises the sound of the doorbell that it has learnt on the page "Klingel anlernen"
-# of the settings, and tells the integration. This shows the picture of a camera on all devices.
-# See doorbell_sound.h and doorbell.h. Nothing is recorded.
+# of the settings, and tells the integration. This shows the picture of a camera on all devices, and
+# those that have not heard the doorbell themselves play a sound twice.
+# See doorbell_sound.h, doorbell_tone.h and doorbell.h. Only while the sound is learnt, the ringing is
+# recorded; the recording leaves the device only if somebody wants it to be the sound.
 
 esphome:
   on_boot:
@@ -42,8 +44,27 @@ switch:
     entity_category: config
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
+  # Whether this device plays a sound when another one has heard the doorbell.
+  - platform: template
+    id: doorbell_tone
+    name: AKUDIKO Klingelton
+    icon: mdi:bell-ring
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
 
 number:
+  - platform: template
+    id: doorbell_volume
+    name: Klingelton Lautstaerke
+    entity_category: config
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 70
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "%"
   # 50 is neutral. Higher values forgive more differences.
   - platform: template
     id: doorbell_sensitivity
@@ -68,7 +89,13 @@ script:
       - lambda: |-
           using akudiko_doorbell::Phase;
           auto &session = akudiko_doorbell::session;
-          if (button == 2) session.close();
+          if (session.phase() == Phase::offer) {
+            // The recording: listen, use it for the other devices, or not.
+            auto &captured = akudiko_doorbell::captured;
+            if (button == 0) akudiko_doorbell::chime.listen(captured.data(), captured.size(), millis());
+            else if (button == 2) session.decline();
+            else if (session.accept(millis())) id(training_request).trigger("doorbell_record");
+          } else if (button == 2) session.close();
           else if (session.phase() == Phase::start && button == 1) session.start(millis());
           else if (session.phase() == Phase::start && button == 0) {
             akudiko_doorbell::visitor.welcome();
@@ -87,11 +114,13 @@ script:
     then:
       - lambda: |-
           using namespace akudiko_doorbell;
+          target = {host, key, static_cast<uint16_t>(port)};
+          chime.ring(info, id(doorbell_tone).state && !id(night_mode) && !id(boot_animation_active) && !session.active(), millis());
           // At night the display stays as it is.
           if (id(night_mode) || id(boot_animation_active)) return;
-          target = {host, key, static_cast<uint16_t>(port)};
+          const bool shown_before = visitor.shown();
           visitor.begin(info, millis());
-          if (!visitor.shown()) return;
+          if (!visitor.shown() || shown_before) return;
           id(visitor_found_dark) = !id(backlight).remote_values.is_on();
           if (id(visitor_found_dark)) id(backlight).turn_on().perform();
           id(screen).update();
@@ -113,7 +142,7 @@ interval:
           using akudiko_okay::exchange;
           using akudiko_transfer::State;
           const uint32_t ms = millis();
-          static bool own_mic = false, was_shown = false;
+          static bool own_mic = false, was_shown = false, was_recording = false;
 
           // Page of the settings. Alarms, calls, private mode and a changed page end it.
           if (session.active()) {
@@ -122,6 +151,11 @@ interval:
                 id(alert_level).current_option() != "Normal")
               session.close();
             else if (id(private_mode)) session.fail("PRIVATE MODE");
+          }
+          if (session.recording() != was_recording) {
+            // While the doorbell is learnt, nobody shall react to it.
+            was_recording = session.recording();
+            id(training_request).trigger(was_recording ? "doorbell" : "doorbell_end");
           }
           if (session.recording()) {
             if (id(computer_detector).is_running()) {
@@ -138,7 +172,7 @@ interval:
           // The own sounds of the device never count.
           const bool listening = hearing != nullptr && !id(private_mode) && !akudiko_call::session.active() &&
               id(local_speaker).is_stopped() &&
-              (session.recording() || (id(doorbell_enabled).state && hearing->listener.ready()));
+              (session.recording() || (id(doorbell_enabled).state && hearing->listener.ready() && !chime.deaf(ms)));
           if (hearing != nullptr) {
             hearing->ear.open = listening;
             Step step;
@@ -146,7 +180,7 @@ interval:
               if (!listening) continue;
               if (session.recording()) {
                 session.feed(step, ms);
-                if (session.phase() != Phase::finished) continue;
+                if (!hearing->learner.done()) continue;
                 const Pattern pattern = hearing->learner.pattern();
                 hearing->listener.use(pattern);
                 if (!id(doorbell_store).save(&pattern) || !esphome::global_preferences->sync())
@@ -156,28 +190,71 @@ interval:
                 if (hearing->listener.feed(step, id(doorbell_sensitivity).state)) {
                   ESP_LOGI("akudiko", "Doorbell recognised");
                   id(doorbell_event).trigger("ring");
+                  chime.heard(ms);
                 } else if (!paused && hearing->listener.paused()) {
                   ESP_LOGW("akudiko", "The doorbell was recognised too often and is ignored for half an hour; learn its sound again");
                 }
               }
             }
           }
-          if (session.tick(ms)) id(screen).update();
 
-          // Picture of the camera
-          struct Hardware {
+          struct Connection {
             uint32_t now;
-            bool request(uint8_t number, bool whole) {
-              static constexpr uint8_t ask_whole = 1;
+            bool free() {
               return !exchange.busy() && !akudiko_okay::fetching() && akudiko_phone::expected_version.empty() &&
-                     !akudiko_call::session.active() && !akudiko_camera::page.fetching() &&
-                     akudiko_okay::begin(target, akudiko_transfer::picture, number, whole ? &ask_whole : nullptr, whole ? 1 : 0,
-                                         answer_size(whole), now);
+                     !akudiko_call::session.active() && !akudiko_camera::page.fetching();
             }
             int answer() { return exchange.busy() ? 0 : exchange.state() == State::done ? 1 : -1; }
             const uint8_t *received() { return exchange.answer(); }
             void release() { exchange.close(); }
-          } hardware{ms};
+          };
+
+          // Recording for the other devices
+          struct Upload : Connection {
+            bool send(const uint8_t *data, size_t size) {
+              return free() && akudiko_okay::begin(recording_target, akudiko_transfer::doorbell, 0, data, size, 1, now);
+            }
+            int sent() {
+              if (exchange.busy()) return 0;
+              const bool stored = exchange.state() == State::done && exchange.answer()[0] == 1;
+              exchange.close();
+              return stored ? 1 : -1;
+            }
+          } upload{{ms}};
+          if (session.tick(ms, upload)) id(screen).update();
+
+          // Sound
+          struct Speaker : Connection {
+            bool allowed() {
+              return !id(va).is_running() && !id(start_assist_with_cue).is_running() &&
+                     !akudiko_call::session.active() && !akudiko_alarm::runtime.ringing && id(alert_level).current_option() == "Normal";
+            }
+            bool request(size_t size) {
+              static constexpr uint8_t ask_sound = 2;
+              return free() && !visitor.fetching() &&
+                     akudiko_okay::begin(target, akudiko_transfer::picture, 0, &ask_sound, 1, size, now);
+            }
+            bool play() {
+              if (id(play_feedback_tone).is_running()) return false;
+              id(play_feedback_tone).execute(6);
+              return true;
+            }
+            bool silent() {
+              return !id(play_feedback_tone).is_running() && id(ha_audio_speaker).is_stopped() &&
+                     id(player).state != esphome::media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+            }
+          } speaker{{ms}};
+          chime.tick(ms, speaker);
+
+          // Picture of the camera
+          struct Hardware : Connection {
+            bool request(uint8_t number, bool whole) {
+              static constexpr uint8_t ask_whole = 1;
+              return free() && !chime.loading() &&
+                     akudiko_okay::begin(target, akudiko_transfer::picture, number, whole ? &ask_whole : nullptr, whole ? 1 : 0,
+                                         answer_size(whole), now);
+            }
+          } hardware{{ms}};
           if (visitor.tick(ms, hardware)) id(screen).update();
           if (visitor.shown() != was_shown) {
             was_shown = visitor.shown();

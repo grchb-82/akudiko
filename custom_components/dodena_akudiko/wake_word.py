@@ -5,7 +5,8 @@ The firmware contains a model. A device gets another one over an encrypted conne
 of its own and keeps it in memory, so that a new model needs no flashing. Recordings are made only on the page
 "Anlernen" of a device, arrive the same way and never leave Home Assistant. The page
 "Filtertest" uses the same connection, see filter_comparison.py, and so do the
-keys of iPhones, see phones.py, the pictures of the door, see doorbell.py, and those of the page "Kamera", see cameras.py.
+keys of iPhones, see phones.py, the pictures of the door and the sound of the doorbell, see doorbell.py, and the
+pictures of the page "Kamera", see cameras.py.
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import MODEL_NAME, TRANSFER_ACTION
+from .doorbell_sound import MOST_BYTES
 from .policy import Denied
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,7 +40,7 @@ RETRY, REREAD = 60.0, 60.0              # seconds until a model is offered again
 SESSION, TICKET = 900.0, 30.0           # seconds a device may send recordings, or fetch a model
 PATIENCE = 10
 # Layout of a transfer, see transfer.h.
-MODEL, SAMPLE, COMPARISON, PLAYBACK, PHONE, KEYS, PICTURE, CAMERA = (ord(letter) for letter in "MSCPIKBV")
+MODEL, SAMPLE, COMPARISON, PLAYBACK, PHONE, KEYS, PICTURE, CAMERA, SOUND = (ord(letter) for letter in "MSCPIKBVD")
 HEADER, NONCE, TAG = 8, 12, 16
 SITUATIONS = ("nah", "entfernt", "leise", "geraeusch")
 RATE, SHORTEST, LONGEST = 16000, 0.4, 3.0        # samples per second, seconds of a recording
@@ -267,7 +269,7 @@ class WakeWord:
         """One transfer. Header and content are authenticated before anything is done with them."""
         header = await reader.readexactly(HEADER)
         kind, person, size = header[2], header[3], int.from_bytes(header[4:8])
-        limit = {MODEL: 0, KEYS: 0, PICTURE: 1, PLAYBACK: 1, CAMERA: 3, PHONE: 16}.get(kind, int(LONGEST * RATE) * 2 + 1)
+        limit = {MODEL: 0, KEYS: 0, PICTURE: 1, PLAYBACK: 1, CAMERA: 3, PHONE: 16, SOUND: MOST_BYTES}.get(kind, int(LONGEST * RATE) * 2 + 1)
         permitted = ticket.play is not None and ticket.kind not in (PICTURE, CAMERA) if kind == PLAYBACK else kind == ticket.kind
         if header[:2] != b"AK" or not permitted or size > limit or ticket.until <= self.clock():
             raise ValueError("unexpected header")

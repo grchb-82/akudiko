@@ -1,10 +1,8 @@
-# feat: locate beacons with the anchors of all decks, whole picture of the door camera
+# feat: play a sound on all AKUDIKOs when somebody rings
 
-- Never read an internal marker aloud
-- Listen without a wake word only after a question of AKUDIKO, at most twice in a row
-- Change the own volume only after the wake word
-- Always answer questions about buses and trains without the language model, ask for a missing destination
-- Name the travel time and the changes of a connection
-- Compute deck, room and position together from all anchors, with their heights and the loss of the ceilings
-- Draw dotted lines from a beacon to its anchors on the dashboard card
-- Show the whole picture when somebody rings, a tap changes to the section
+- Play a sound twice on every AKUDIKO that has not heard the doorbell itself
+- Use the ring tone of a call, a recording made while the doorbell is learnt, or an own audio file
+- Add a switch and a volume for the sound to every AKUDIKO
+- Pause the recognition while the sounds are played, so that they are not taken for the doorbell
+- Count a new ringing as soon as the sounds are over and keep the picture of the camera
+- Describe how to correct an AKUDIKO or anchor that shows wrong distances

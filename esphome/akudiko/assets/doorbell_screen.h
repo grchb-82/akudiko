@@ -14,18 +14,25 @@ class DoorbellScreen : public Screen {
     const bool learnt = hearing && hearing->listener.ready(), paused = learnt && hearing->listener.paused();
     const Phase phase = session.phase();
     frame(phase == Phase::failed ? red_palette : standard_palette, "KLINGEL", clock(),
-          phase == Phase::listen ? "ABBRUCH" : phase == Phase::finished ? "FERTIG" : "ZURÜCK");
+          phase == Phase::listen ? "ABBRUCH" : phase == Phase::offer ? "NEIN" : phase == Phase::finished ? "FERTIG" : "ZURÜCK");
     switch (phase) {
       case Phase::listen:
         heading("KLINGELN", format("%d/%d", session.found(), needed));
         words(session.found() == 0 ? "BITTE KLINGELN" : "NOCHMAL");
         draw_bar(it_, *color_, session.found(), needed);
         return hint(!session.heard() ? "ICH HÖRE ZU" : session.matched() ? "GEHÖRT" : "KLANG WAR ANDERS");
+      case Phase::offer:
+      case Phase::sending:
+        if (phase == Phase::offer) segment_labels("HÖREN", "JA");
+        heading("AUFNAHME");
+        words(phase == Phase::offer ? "NEUER TON?" : "MOMENT");
+        draw_bar(it_, *color_, 10);
+        return hint(phase == Phase::sending ? "WIRD GESPEICHERT" : session.refused() ? "NICHT GESPEICHERT" : "FÜR ALLE AKUDIKOS");
       case Phase::finished:
         heading("HAUSTÜR", format("%d/%d", needed, needed));
         words("GELERNT");
         draw_bar(it_, *color_, 10);
-        return hint("ZUR PROBE KLINGELN");
+        return hint(session.stored() ? "TON GESPEICHERT" : "ZUR PROBE KLINGELN");
       case Phase::failed:
         heading("ABGEBROCHEN");
         words(session.problem());

@@ -9,7 +9,7 @@
 #include <vector>
 
 // Recognises a sound that was learnt before: the doorbell. Only the shape of the spectrum over
-// time is kept and compared; no recording is made. Loudness does not matter, and the parts of
+// time is kept and compared, no recording. Loudness does not matter, and the parts of
 // the sound may be a bit longer or shorter, because a gong strikes when the button is pressed
 // and again when it is released.
 namespace akudiko_doorbell {
@@ -224,12 +224,15 @@ class Learner {
     count_ = 0;
     pattern_.length = 0;
     pause_ = found_ = heard_ = 0;
+    difference_ = 1.0f;
     ready_ = false;
   }
   int found() const { return found_; }
   // Sounds since the start, also those that do not count.
   int heard() const { return heard_; }
   bool done() const { return found_ >= needed; }
+  // Largest distance of the last sound to those that are the same; 1 if there was none.
+  float difference() const { return difference_; }
   const Pattern &pattern() const { return pattern_; }
 
   void feed(const Step &step) {
@@ -276,6 +279,10 @@ class Learner {
     for (size_t i = 0; i < count_; ++i)
       distances_[i][place] = distances_[place][i] =
           i == place ? 0.0f : std::max(compare(sounds_[i], sound_), compare(sound_, sounds_[i]));
+    difference_ = 0;
+    for (size_t i = 0; i < count_; ++i)
+      if (i != place && distances_[place][i] <= same) difference_ = std::max(difference_, distances_[place][i]);
+    if (difference_ == 0) difference_ = 1.0f;
     found_ = 1;
     for (size_t i = 0; i < count_; ++i) {
       int alike = 0;
@@ -320,6 +327,7 @@ class Learner {
   Matcher matcher_;
   Pattern pattern_;
   int pause_{0}, found_{0}, heard_{0};
+  float difference_{1.0f};
   bool ready_{false};
 };
 

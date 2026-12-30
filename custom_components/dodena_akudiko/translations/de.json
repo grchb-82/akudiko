@@ -355,20 +355,24 @@
       },
       "doorbell": {
         "title": "Haustürklingel",
-        "description": "Erkennt ein AKUDIKO die Klingel, zeigen alle AKUDIKOs dieses Kamerabild. Den Klang am AKUDIKO anlernen (Über → Menü → Klingel anlernen); dort zeigt „Bild“ das Kamerabild zur Probe. Zuerst erscheint das ganze Bild, Antippen wechselt zu einem quadratischen Ausschnitt auf dem ganzen Display.",
+        "description": "Erkennt ein AKUDIKO die Klingel, zeigen alle AKUDIKOs dieses Kamerabild, und wer sie nicht selbst gehört hat, spielt zweimal einen Ton. Den Klang am AKUDIKO anlernen (Über → Menü → Klingel anlernen); dort zeigt „Bild“ das Kamerabild zur Probe. Zuerst erscheint das ganze Bild, Antippen wechselt zu einem quadratischen Ausschnitt auf dem ganzen Display.",
         "data": {
           "camera": "Kamera",
           "seconds": "Anzeigedauer",
           "x": "Ausschnitt waagerecht",
           "y": "Ausschnitt senkrecht",
           "zoom": "Vergrößerung",
-          "keep_open": "Videostrom offen halten"
+          "keep_open": "Videostrom offen halten",
+          "tone": "Klingelton",
+          "tone_file": "Eigener Ton"
         },
         "data_description": {
           "camera": "Ohne Kamera erscheint nur der Hinweis, dass es klingelt.",
           "x": "0 % ist ganz links, 100 % ganz rechts.",
           "y": "0 % ist ganz oben, 100 % ganz unten.",
-          "keep_open": "Das Bild ist dann sofort da. Das belastet Home Assistant und die Kamera dauerhaft."
+          "keep_open": "Das Bild ist dann sofort da. Das belastet Home Assistant und die Kamera dauerhaft.",
+          "tone": "Eine Aufnahme bietet AKUDIKO beim Anlernen der Klingel an. Jeder AKUDIKO hat für den Ton einen Schalter und eine Lautstärke.",
+          "tone_file": "Tondatei, von der die ersten 5 Sekunden gespielt werden. Eine ausgewählte Datei gilt sofort als Klingelton."
         }
       },
       "camera": {
@@ -439,6 +443,8 @@
       }
     },
     "error": {
+      "tone_missing": "Diesen Ton gibt es noch nicht. Für eine Aufnahme die Klingel neu anlernen oder unten eine Datei auswählen.",
+      "tone_file": "Diese Datei enthält keinen brauchbaren Ton.",
       "area_overlap": "Räume dürfen nicht gleichzeitig privat und gemeinschaftlich sein.",
       "invalid_entity": "Nicht freigebbar: {entities}. Nur Entitäten mit eindeutiger ID und unterstütztem Typ sind möglich.",
       "area": "Der ausgewählte Raum stimmt nicht mit der Gerätezuordnung überein.",
@@ -497,6 +503,13 @@
         "new": "Neuen Beacon mit MAC registrieren",
         "new_ibeacon": "Neuen iBeacon registrieren",
         "new_iphone": "Neues iPhone mit Schlüssel (IRK) registrieren"
+      }
+    },
+    "doorbell_tone": {
+      "options": {
+        "standard": "Anrufton",
+        "recording": "Aufnahme der Klingel",
+        "file": "Eigener Ton"
       }
     },
     "severity": {

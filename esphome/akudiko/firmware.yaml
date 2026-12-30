@@ -144,6 +144,7 @@ esphome:
     - assets/phone_pairing.h
     - assets/phone_screen.h
     - assets/doorbell_sound.h
+    - assets/doorbell_tone.h
     - assets/doorbell.h
     - assets/doorbell_screen.h
     - assets/camera.h
@@ -1492,6 +1493,7 @@ microphone:
           akudiko_comparison::session.recorder.append(x.data(), x.size());
           akudiko_mic_level::controller.meter.append(x.data(), x.size());
           if (akudiko_doorbell::hearing != nullptr) akudiko_doorbell::hearing->ear.append(x.data(), x.size());
+          akudiko_doorbell::captured.append(x.data(), x.size());
           akudiko_call::speech.captured(x.data(), x.size());
 
 speaker:
@@ -2246,7 +2248,7 @@ script:
   - id: play_feedback_tone
     mode: single
     parameters:
-      tone: int  # 0 rejected, 1 confirmed, 2 private mode, 3 night mode, 4 display off, 5 warning
+      tone: int  # 0 rejected, 1 confirmed, 2 private mode, 3 night mode, 4 display off, 5 warning, 6 doorbell
     then:
       - micro_wake_word.stop: {id: computer_detector}
       # Do not stop or replace a normal HA announcement to play the chime.
@@ -2298,15 +2300,18 @@ script:
                   media_player.is_muted: player
               - lambda: |-
                   return (tone == 0 ? id(denial_volume).state : tone == 5 ? id(warning_volume).state
-                                                                          : id(confirm_volume).state) > 0;
+                          : tone == 6 ? id(doorbell_volume).state : id(confirm_volume).state) > 0;
+              # When the speaker was taken for too long, the sound of the doorbell comes too late.
+              - lambda: return tone != 6 || akudiko_doorbell::chime.due(millis());
           then:
             - lambda: |-
                 id(tone_active) = true;
                 // A warning stays audible in night mode.
                 id(player).set_announcement_volume(tone == 5 ? akudiko_tone::volume(id(warning_volume).state)
+                    : tone == 6 ? akudiko_tone::volume(id(doorbell_volume).state)
                     : akudiko_tone::volume(tone == 0 ? id(denial_volume).state : id(confirm_volume).state,
                                            id(night_mode), id(night_tone_share).state));
-                if (tone != 5)
+                if (tone < 5)
                   id(ha_audio_speaker).apply_ducking(akudiko_tone::softening(
                       tone == 0 ? id(denial_volume).state : id(confirm_volume).state,
                       id(night_mode), id(night_tone_share).state), 0);
@@ -2364,6 +2369,16 @@ script:
                       media_file: warning_tone
                       announcement: true
                       enqueue: true
+            - if:
+                condition:
+                  lambda: return tone == 6;
+                then:
+                  - lambda: |-
+                      auto &chime = akudiko_doorbell::chime;
+                      static esphome::audio::AudioFile sound;
+                      sound = {chime.data(), chime.size(), esphome::audio::AudioFileType::WAV};
+                      for (int i = 0; i < chime.times(); ++i)
+                        id(player).play_file(chime.size() ? &sound : id(call_tone), true, true);
             - wait_until:
                 condition:
                   media_player.is_announcing: player
@@ -2375,7 +2390,7 @@ script:
                         media_player.is_announcing: player
                     - speaker.is_stopped: local_speaker
                     - speaker.is_stopped: ha_audio_speaker
-                timeout: 5s
+                timeout: !lambda "return tone == 6 ? 15000 : 5000;"
             - script.execute: end_signal_tone
 
   # Touch shares the activation path of the wake word.

@@ -4,6 +4,7 @@ The devices learn and recognise the sound themselves, see doorbell_sound.h of th
 camera_reader.py reads the camera; every device fetches the latest picture over the encrypted
 connection of wake_word.py as soon as it has shown the one before. It gets the whole picture, or
 after a tap a section that fills the round display. Older devices only know the section.
+Devices that have not heard the doorbell themselves play a sound twice, see doorbell_sound.py.
 """
 from __future__ import annotations
 
@@ -12,18 +13,21 @@ from functools import partial
 import io
 import logging
 
+from . import doorbell_sound
 from .camera_reader import START, CameraReader, ffmpeg_arguments, rgb565
 from .const import DOORBELL_NAME, DOORBELL_OPTION
 from .policy import Denied
-from .wake_word import COMPARISON, PHONE, PICTURE, SAMPLE
+from .wake_word import COMPARISON, PHONE, PICTURE, SAMPLE, SOUND, TICKET
 
 _LOGGER = logging.getLogger(__name__)
 SIZE = 240                              # width and height of the display
 WHOLE = 144                             # height at most of the whole picture; the frame needs the rest
 SECTION_BYTES, WHOLE_BYTES = SIZE * SIZE * 2, SIZE * WHOLE * 2      # RGB565, high byte first
-ASK_WHOLE = b"\x01"                     # contents of a request for the whole picture
-DEFAULTS = {"camera": "", "seconds": 30, "x": 50, "y": 50, "zoom": 100, "keep_open": False}
-AGAIN = 15.0                            # seconds without the sound until it is a new ringing
+ASK_WHOLE, ASK_SOUND = b"\x01", b"\x02"         # contents of a request for the whole picture or the sound
+DEFAULTS = {"camera": "", "seconds": 30, "x": 50, "y": 50, "zoom": 100, "keep_open": False, "tone": doorbell_sound.STANDARD}
+# Until then a device may begin to play the sound, and the others may still take its end for the doorbell.
+LATEST, ECHO = 4.0, 1.5
+LEARNING = 300.0                        # seconds in which nobody reacts, if a device does not tell the end
 RETRY = 30.0                            # seconds until a stream that shall stay open is opened again
 
 
@@ -81,8 +85,10 @@ class Doorbell(CameraReader):
         super().__init__(management.c)
         self.m = management
         self.config = DEFAULTS
-        self.heard = float("-inf")           # time of the last ringing
+        self.rest = float("-inf")            # until then every ringing is the last one
         self.until = float("-inf")           # until then pictures are needed
+        self.sound: bytes | None = None      # None is the ring tone of a call
+        self.learning: dict[str, float] = {}         # device that learns the doorbell -> until when at most
 
     def clear(self) -> None:
         self.stop()
@@ -101,37 +107,74 @@ class Doorbell(CameraReader):
         except Denied:
             return
         now = self.clock()
-        if not test:
-            before, self.heard = self.heard, now
-            if now - before < AGAIN:
-                return
         config = settings(self.c.options)
+        size, pause = -1, 0.0
+        if not test:
+            self.learning.pop(pod, None)     # a device that learns does not report a ringing
+            if now < self.rest or any(now < until for until in self.learning.values()):
+                return
+            self.rest = now + LATEST         # another device hears the same ringing
+            self.sound = await self.m.wake_word.run(doorbell_sound.load, config["tone"])
+            size, pause = len(self.sound or b""), LATEST + 2 * doorbell_sound.seconds(self.sound) + ECHO
+            self.rest = now + pause
         self.until = max(self.until, now + config["seconds"] + START)
         if config["camera"]:
             self.open(config)
         else:
             _LOGGER.warning("Doorbell: no camera is chosen in the options of AKUDIKO")
         pods = [pod] if test else list(self.c.options.get("pods", {}))
-        await asyncio.gather(*(self.show(target, config) for target in pods))
+        await asyncio.gather(*(self.show(target, config, size, pause) for target in pods))
 
     def open(self, config: dict) -> None:
         """An open stream goes on; changed options end it, see "clear"."""
         self.config = config
         self.watch(config["camera"])
 
-    async def show(self, pod: str, config: dict) -> None:
+    async def show(self, pod: str, config: dict, size: int, pause: float) -> None:
+        """Size of the sound: 0 is the ring tone of a call, -1 none. During the pause nobody listens for the doorbell."""
         wake_word = self.m.wake_word
         # Somebody is recording there, or registers an iPhone.
         busy = any(ticket.pod == pod and ticket.kind in (SAMPLE, COMPARISON, PHONE) for ticket in wake_word.tickets.values())
         if busy or not self.m.offers(pod, "event", DOORBELL_NAME):
             return
-        await wake_word.invite(pod, PICTURE, config["seconds"] + START, f"{config['seconds']},{int(bool(config['camera']))},1",
-                               play=partial(self.fetch, pod))
+        info = f"{config['seconds']},{int(bool(config['camera']))},1,{size},{round(pause * 1000)}"
+        await wake_word.invite(pod, PICTURE, config["seconds"] + START, info, play=partial(self.fetch, pod))
 
     async def fetch(self, pod: str, number: int, content: bytes) -> bytes:
-        """The latest picture for a device that has shown the one with this number."""
+        """The sound, or the latest picture for a device that has shown the one with this number."""
+        if content == ASK_SOUND:
+            return self.sound or b""
         latest, picture = await self.latest(number)
         return bytes((latest,)) + (whole(picture) if content == ASK_WHOLE else picture[:SECTION_BYTES])
+
+    # Learning
+
+    def learn(self, pod: str, begin: bool) -> None:
+        """While a device learns the doorbell, the others shall not react to it."""
+        self.learning.pop(pod, None)
+        if begin:
+            self.learning[pod] = self.clock() + LEARNING
+
+    async def record(self, pod: str) -> None:
+        """Somebody wants the recording of a device to be the sound."""
+        try:
+            self.c.verify_origin(pod)
+        except Denied:
+            return
+        await self.m.wake_word.invite(pod, SOUND, TICKET, "", self.save)
+
+    async def save(self, _number: int, sound: bytes) -> bool:
+        if not doorbell_sound.valid(sound):
+            return False
+        try:
+            await self.m.wake_word.run(doorbell_sound.store, doorbell_sound.RECORDING, sound)
+        except OSError as err:
+            _LOGGER.warning("Doorbell: the recording could not be saved: %s", type(err).__name__)
+            return False
+        options = self.c.options
+        config = {**options.get(DOORBELL_OPTION, {}), "tone": doorbell_sound.RECORDING}
+        self.c.hass.config_entries.async_update_entry(self.c.entry, options={**options, DOORBELL_OPTION: config})
+        return True
 
     # Camera, see camera_reader.py
 

@@ -61,6 +61,9 @@ api:
               id(fetch_phone_keys).execute(host, port, key, info);
             } else if (kind == "B") {
               id(show_visitor).execute(host, port, key, info);
+            } else if (kind == "D") {
+              akudiko_doorbell::recording_target = target;
+              akudiko_doorbell::session.invited();
             } else if (kind == "V") {
               akudiko_camera::page.receive(target, info, millis());
               id(screen).update();
@@ -68,11 +71,12 @@ api:
 
 event:
   # Tells the integration that recordings are wanted, for the training or for the comparison
-  # of the noise filters, that an iPhone shall be registered, or that the page was left.
+  # of the noise filters, that an iPhone shall be registered, or that the page was left; also that
+  # the doorbell is being learnt or no longer, and that there is a recording of it.
   - platform: template
     id: training_request
     name: AKUDIKO Anlernen
-    event_types: [begin, end, compare, phone]
+    event_types: [begin, end, compare, phone, doorbell, doorbell_end, doorbell_record]
     entity_category: diagnostic
 
 text_sensor:

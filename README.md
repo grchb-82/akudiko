@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.9**
-- Home Assistant custom integration: **0.7.9**
+- ESPHome desktop firmware: **0.7.10**
+- Home Assistant custom integration: **0.7.10**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -315,13 +315,13 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.9
+### Auf 0.7.10
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB.
-5. **Haustürklingel:** wurde sie vor 0.7.6 angelernt, auf jedem AKUDIKO, der sie erkennen soll, neu anlernen, siehe Abschnitt 18. Der alte Klang gilt nicht mehr.
+5. **Haustürklingel:** Ist sie angelernt, spielen die anderen AKUDIKOs nach dem Update von selbst den Anrufton. Für eine Aufnahme als Klingelton neu anlernen, siehe Abschnitt 18. Wurde sie vor 0.7.6 angelernt, ist das in jedem Fall nötig, der alte Klang gilt nicht mehr.
 
 AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu (Abschnitt 6, „Rückfragen“). Der Schalter „AKUDIKO Unterhaltung“ entfällt.
 
@@ -633,11 +633,12 @@ Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klin
 | Wecker Lautstaerke | 30–100 % | 80 % |
 | Anrufton Lautstaerke | 0–100 % | 70 % |
 | Warnton Lautstaerke | 0–100 % | 60 % |
+| Klingelton Lautstaerke | 0–100 % | 70 % |
 | AKUDIKO Gefecht Lautstaerke | 0–100 % | 35 % |
 | Alarm Gelb Lautstaerke | 30–100 % | 100 % |
 | Alarm Rot Lautstaerke | 50–100 % | 100 % |
 
-Bei 0 % ist der Ton aus. Eine Stummschaltung unterdrückt Bereitschafts-, Bestätigungs- und Fehlerton, nicht aber Wecker und Hausalarm.
+Bei 0 % ist der Ton aus. Eine Stummschaltung unterdrückt Bereitschafts-, Bestätigungs-, Fehler- und Klingelton, nicht aber Wecker und Hausalarm.
 
 ### Begrüßung nach dem Einschalten
 
@@ -768,11 +769,37 @@ recorder:
       - text.*beacon_liste*
 ```
 
-**Weitere ESPHome-Geräte als Anker:** Ein Anker mit [DODENA ANGIRA](https://github.com/grchb-82/angira) und die Waage [DODENA ZIGARIA](https://github.com/grchb-82/scalos), früher SCALOS, messen Beacons wie ein AKUDIKO. Das Gerät in Home Assistant hinzufügen, dann in AKUDIKO „Weiterer Anker (z. B. Waage)“ öffnen, das Gerät wählen und Bereich, Deck und bei Bedarf die gemessenen X/Y/Z-Koordinaten eintragen. Ein Bereich darf mehrere solche Anker und zusätzlich einen AKUDIKO enthalten. Der Anker erhält die Liste der registrierten Beacons und meldet nur deren Signalstärke. Er nimmt keine Sprachbefehle, Alarme oder Begrüßungen an. „Aktiv“ ausschalten entfernt ihn und löscht die Liste auf dem Gerät. Weicht die Entfernung am neuen Anker deutlich ab, die RSSI-Korrektur anpassen.
+**Weitere ESPHome-Geräte als Anker:** Ein Anker mit [DODENA ANGIRA](https://github.com/grchb-82/angira) und die Waage [DODENA ZIGARIA](https://github.com/grchb-82/scalos), früher SCALOS, messen Beacons wie ein AKUDIKO. Das Gerät in Home Assistant hinzufügen, dann in AKUDIKO „Weiterer Anker (z. B. Waage)“ öffnen, das Gerät wählen und Bereich, Deck und bei Bedarf die gemessenen X/Y/Z-Koordinaten eintragen. Ein Bereich darf mehrere solche Anker und zusätzlich einen AKUDIKO enthalten. Der Anker erhält die Liste der registrierten Beacons und meldet nur deren Signalstärke. Er nimmt keine Sprachbefehle, Alarme oder Begrüßungen an. „Aktiv“ ausschalten entfernt ihn und löscht die Liste auf dem Gerät. Weicht die Entfernung am neuen Anker deutlich ab, die RSSI-Korrektur eintragen, siehe „Ein Gerät zeigt falsche Entfernungen“.
 
 Für den **Raspberry Pi mit HAOS**: In HA Bluetooth aktivieren, dann in AKUDIKO „Raspberry Pi Anker“ den lokalen Adapter anhand seiner Bluetooth-Quelle auswählen, Bereich und gemessene X/Y/Z-Koordinaten eintragen. Das verwendet HA's per-Quell-Advertisement-API, keine zusätzliche ESPHome-Firmware auf dem Pi. Der Pi kann mehrere registrierte Beacon-Adressen sehen. Falls Adapter oder Quelle nicht verfügbar sind, gibt es keine Pi-Messwerte. Alle Anker benötigen Koordinaten im selben Bezugsrahmen in Metern.
 
 Distanzanzeige nur bei kalibriertem Beacon; RSSI-Distanz ist eine Näherung. Für einen Beacon-Wecker werden mindestens vier räumlich nicht koplanare Anker, ausreichend frische zeitlich zusammenhängende Messwerte und eine widerspruchsarme Lösung gefordert. Bei mehrdeutiger Zuordnung oder einem nicht erlaubten nächstgelegenen AKUDIKO wird lokal geweckt. Keine Positionierungshistorie, keine Personenerkennung ohne Einwilligung.
+
+### Ein Gerät zeigt falsche Entfernungen
+
+Zuerst prüfen, woran es liegt:
+
+- **Ein Beacon liegt an allen Geräten daneben:** Diesen Beacon neu kalibrieren, mit „Beacon in 1 m Abstand kalibrieren“.
+- **Ein Gerät liegt bei allen Beacons daneben:** Für dieses Gerät eine RSSI-Korrektur eintragen, wie folgt.
+
+Die Kalibrierung gehört zum Beacon und gilt für alle Anker. Sie deshalb nie an dem Gerät ausführen, das falsch misst: Dort würde die Entfernung danach stimmen, an allen anderen nicht mehr.
+
+1. **Standort prüfen:** Metall, ein Heizkörper oder ein Netzteil direkt am Gerät schwächt den Empfang. Sind mehr als etwa 10 dB nötig, hilft Umstellen meist mehr als eine Korrektur.
+2. **Beacon kalibrieren**, und zwar an einem AKUDIKO, der gut misst.
+3. **Messen:** Denselben Beacon mit freier Sicht 1 m vor das betroffene Gerät legen, eine Minute warten und die Entfernung auf dem Bildschirm „Anker“ ablesen. Fehlt er, am AKUDIKO in den Einstellungen unter **Screens** einschalten.
+4. **Eintragen:** In den AKUDIKO-Optionen unter **Anker als Liste** bei diesem Gerät die RSSI-Korrektur eintragen. Steht dort schon ein Wert, den neuen dazuzählen.
+
+| Anzeige bei 1 m Abstand | Korrektur |
+|---|---|
+| 0,5 m | −6 dB |
+| 2 m | +6 dB |
+| 3 m | +9,5 dB |
+| 5 m | +14 dB |
+| 10 m | +20 dB |
+
+Die Tabelle gilt für den Pfadverlustexponenten 2, die Vorgabe im Beacon-Dialog. Ein positiver Wert holt den Beacon näher heran.
+
+**ANGIRA und ZIGARIA** zeigen keine Entfernung an. Dort den Pegel in Home Assistant an der Entität „AKUDIKO Anker Messwerte“ des Geräts ablesen, z. B. `-72` in `15|a3f1=-72`. Stehen dort mehrere Beacons, gehört der Wert, der am nächsten bei 0 liegt, zum Beacon vor dem Gerät. Korrektur = „RSSI bei 1 m“ aus dem Beacon-Dialog minus dieser Pegel, z. B. −60 − (−72) = +12 dB. Diesen Wert statt eines vorhandenen eintragen, nicht dazuzählen. Die Rechnung gilt für jeden Exponenten.
 
 ### iPhone anlernen
 
@@ -1067,7 +1094,7 @@ Home Assistant öffnet für die Übertragung kurzzeitig einen zufälligen TCP-Po
 
 ## 18. Haustürklingel
 
-Ein AKUDIKO kann den Klang der Haustürklingel lernen. Hört er sie, zeigen alle AKUDIKOs das Bild einer Kamera aus Home Assistant. Die Klingel selbst muss nicht in Home Assistant sein.
+Ein AKUDIKO kann den Klang der Haustürklingel lernen. Hört er sie, zeigen alle AKUDIKOs das Bild einer Kamera aus Home Assistant, und die anderen spielen einen Klingelton. Die Klingel selbst muss nicht in Home Assistant sein.
 
 ### Einrichten
 
@@ -1075,7 +1102,10 @@ Ein AKUDIKO kann den Klang der Haustürklingel lernen. Hört er sie, zeigen alle
 2. An einem AKUDIKO, der die Klingel gut hört, **Über → MENÜ → KLINGEL ANLERNEN → ÄNDERN** öffnen und **START** antippen.
 3. Fünfmal klingeln, jeweils mit einer Pause von ein paar Sekunden. Zwischen zwei Klingelzeichen sind zwei Minuten Zeit. Stimmen oder die Tür dazwischen stören nicht: Es zählt, was sich fünfmal gleich wiederholt und keinem anderen Geräusch ähnelt.
    Zeigt das Display nach dem Klingeln **KLANG WAR ANDERS**, ohne dass der Zähler steigt, ist die Klingel dort zu leise. Dann einen näheren AKUDIKO nehmen.
-4. Die Anzeige **GELERNT** abwarten und zur Probe noch einmal klingeln.
+4. AKUDIKO fragt **NEUER TON?** und bietet die Aufnahme als Klingelton an: **HÖREN** spielt sie, **JA** nimmt sie für alle AKUDIKOs, **NEIN** lässt den bisherigen Ton.
+5. Bei der Anzeige **GELERNT** zur Probe noch einmal klingeln.
+
+Während ein AKUDIKO lernt, reagieren die anderen nicht auf die Klingel.
 
 Sind mehrere AKUDIKOs in Hörweite, den Klang an zweien anlernen. Es genügt, wenn ihn einer erkennt.
 
@@ -1083,6 +1113,21 @@ Sind mehrere AKUDIKOs in Hörweite, den Klang an zweien anlernen. Es genügt, we
 
 - **Ganzes Bild:** Zuerst erscheint das ganze Bild in seinem eigenen Format, bei 16:9 über die volle Breite. Nur die vier Ecken liegen außerhalb des runden Displays.
 - **Ausschnitt:** Antippen zeigt einen quadratischen Teil des Bilds auf dem ganzen Display, noch einmal Antippen wieder das ganze Bild. Lage und Vergrößerung des Ausschnitts stehen in den Optionen.
+
+### Klingelton
+
+Jeder AKUDIKO, der die Klingel nicht selbst gehört hat, spielt sofort zweimal einen Ton. Welcher das ist, steht in den AKUDIKO-Optionen unter **Haustürklingel**:
+
+| Klingelton | Bedeutung |
+|---|---|
+| Anrufton | Vorgabe, ohne neues Anlernen |
+| Aufnahme der Klingel | Beim Anlernen mit **JA** übernommen, höchstens 5 Sekunden lang |
+| Eigener Ton | Tondatei, unter „Eigener Ton“ ausgewählt, z. B. MP3, M4A oder WAV; davon die ersten 5 Sekunden |
+
+- **Je AKUDIKO** gibt es den Schalter „AKUDIKO Klingelton“ und den Regler „Klingelton Lautstaerke“.
+- **Still** bleibt ein AKUDIKO im Night Mode, bei stummem Lautsprecher, während eines Sprachdialogs oder Anrufs und bei Wecker oder Alarm.
+- **Erneutes Klingeln** zählt, sobald die Töne vorbei sind, frühestens etwa acht Sekunden nach dem letzten. Bis dahin hört kein AKUDIKO auf die Klingel, damit er nicht den Ton eines anderen dafür hält.
+- Kommt eine Aufnahme oder ein eigener Ton nicht an, spielt der AKUDIKO den Anrufton.
 
 ### Verhalten
 
@@ -1099,10 +1144,12 @@ Erkannt wird die Klingel nur, solange das Mikrofon läuft, also bei eingeschalte
 | AKUDIKO Klingel | Ereignis `ring`, wenn dieser AKUDIKO die Klingel erkannt hat; für eigene Automationen, z. B. eine Nachricht aufs Handy |
 | AKUDIKO Klingel erkennen | Erkennung ein- oder ausschalten |
 | AKUDIKO Klingel Empfindlichkeit | Höher, wenn die Klingel überhört wird; niedriger, wenn er sie mit anderen Klängen verwechselt |
+| AKUDIKO Klingelton | Ton ein- oder ausschalten |
+| Klingelton Lautstaerke | Lautstärke des Tons, bei 0 % ist er aus |
 
 ### Datenschutz
 
-Der AKUDIKO nimmt nichts auf. Gespeichert wird nur auf dem Gerät, welche Tonhöhen in welcher Reihenfolge klingen. Die Kamerabilder gehen verschlüsselt von Home Assistant an die AKUDIKOs und werden nirgends gespeichert.
+Aufgenommen wird nur beim Anlernen: Das Gerät hält dabei die letzten sieben Sekunden im Arbeitsspeicher und behält davon nur das Klingeln. Die Aufnahme verlässt den AKUDIKO erst mit **JA**; sie liegt dann als `klingel-aufnahme.wav` in `/config/dodena_akudiko/`. Bei **NEIN** und beim Verlassen der Seite wird sie gelöscht. Was während des Klingelns gesprochen wurde, ist mit darauf, deshalb vorher **HÖREN**. Zum Erkennen merkt sich das Gerät nur, welche Tonhöhen in welcher Reihenfolge klingen. Die Kamerabilder gehen verschlüsselt von Home Assistant an die AKUDIKOs und werden nirgends gespeichert.
 
 ## 19. Kameras
 

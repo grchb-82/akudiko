@@ -36,7 +36,8 @@ ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
 # Events of a device that are handled, with their types
 EVENTS = {
     REQUEST_NAME: CLIMATE_REQUESTS, ALARM_REQUEST_NAME: {"ring"}, DOORBELL_NAME: {"ring", "test"},
-    TRAINING_NAME: {"begin", "end", "compare", "phone"}, BATTLE_KEYS_NAME: BATTLE_KEYS, RADIO_KEYS_NAME: RADIO_KEYS,
+    TRAINING_NAME: {"begin", "end", "compare", "phone", "doorbell", "doorbell_end", "doorbell_record"},
+    BATTLE_KEYS_NAME: BATTLE_KEYS, RADIO_KEYS_NAME: RADIO_KEYS,
 }
 # Why no lamp of a room was changed
 ROOM_LIGHT_REASONS = {
@@ -687,6 +688,10 @@ class Coordinator:
             self.hass.async_create_task(self.management.filter_comparison.begin(pod_id))
         elif training_request and event_type == "phone":
             self.hass.async_create_task(self.management.phones.begin(pod_id))
+        elif training_request and event_type == "doorbell_record":
+            self.hass.async_create_task(self.management.doorbell.record(pod_id))
+        elif training_request and event_type in ("doorbell", "doorbell_end"):
+            self.management.doorbell.learn(pod_id, event_type == "doorbell")
         elif training_request:
             self.management.filter_comparison.end(pod_id)
             self.hass.async_create_task(self.management.wake_word.training(pod_id, event_type == "begin"))
