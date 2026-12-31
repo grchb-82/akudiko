@@ -25,7 +25,8 @@ PROMPT_THERMOSTAT = (
 PROMPT_CLEAN = " To clean, vacuum or mop rooms call akudiko_clean without akudiko_list, once for each named room."
 PROMPT_BOOK = (
     " To take an article from the stock or to add one call akudiko_book. It books nothing yet: ask the user exactly "
-    "the returned question. The confirmation is handled without you; never claim that something was booked."
+    "the returned question. The confirmation is handled without you; never claim that something was booked. If the article "
+    "is not found, answer with exactly the returned text."
 )
 
 
@@ -175,7 +176,7 @@ class DodenaAPI(AkudikoAPI):
         from .radio_tool import PROMPT_RADIO, RadioTool
         from .reminder_tool import PROMPT_REMINDERS, RemindTool
         from .transit_tool import PROMPT_TRANSIT, TransitTool
-        further, instructions = knowledge(self.coordinator)
+        further, instructions = knowledge(self.coordinator, llm_context.device_id)
         tools, text = [*tools, *further, RemindTool, TellTool], text + instructions + PROMPT_REMINDERS + PROMPT_MESSAGES
         energy = self.coordinator.management.energy
         if energy.released and await energy.setup():

@@ -14,6 +14,7 @@ COLORS: dict[str, tuple[int, int, int] | int] = {
     "pink": (255, 40, 140), "rosa": (255, 130, 180),
     "warmweiß": 2700, "weiß": 4000, "neutralweiß": 4000, "tageslicht": 5500, "kaltweiß": 6500,
 }
+COLDEST, WARMEST = 12000, 1000   # kelvin that somebody may name
 NOT_DIMMABLE = {"onoff", "unknown"}
 COLORFUL = {"hs", "xy", "rgb", "rgbw", "rgbww"}
 
@@ -23,11 +24,12 @@ class LightSetting:
     brightness: int | None = None       # percent; 0 switches off
     change: int = 0                     # percentage points brighter or darker
     color: str | None = None            # key of COLORS
+    kelvin: int | None = None           # color temperature as a number; it counts before a color
 
     @property
     def impossible(self) -> str:
         """Reason for a lamp that can only be switched."""
-        return "no color" if self.color else "not dimmable"
+        return "no color" if self.color or self.kelvin else "not dimmable"
 
     def data(self, on: bool, attributes: Mapping) -> dict:
         """Values for the service light.turn_on, or the reason why this lamp stays as it is."""
@@ -44,8 +46,10 @@ class LightSetting:
                 raise Denied("light is off")
             present = round((attributes.get("brightness") or 0) / 2.55)
             result["brightness_pct"] = max(DARKEST, min(100, present + self.change))
-        if self.color is not None:
-            wanted = COLORS[self.color]
+        if self.color is not None or self.kelvin is not None:
+            if self.kelvin is not None and not WARMEST <= self.kelvin <= COLDEST:
+                raise Denied("number outside limits")
+            wanted = COLORS[self.color] if self.kelvin is None else self.kelvin
             if isinstance(wanted, tuple):
                 if not modes & COLORFUL:
                     raise Denied("no color")

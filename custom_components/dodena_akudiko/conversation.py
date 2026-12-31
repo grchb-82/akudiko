@@ -15,11 +15,14 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import voice_log
-from .about_itself import about_itself
+from .about_itself import about_itself, asks_for_version, installed_versions
 from .calendar_sentences import calendar_question, entered
 from .cover_sentences import cover_command
-from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR
+from .const import AGENT_OPTION, CONFIRMED, DENIED, DOMAIN, REASON_NAME, UNCLEAR, VERSION
+from .coordinator import OLD_FIRMWARE
 from .dodena.sentences import confirmed, declined
+from .dodena.values import without_keys
+from .firmware import Firmware
 from .held_answer import HeldAnswer
 from .light_sentences import light_setting, wrong_light
 from .light_settings import STEP, LightSetting
@@ -29,10 +32,10 @@ from .own_volume import volume_command
 from .places import plain
 from .policy import Denied
 from .recent_actions import recent_question
-from .refusal import NO_DATA, NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
+from .refusal import NEEDS_UPDATE, NO_DATA, NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
 from .reminder_sentences import Order, reminder_order
 from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command,
-                        nearly_red_alert, ringing_command, shows_nothing, well_heard)
+                        nearly_red_alert, page_command, ringing_command, shows_nothing, well_heard)
 from .thermostat import known_preset
 from .thermostat_sentences import room_names, thermostat_command, warmth_command
 from .voice_code import REQUIRED, spoken_code
@@ -185,6 +188,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 answer, notice = asked, ""
             elif answer in (NO_DATA, UNCLEAR) and (reason := management.named_sensors.problem(pod, user_input.text)):
                 answer, notice = reason, ""
+            elif answer:
+                answer = without_keys(answer)
             if answer == UNCLEAR:
                 notice = NOT_UNDERSTOOD_NOTICE
                 answer = DENIED if await self.show_reason(pod, notice) else NOT_UNDERSTOOD
@@ -248,6 +253,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return reply
             if (reply := about_itself(user_input.text)) is not None:
                 return reply
+            if asks_for_version(user_input.text):
+                return await self.tell_version(pod)
             if (reply := await self.coordinator.management.briefing.answer(pod, user_input.text)) is not None:
                 return reply
             if (reply := await self.coordinator.management.school.answer(pod, user_input.text)) is not None:
@@ -258,6 +265,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return reply
             if shows_nothing(user_input.text):
                 return SHOW_WHAT
+            if page := page_command(user_input.text):
+                return await self.show_page(pod, page)
             # Several rooms at once, or the room of the sentence before
             areas, text = self.reach(pod, user_input.text)
             if command := light_command(text):
@@ -448,6 +457,24 @@ class AkudikoAgent(conversation.ConversationEntity):
         if order.indirect and self.model:
             return None
         return await self.coordinator.management.messages.send(pod, order.person, order.text, order.reported)
+
+    async def show_page(self, pod: str, page: str) -> str:
+        """Open a page of the display that was named."""
+        try:
+            await self.coordinator.show_screen(pod, page)
+        except Denied as err:
+            if str(err) != OLD_FIRMWARE:
+                raise
+            return NEEDS_UPDATE
+        return self.done(pod)
+
+    async def tell_version(self, pod: str) -> str:
+        """Say which versions are installed; the page with the version opens as well."""
+        try:
+            await self.coordinator.show_screen(pod, "Über")
+        except (Denied, HomeAssistantError, TimeoutError):
+            _LOGGER.debug("The page with the version could not be opened")
+        return installed_versions(Firmware(self.coordinator.management, pod).version(), VERSION)
 
     async def set_alarm(self, pod: str, slot: int | None, operation: str, minute: int | None) -> str:
         alarms = self.coordinator.management.alarms

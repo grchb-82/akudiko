@@ -68,7 +68,8 @@ def outcome(operation: str, value: object = None) -> str:
     if isinstance(value, LightSetting):
         if value.change:
             return "heller gestellt" if value.change > 0 else "dunkler gestellt"
-        parts = ([f"{value.brightness} Prozent"] if value.brightness is not None else []) + ([value.color] if value.color else [])
+        parts = ([f"{value.brightness} Prozent"] if value.brightness is not None else []) + (
+            [f"{value.kelvin} Kelvin"] if value.kelvin else [value.color] if value.color else [])
         return f"auf {listing(parts)} gestellt"
     if operation in DONE:
         return DONE[operation]

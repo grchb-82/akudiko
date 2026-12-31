@@ -4,9 +4,21 @@ The model sometimes picks a wrong tool first. A refused step is therefore no
 refusal of the request yet; that is decided with the answer of the model.
 """
 from dataclasses import dataclass
+from difflib import SequenceMatcher
+import re
 
 from .const import CONFIRMED, DENIED, UNCLEAR
 from .refusal import NO_DATA
+
+MARKERS = (DENIED, CONFIRMED, UNCLEAR)
+WRITTEN = re.compile(r"\bAKUDIKO_\w*")
+
+
+def marker_of(speech: str | None) -> str | None:
+    """Marker in an answer. The model sometimes misspells one, for example AKUDIKO_DENIKO; then the most similar one is meant."""
+    written = WRITTEN.findall(speech or "")
+    exact = next((marker for marker in MARKERS if marker in written), None)
+    return exact or (max(MARKERS, key=lambda marker: SequenceMatcher(None, written[0], marker).ratio()) if written else None)
 
 
 @dataclass
@@ -41,7 +53,7 @@ class Outcomes:
         """Whether the model has found nothing, without a refusal by the rules."""
         steps = self.open.get(pod)
         return (steps is not None and not steps.refused and not steps.done
-                and ((speech or "").strip() == NO_DATA or DENIED in (speech or "")))
+                and ((speech or "").strip() == NO_DATA or marker_of(speech) == DENIED))
 
     def end(self, pod: str | None, speech: str | None, question: bool = False) -> tuple[str | None, str]:
         """Answer for the device and the reason of a refusal.
@@ -51,7 +63,7 @@ class Outcomes:
         the sentence was probably misheard.
         """
         steps = self.open.pop(pod, Steps())
-        marker = next((marker for marker in (DENIED, CONFIRMED, UNCLEAR) if marker in (speech or "")), None)
+        marker = marker_of(speech)
         if marker == CONFIRMED and steps.failed and not steps.done:
             marker = DENIED
         if not question and not steps.done and (speech or "").strip() == NO_DATA:

@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.7.13**
-- Home Assistant custom integration: **0.7.13**
+- Home Assistant custom integration: **0.7.14**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -153,10 +153,11 @@ Das Protokoll ist standardmäßig aus. Es enthält, was an den AKUDIKOs gesagt u
 | „Licht heller“, „Mach es dunkler“ | 20 Prozentpunkte mehr oder weniger, nur bei eingeschalteten Lampen und nie ganz aus |
 | „Es ist zu dunkel hier“, „Zu hell“ | Heller oder dunkler; ausgeschaltetes Licht geht bei „zu dunkel“ an |
 | „Licht rot“, „Mach das Licht warmweiß“ | Farbe oder Weißton |
+| „Licht an, 3000 Kelvin, 100 Prozent“, „Licht auf 2700 Kelvin“ | Farbtemperatur als Zahl, auch zusammen mit der Helligkeit |
 | „Licht in der Küche auf 20 Prozent“ | Lampen eines anderen erlaubten Raums |
 | „Stehlampe auf 30 Prozent blau“ | Einzelne Lampe, über das Sprachmodell |
 
-Farben: Rot, Orange, Gelb, Grün, Türkis, Cyan, Blau, Lila, Violett, Magenta, Pink, Rosa. Weißtöne: Warmweiß, Weiß, Neutralweiß, Tageslicht, Kaltweiß. Lampen, die etwas nicht können, bleiben dabei, wie sie sind; das gilt auch für Schalter, die als Licht eingetragen sind. Kann es keine Lampe im Raum, zeigt das Display NICHT DIMMBAR, KEINE FARBE oder AUSGESCHALTET.
+Farben: Rot, Orange, Gelb, Grün, Türkis, Cyan, Blau, Lila, Violett, Magenta, Pink, Rosa. Weißtöne: Warmweiß, Weiß, Neutralweiß, Tageslicht, Kaltweiß. Kann eine Lampe eine genannte Farbtemperatur nicht ganz erreichen, nimmt sie die nächste mögliche. Lampen, die etwas nicht können, bleiben dabei, wie sie sind; das gilt auch für Schalter, die als Licht eingetragen sind. Kann es keine Lampe im Raum, zeigt das Display NICHT DIMMBAR, KEINE FARBE oder AUSGESCHALTET.
 
 ### Wecker per Sprache
 
@@ -240,7 +241,7 @@ Hat ein Raum kein Thermostat, schalten „Heizung an“ und „Heizung aus“ di
 | „Mach lauter“, „Leiser“ | Läuft auf diesem AKUDIKO das Radio (Abschnitt 22) oder im Raum Musik oder der Fernseher, ist dessen Lautstärke gemeint, sonst die Stimme von AKUDIKO |
 | „Lautstärke auf 60 Prozent“ | Stimme von AKUDIKO, Werte wie bei „Lautsprecher“ in Home Assistant (Abschnitt 6) |
 | „Mach den Fernseher aus“, „Pause“, „Schalte auf ARD“ | Freigegebenes Gerät, über das Sprachmodell |
-| „Setz Milch auf die Einkaufsliste“, „Was steht auf der Einkaufsliste?“ | Freigegebene Liste, über das Sprachmodell |
+| „Setz Milch auf die Einkaufsliste“, „Was steht auf der Einkaufsliste?“ | Freigegebene Liste, über das Sprachmodell. Ist keine freigegeben, bietet AKUDIKO sie auch nicht an |
 | „Wie wird das Wetter morgen?“, „Brauche ich einen Schirm?“ | Antwort aus der Wetterquelle (Abschnitt 10), über das Sprachmodell |
 
 ### Räume, ganzes Haus und Anschlusssätze
@@ -271,6 +272,8 @@ Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und
 „Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Radio, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
 
 Fehlt nach „Zeige mir“ das Ziel, fragt AKUDIKO „Was soll ich zeigen?“. Kennt die Firmware eines AKUDIKO eine Ansicht noch nicht, sagt er, dass er dafür eine neuere Firmware braucht.
+
+Auf „Welche Version ist installiert?“ öffnet sich die Ansicht Über, und AKUDIKO sagt die Versionen von Firmware und Integration.
 
 Dieselbe Auswahl steht als Entität „AKUDIKO Bildschirm“ am AKUDIKO bereit, z. B. für eigene Automationen.
 
@@ -315,15 +318,16 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.13
+### Auf 0.7.14
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
-2. **Firmware:** danach auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+2. **Firmware:** Aktuell ist 0.7.13. Ist sie auf einem AKUDIKO noch nicht installiert, danach installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
 5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
 6. **Lernen:** Damit AKUDIKO bei den Vokabeln „Stand 14:20 Uhr“ sagt und Hausaufgaben nicht belegter Fächer weglässt, DODENA MATHEMARCH auf 1.0.1 aktualisieren. DODENA phase6 0.1.5 fragt tagsüber alle 15 Minuten nach.
-7. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
+7. **Vorrat:** Damit AKUDIKO leicht verhörte Artikel erkennt, bei ähnlichen nachfragt und den Lagerort beim Namen nennt, Home Inventory auf 0.1.17 aktualisieren.
+8. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
 
 AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu (Abschnitt 6, „Rückfragen“). Der Schalter „AKUDIKO Unterhaltung“ entfällt.
 
@@ -980,7 +984,18 @@ Die Person übernimmt den Raum als Zustand und zählt weiterhin zur Zone „Zuha
 
 **Unsichere Ortung:** Der wahrscheinlichste Raum wird auch dann übermittelt, wenn andere Räume zusammen wahrscheinlicher sind oder der Beacon nicht kalibriert ist. Er ist dann gekennzeichnet: im Gerätetracker als „Küche (unsicher)“, auf dem AKUDIKO als „KÜCHE?“, in der Sprachantwort mit „vermutlich“. Auch ein Wechsel zwischen sicher und unsicher gilt im Gerätetracker erst nach 30 Sekunden. Die Attribute `room` (Raumname ohne Zusatz) und `unsure` eignen sich für Automationen; ein Vergleich des Zustands mit „Küche“ trifft bei unsicherer Ortung nicht zu.
 
-**Bestehende Automationen prüfen:** Wer den Zustand der Person mit „home“ vergleicht, erhält jetzt z. B. „Küche“. Stattdessen die Zone „Zuhause“ abfragen. Für andere Personen den Gerätetracker nur mit deren Einverständnis aktivieren, da Home Assistant den Raumverlauf speichert.
+**Bestehende Automationen prüfen:** Wer den Zustand der Person mit „home“ vergleicht, erhält jetzt z. B. „Küche“. Eine Automation wie „alle weg, also Licht und Heizung aus“ hält dann alle für abwesend, die in einem erkannten Raum sind. Stattdessen die Zone „Zuhause“ abfragen; das stimmt mit Beacon und mit Handy:
+
+```jinja
+{# mindestens eine dieser Personen ist zuhause #}
+{{ ['person.anna', 'person.lukas']
+   | select('in', state_attr('zone.home', 'persons') or [])
+   | list | count > 0 }}
+```
+
+Für eine einzelne Person genügt `{{ 'zone.home' in (state_attr('person.anna', 'in_zones') or []) }}`, in der Oberfläche die Bedingung „Zone“.
+
+**Einverständnis:** Für andere Personen den Gerätetracker nur mit deren Einverständnis aktivieren, da Home Assistant den Raumverlauf speichert.
 
 ## 10. Wetter
 
@@ -1064,7 +1079,7 @@ Diese Sätze beantwortet AKUDIKO selbst. Andere Formulierungen übernimmt das Sp
 
 **Offene Aufgaben:** Die Antwort enthält Lernaufgaben, Hausaufgaben und Vokabeln, bei jeder üblichen Formulierung und auch über das Sprachmodell. Sagt AKUDIKO „MATHEMARCH nennt keine Vokabeln“, fehlt dort die Zuordnung der Kinder zu phase6 oder MATHEMARCH ist älter als 0.2.4.
 
-**Vorrat buchen:** „Ich habe eine Packung Waschpulver verbraucht“ oder „Buche zwei Packungen Reis ein“. AKUDIKO nennt Artikel, Menge und Lagerort und fragt nach. Gebucht wird nur nach einem deutlichen „Ja“ am selben Gerät innerhalb von einer Minute, jeder andere Satz bricht ab. Artikel mit Haltbarkeitsdatum oder Charge direkt in Home Inventory einbuchen. Bestellen und Löschen sind nicht möglich. Buchen setzt ein Sprachmodell voraus.
+**Vorrat buchen:** „Ich habe eine Packung Waschpulver verbraucht“ oder „Buche zwei Packungen Reis ein“. AKUDIKO nennt Artikel, Menge und Lagerort und fragt nach. Passt kein Artikel genau, nennt er den ähnlichsten, z. B. „Klarspieler finde ich nicht. Meinst du Klarspüler?“ (Home Inventory ab 0.1.17). Gebucht wird nur nach einem deutlichen „Ja“ am selben Gerät innerhalb von einer Minute, jeder andere Satz bricht ab. Artikel mit Haltbarkeitsdatum oder Charge direkt in Home Inventory einbuchen. Bestellen und Löschen sind nicht möglich. Buchen setzt ein Sprachmodell voraus.
 
 **Persönliche Werte:** Entscheidend sind der Beacon, der dem gefragten AKUDIKO am nächsten ist, und der Autorisierungscode dieser Person (Abschnitt 8). Mithören kann jeder im Raum. Spricht danach jemand anderes weiter, beginnt für das Sprachmodell ein neues Gespräch ohne diese Werte. Im Sprachprotokoll stehen sie nicht. Home Assistant selbst zeigt Administratoren die letzten Anfragen in der Fehlersuche des Sprachassistenten. Dieselbe Regel gilt für Entitäten von SOMA und Zyxel, die einzeln freigegeben sind. SOMA-Werte müssen in SOMA nicht veröffentlicht werden.
 
@@ -1396,9 +1411,10 @@ Auf Zuruf oder morgens von selbst erzählt AKUDIKO der Person neben ihm, was heu
 | Gesagt | Wirkung |
 |---|---|
 | „Tagesbriefing“, „Was steht heute an?“, „Gib mir einen Überblick über den Tag“ | Startet das Briefing |
+| „Briefing für Lukas“ | Erzählt vom Tag dieser Person: ausgefallene Stunden, Termine, Lernzeit, offene Aufgaben, Vokabeln und Prüfungen |
 | „Fällt heute was aus?“, „Welche Stunden fallen morgen bei Lukas aus?“ | Nennt die ausgefallenen Schulstunden |
 
-Persönliches hört nur, wessen Beacon dem AKUDIKO am nächsten ist. Ist dort niemand bekannt, kommen nur Datum, Wetter, Familienkalender und fällige Aufgaben. Antippen des Displays beendet das Briefing.
+Persönliches hört nur, wessen Beacon dem AKUDIKO am nächsten ist. Ist dort niemand bekannt, kommen nur Datum, Wetter, Familienkalender und fällige Aufgaben. Vom Tag einer anderen Person hört nur, wer laut Optionen über sie informiert wird. Antippen des Displays beendet das Briefing.
 
 | Inhalt | Quelle |
 |---|---|

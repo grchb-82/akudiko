@@ -1,15 +1,15 @@
 """Keeps back what the language model says too early.
 
 Home Assistant speaks the words of the model while they are still being written. AKUDIKO may let the
-model look again after "Dazu habe ich keine Daten.", so this sentence must not have been spoken by then.
+model look again after "Dazu habe ich keine Daten.", so this sentence must not have been spoken by then,
+and neither must a marker such as AKUDIKO_DENIED, even if it is misspelled.
 Everything else is passed on at once, unless another player speaks instead of the device.
 """
 from __future__ import annotations
 
-from .const import DENIED
 from .refusal import NO_DATA
 
-HELD = (NO_DATA, DENIED)
+MARKER = "AKUDIKO_"                                  # all of them begin like this
 
 
 class HeldAnswer:
@@ -30,7 +30,7 @@ class HeldAnswer:
         self.log.delta_listener = self.listener
 
     def begin(self) -> None:
-        self.held = ""                               # beginning of a message that is perhaps one of the sentences above
+        self.held = ""                               # beginning of a message that is perhaps this sentence or a marker
         self.free = False                            # it is none of them
 
     def receive(self, log, delta: dict) -> None:
@@ -42,7 +42,8 @@ class HeldAnswer:
             self.listener(log, delta)
             return
         self.held += content
-        if self.everything or any(sentence.startswith(self.held.strip()) for sentence in HELD):
+        begun = self.held.strip()
+        if self.everything or begun.startswith(MARKER) or MARKER.startswith(begun) or NO_DATA.startswith(begun):
             delta = {key: value for key, value in delta.items() if key != "content"}
         else:
             delta, self.held, self.free = {**delta, "content": self.held}, "", True

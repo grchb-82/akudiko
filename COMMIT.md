@@ -1,11 +1,11 @@
-# fix: play the radio on AV receivers, doorbell confirmed only by certain ringings
+# fix: ask for similar articles, never read internal keys aloud
 
-- Fix: ringing twice within a minute confirms the doorbell only if one AKUDIKO was certain both times
-- Fix: pass radio stations on as MP3 for DLNA players such as AV receivers, which refuse addresses with https
-- Fix: play the radio on the AKUDIKO itself if the chosen player does not take the station or stays silent
-- Fix: keep the radio on for players that report "on" instead of "playing"
-- Fix: leave out the date in front of homework, on the display and in answers
-- Lower the volume of the other player while somebody talks to the AKUDIKO
-- Show "GESTOPPT", "VERBINDE" or "FEHLER" next to the name of the other player
-- Say who has heard the last ringings and why they were not reported
-- Name the time of the vocabulary and skip homework of subjects not taken, with MATHEMARCH 1.0.1
+- Fix: leave out internal keys such as those of storage locations, and treat misspelled markers of the language model as what they mean
+- Fix: set a color temperature that is named in kelvin instead of the nearest white
+- Fix: answer "Briefing für Lukas" with the day of this person instead of asking SOMA
+- Fix: open a page that is named, for example "Zeige mir das Radio", without the language model
+- Fix: offer the shopping list only if one is released
+- Fix: understand "Spielmaschine" as "Spülmaschine"
+- Ask "Meinst du …?" if no article has the wanted name, with Home Inventory 0.1.17
+- Say which version is installed
+- Describe how automations recognize whether somebody with a beacon is at home

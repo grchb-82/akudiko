@@ -11,6 +11,9 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
 MISSING = {"", "unknown", "unavailable"}
+# Keys that integrations and Home Assistant use internally, e.g. "dhi:" and 32 hexadecimal digits; nobody wants to hear them.
+INTERNAL_KEY = re.compile(r"(?<![\w-])(?:[a-z]{2,10}:)?(?:[0-9a-f]{24,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![\w-])",
+                          re.IGNORECASE)
 MAX_FACTS = 120
 MAX_TEXT = 80
 WEEKDAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
@@ -71,7 +74,14 @@ def by_device(found: list[Value]) -> dict[str, dict[str, State]]:
 
 def plain(text: object, length: int = MAX_TEXT) -> str:
     """Names can come from outside, e.g. from a device in the Wi-Fi; keep only harmless characters."""
-    return re.sub(r"[^\w .,:;%°/&()+'–-]+", " ", str(text)).strip()[:length].strip()
+    return re.sub(r"[^\w .,:;%°/&()+'–-]+", " ", without_keys(str(text))).strip()[:length].strip()
+
+
+def without_keys(text: str) -> str:
+    """A text without internal keys."""
+    if not INTERNAL_KEY.search(text):
+        return text
+    return re.sub(r"\s+(?=[.,;:!?]|$)", "", re.sub(r" {2,}", " ", INTERNAL_KEY.sub("", text)))
 
 
 def facts(found: list[Value], about: str | None = None) -> list[dict]:

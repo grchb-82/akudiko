@@ -61,11 +61,24 @@ class Inventory(Source):
         if not words(about):
             return {"result": "call again with the name of an article as about"}
         found = await self.find(about)
+        if similar := self.similar(found):
+            return {"matching_articles": 0, "similar_articles": [plain(article["name"]) for article in similar],
+                    "note": "None has exactly this name. Ask whether one of the similar ones was meant."}
         return {"matching_articles": found["total"], "articles": [
             {"name": plain(article["name"]), "stock": self.quantity(article["quantity"], article["unit"]),
-             "locations": [f"{plain(place['name'])}: {self.quantity(place['quantity'], article['unit'])}"
+             "locations": [f"{plain(place['name']) or 'Ort ohne Namen'}: {self.quantity(place['quantity'], article['unit'])}"
                            for place in article["locations"]],
              "next_expiry": self.expiry(article)} for article in found["articles"]]}
+
+    @staticmethod
+    def similar(found: dict) -> list[dict]:
+        """Articles with a similar name if none has the wanted one; Home Inventory names them from 0.1.17 on."""
+        return [] if found["articles"] else found.get("similar") or []
+
+    @staticmethod
+    def places(locations: list[dict]) -> str:
+        """Names of storage locations; before 0.1.17 Home Inventory gives an internal key for some, which is left out."""
+        return listing([name for place in locations if (name := plain(place["name"]))])
 
     @staticmethod
     def quantity(value: object, unit: str) -> str:
@@ -85,9 +98,9 @@ class Inventory(Source):
             return None
         parts = []
         for article in found["articles"][:MAX_NAMED]:
-            title, places = plain(article["name"]), [plain(place["name"]) for place in article["locations"]]
-            parts.append(f"{title}: {self.quantity(article['quantity'], article['unit'])}, {listing(places)}."
-                         if places else f"{title}: nicht mehr vorrätig.")
+            title, places = plain(article["name"]), self.places(article["locations"])
+            parts.append(f"{title}: {self.quantity(article['quantity'], article['unit'])}{f', {places}' if places else ''}."
+                         if article["locations"] else f"{title}: nicht mehr vorrätig.")
         others = found["total"] - len(parts)
         return " ".join(parts) + (f" Dazu {others} weitere Artikel." if others > 1 else
                                   " Dazu ein weiterer Artikel." if others else "")
@@ -105,21 +118,25 @@ class Inventory(Source):
         if count is None:
             return "Diese Menge kann ich nicht buchen."
         found = await self.find(name)
-        articles = found["articles"]
-        if not articles:
-            return f"{plain(name, 40)} finde ich nicht in Home Inventory."
+        articles, similar = found["articles"], self.similar(found)
+        missing = f"{plain(name, 40)} finde ich nicht"
+        if not articles and len(similar) != 1:
+            return (f"{missing}. Ähnlich heißen: {listing([plain(a['name']) for a in similar], 'oder')}. Welchen Artikel meinst du?"
+                    if similar else f"{missing} in Home Inventory.")
         if len(articles) > 1 and words(articles[0]["name"]) != words(name):
             return (f"Das passt auf mehrere Artikel: {listing([plain(a['name']) for a in articles[:MAX_NAMED]])}. "
                     "Welchen meinst du?")
-        article = articles[0]
+        article = (articles or similar)[0]
         title, action = plain(article["name"]), OPERATIONS[operation]
         location, problem = self.location(article, action, count, place)
         if problem:
-            return problem
+            return problem if articles else f"{missing}, am ähnlichsten ist {title}. {problem}"
         room = ar.async_get(self.hass).async_get_area(origin)
-        text, where = f"{title}, {self.quantity(count, article['unit'])}", plain(location["name"])
-        question = (f"Entnahme: {text}, aus {where}. {QUESTION}" if action == "consume" else
-                    f"Zugang: {text}, nach {where}. {QUESTION}")
+        kind, way = ("Entnahme", "aus") if action == "consume" else ("Zugang", "nach")
+        where = self.places([location])
+        question = f"{kind}: {title}, {self.quantity(count, article['unit'])}{f', {way} {where}' if where else ''}. {QUESTION}"
+        if not articles:
+            question = f"{missing}. Meinst du {title}? {question}"
         self.open[pod] = Booking(action, {
             "article_number": article["article_number"], "quantity": str(count), "location_id": location["location_id"],
             # The same key for the whole question: a repeated confirmation never books twice.
@@ -156,10 +173,13 @@ class Inventory(Source):
             if not places:
                 return {}, (f"{title} ist nicht mehr vorrätig." if action == "consume" else
                             f"Für {title} ist kein Standardlagerort hinterlegt.")
-            return {}, f"{title} liegt an diesen Orten: {listing([plain(p['name']) for p in places])}. Welchen meinst du?"
+            if not (names := self.places(places)):
+                return {}, f"{title} liegt an mehreren Orten. Bitte in Home Inventory buchen."
+            return {}, f"{title} liegt an diesen Orten: {names}. Welchen meinst du?"
         if action == "consume" and Decimal(chosen[0]["quantity"]) < count:
-            return {}, (f"Von {title} sind dort nur noch {self.quantity(chosen[0]['quantity'], article['unit'])}: "
-                        f"{plain(chosen[0]['name'])}.")
+            where = self.places(chosen)
+            return {}, (f"Von {title} sind dort nur noch {self.quantity(chosen[0]['quantity'], article['unit'])}"
+                        f"{f': {where}' if where else ''}.")
         return chosen[0], None
 
     def pending(self, pod: str) -> bool:

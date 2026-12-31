@@ -1,6 +1,7 @@
 """Refusals: a sentence for people and a short form for the display of the device."""
 
 NO_DATA = "Dazu habe ich keine Daten."
+NEEDS_UPDATE = "Dieser AKUDIKO braucht dafür eine neuere Firmware."
 NOT_UNDERSTOOD = "Das habe ich nicht verstanden."
 NOT_UNDERSTOOD_NOTICE = "NICHT VERSTANDEN"      # the display then shows this instead of a refusal
 # Reason of a refusal -> spoken after a name, and shown on the display.

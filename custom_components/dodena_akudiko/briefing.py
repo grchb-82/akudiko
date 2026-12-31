@@ -15,12 +15,14 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .bottlenecks import Day, find, headline
-from .briefing_sentences import asks_for_briefing
+from .briefing_sentences import asks_for_briefing, person_of
 from .const import BRIEFING_OPTION, DOMAIN, NIGHT_NAME
 from .dodena.values import MISSING, WEEKDAYS, amount, listing, number, plain, same_name
 from .family_calendar import NO_CALENDAR as NOT_CHOSEN, Event, FamilyCalendar
 from .journeys import Journey
+from .places import most_alike
 from .policy import Denied
+from .refusal import Refusal
 from .school import MATHEMARCH, for_child, for_parents
 from .sentences import words
 from .transit import HOME_ZONE, settings as transit_settings
@@ -41,6 +43,7 @@ MOST_TASKS, MOST_EVENTS = 4, 8
 WET = {"Regen", "starker Regen", "Gewitter", "Gewitter mit Regen", "Hagel", "Schnee", "Schneeregen"}
 SEVERE = ("extreme", "severe")
 NOTHING_ON = "Heute steht nichts Besonderes an."
+ONLY_INFORMED = "Das erzähle ich nur der Person selbst und allen, die laut Optionen über sie informiert werden."
 NO_CALENDAR, NO_ANSWER = "Der Kalender antwortet gerade nicht.", "Weitere Angaben bekomme ich gerade nicht."
 
 
@@ -93,7 +96,27 @@ class Briefing:
         if not asks_for_briefing(words(text)):
             return None
         self.c.verify_origin(pod)
-        return await self.compose(pod, self.m.codes.person_at(pod))
+        person, name = self.m.codes.person_at(pod), person_of(words(text))
+        if name is None:
+            return await self.compose(pod, person)
+        if (wanted := self.named(name)) is None:
+            return f"Für {plain(name.title(), 40)} habe ich kein Tagesbriefing."
+        if wanted == person:
+            return await self.compose(pod, person)
+        if person is None:
+            return Refusal(f"{ONLY_INFORMED} Hier empfange ich gerade keinen Beacon.", "KEIN BEACON")
+        if wanted not in self.settings(person)["informed"]:
+            return Refusal(ONLY_INFORMED, "NICHT BERECHTIGT")
+        return await self.day_of(pod, wanted)
+
+    def named(self, name: str) -> str | None:
+        """Person or child with a spoken name, also if it was slightly misheard."""
+        known = {key: plain(title) for key, title in self.about().items()}
+        found = [key for key, title in known.items() if same_name(name, title)]
+        if not found:
+            first = {title.split()[0].casefold(): key for key, title in known.items() if title}
+            found = [first[alike]] if (alike := most_alike(name.casefold(), first)) else []
+        return found[0] if len(found) == 1 else None
 
     # By itself
 
@@ -198,6 +221,21 @@ class Briefing:
         if len(said) == 1:
             said.append(NO_ANSWER if None in (found, duties, told_children) else NOTHING_ON if self.m.calendar.configured() else NOT_CHOSEN)
         return " ".join(said).replace("..", ".")
+
+    async def day_of(self, pod: str, key: str) -> str:
+        """What is on today for somebody else, for a person who is informed about him."""
+        self.m.private_talk.used.add(pod)
+        now, name = dt_util.now(), plain(self.about()[key]).split()[0]
+        child = key.removeprefix(CHILD) if key.startswith(CHILD) else self.m.school.child_of(key)
+        found, lessons = await asyncio.gather(
+            self.part(self.of_children([key], now)),
+            self.part(self.m.school.changes(child, now.date()) if child else self.nothing()))
+        events = found[name][0] if found else []
+        said = [text for text in (for_child(lessons, "heute") if lessons else "",
+                                  f"Termine: {self.listed(events, now)}." if events else "", *self.study(child)["sentences"]) if text]
+        if not said:
+            return NO_ANSWER if found is None else f"Bei {name} steht heute nichts Besonderes an."
+        return f"Heute bei {name}: {' '.join(said)}".replace("..", ".")
 
     @staticmethod
     async def nothing() -> None:

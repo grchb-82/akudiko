@@ -14,6 +14,7 @@ PROMPT_HISTORY = (
 )
 PROMPT_WEATHER = " For the weather call akudiko_weather without akudiko_list."
 PROMPT_LISTS = " For the shopping list and other to-do lists call akudiko_lists without akudiko_list."
+NO_LIST_RELEASED = " No shopping list or other list is released here: never offer to put something on one."
 PROMPT_CALENDAR = (
     " For appointments, birthdays, holidays and the day of the waste collection, but not for who takes out the waste, call "
     "akudiko_calendar without akudiko_list. To add an "
@@ -157,8 +158,8 @@ class VolumeTool(AnswerTool):
         return None if reply == CONFIRMED else {"say": reply}
 
 
-def knowledge(coordinator) -> tuple[list, str]:
-    """Tools and instructions for what is installed and released."""
+def knowledge(coordinator, pod: str | None) -> tuple[list, str]:
+    """Tools and instructions for what is installed and released for a device."""
     tools, text = [VolumeTool], ""
     if coordinator.options.get("weather"):
         tools.append(WeatherTool)
@@ -166,6 +167,8 @@ def knowledge(coordinator) -> tuple[list, str]:
     if coordinator.hass.states.async_all("todo"):
         tools.append(ListsTool)
         text += PROMPT_LISTS
+    if not coordinator.management.lists.available(pod):
+        text += NO_LIST_RELEASED
     if coordinator.management.history.available():
         tools.append(HistoryTool)
         text += PROMPT_HISTORY

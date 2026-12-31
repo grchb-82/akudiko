@@ -19,9 +19,9 @@ from .const import API_ID, CONFIRMED, DENIED, DOMAIN, NAME, REASON_NAME, SCREENS
 from .coordinator import OLD_FIRMWARE, Coordinator
 from .device_actions import OPERATIONS as DEVICE_OPERATIONS
 from .entity_ids import corrected
-from .light_settings import COLORS, STEP, LightSetting
+from .light_settings import COLDEST, COLORS, STEP, WARMEST, LightSetting
 from .policy import Denied
-from .refusal import NOT_FOUND, Refusal, notice_of
+from .refusal import NEEDS_UPDATE, NOT_FOUND, Refusal, notice_of
 from .voice_code import REQUIRED
 
 PROMPT = (
@@ -64,7 +64,6 @@ PROMPT = (
     "General non-device questions can be answered normally. "
     "Ask only what you need to carry out the wish; never add an offer of further help to an answer."
 )
-NEEDS_UPDATE = "Dieser AKUDIKO braucht dafür eine neuere Firmware."
 NO_COVERS = Refusal("Hier gibt es keine freigegebenen Rollos.", "KEIN ROLLO")
 OTHER_ROOM = "not the room of the request"
 # Mistakes that the model or the user can correct
@@ -293,7 +292,8 @@ class LightSettingTool(PodTool):
     description = (
         "Brightness or color of lamps that are on or shall be switched on with it: of one lamp with entity_id from "
         "akudiko_list, otherwise of all lamps of the room in which the user is, or of room if the user named one. "
-        "brightness is in percent. For 'heller' or 'dunkler' use change instead."
+        "brightness is in percent. For 'heller' or 'dunkler' use change instead. If the user named a number in kelvin, set kelvin to "
+        "exactly this number and leave out color."
     )
     parameters = vol.Schema({
         vol.Optional("entity_id"): str,
@@ -301,6 +301,7 @@ class LightSettingTool(PodTool):
         vol.Optional("brightness"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
         vol.Optional("change"): vol.In(["brighter", "darker"]),
         vol.Optional("color"): vol.In(list(COLORS)),
+        vol.Optional("kelvin"): vol.All(vol.Coerce(int), vol.Range(min=WARMEST, max=COLDEST)),
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=False, open_world=False)
 
@@ -308,7 +309,7 @@ class LightSettingTool(PodTool):
                   llm_context: llm.LLMContext) -> llm.ToolResult:
         args, pod = tool_input.tool_args, llm_context.device_id
         setting = LightSetting(args.get("brightness"), {"brighter": STEP, "darker": -STEP}.get(args.get("change"), 0),
-                               args.get("color"))
+                               args.get("color"), args.get("kelvin"))
         try:
             if entity_id := args.get("entity_id"):
                 await self.coordinator.command(pod, entity_id, "set_light", value=setting, context=llm_context.context)
