@@ -47,6 +47,24 @@ inline std::string next_term(const std::vector<std::string> &terms, const std::s
   return found == terms.end() || found + 1 == terms.end() ? "" : *(found + 1);
 }
 
+// Another player that Home Assistant uses instead of this device: "state|volume|name", 0 is off,
+// 1 begins, 2 plays. Empty if the device plays itself.
+struct Remote {
+  int state{0}, volume{0};
+  std::string name;
+
+  bool used() const { return !name.empty(); }
+  bool on() const { return used() && state > 0; }
+  bool operator==(const Remote &) const = default;
+};
+inline Remote parse_remote(const std::string &text) {
+  Remote remote;
+  int used = 0;
+  if (std::sscanf(text.c_str(), "%1d|%3d|%n", &remote.state, &remote.volume, &used) != 2 || used == 0) return {};
+  remote.name = text.substr(used);
+  return remote;
+}
+
 enum class Ending { none, stopped, broken };         // "broken" is nobody's wish, Home Assistant starts it again
 
 // What was wanted and what the player really does
@@ -99,6 +117,7 @@ inline Key key_at(int x, int y) {
 }
 
 inline Station station;
+inline Remote remote;
 inline Session session;
 inline std::vector<std::string> terms;
 }  // namespace akudiko_radio

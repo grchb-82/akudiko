@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.11**
-- Home Assistant custom integration: **0.7.11**
+- ESPHome desktop firmware: **0.7.12**
+- Home Assistant custom integration: **0.7.12**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -315,13 +315,13 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.11
+### Auf 0.7.12
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
-4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB.
-5. **Haustürklingel:** Ein angelernter Klang gilt weiter. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
+4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
+5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
 6. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
 
 AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu (Abschnitt 6, „Rückfragen“). Der Schalter „AKUDIKO Unterhaltung“ entfällt.
@@ -419,7 +419,7 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 | Uhr | Zeit, Datum, Wochentag, Profilname, nächster Wecker, Sekundenbalken; sind mehrere Wecker aktiv, zeigt das Feld unter WLAN z. B. 1/3 und wechselt beim Antippen zum nächsten, nach 30 Sekunden erscheint wieder der nächste fällige; sonst tippen für Assist, nach oben oder unten wischen wechselt die Uhr-Ansicht, siehe unten |
 | Raumklima | Isttemperatur und Sollwert; Minus/Plus bei freigegebenem Thermostat; MODUS wählt die Voreinstellung; das Feld unten links zeigt AN oder AUS und schaltet das Thermostat |
 | Wecker | Titel oben wechselt den Wecker; HIER/BLE wählt den Modus; TAGE wechselt das Tagesmuster; auf den Stunden oder Minuten nach oben oder unten wischen stellt sie, −5/+5 ändert die Zeit um fünf Minuten; Feld unten rechts schaltet AN/AUS |
-| Ortung | Drehender 3D-Würfel oder Deckliste, Karte und Zoom; siehe unten |
+| Ortung | Drehender 3D-Würfel mit allen Decks oder Deckliste, Karte und Zoom; siehe unten |
 | Wetter | Aktuelles Wetter, die nächsten fünf Stunden und der nächste Tag; hoch oder runter wischen wechselt zu 24 Stunden und sechs Tagen, siehe Abschnitt 10 |
 | Warnungen | Amtliche Warnungen der NINA-Integration; WEITER zeigt die nächste, siehe Abschnitt 12 |
 | Mathemarch | Lernzeit heute, offene Aufgaben und nächste Klassenarbeit je Kind; WEITER zeigt das nächste, hoch oder runter wischen den Lernplan, siehe Abschnitt 13 |
@@ -440,7 +440,7 @@ Nach „Hey Akudiko“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitsc
 
 | Hinweis | Bedeutung |
 |---|---|
-| ABGELEHNT | Der Befehl wurde nicht ausgeführt. Darunter steht der Grund, sofern er bekannt ist, z. B. NICHT FREIGEGEBEN; die Tabelle unter „Raumklima“ nennt die Abhilfe. Nach einem falschen Autorisierungscode steht dort nichts |
+| ABGELEHNT | Der Befehl wurde nicht ausgeführt. Darunter steht der Grund, sofern er bekannt ist, z. B. NICHT FREIGEGEBEN; die Tabelle unter „Raumklima“ nennt die Abhilfe. Nach einem falschen Autorisierungscode steht dort nichts, der Grund aber im Sprachprotokoll (Abschnitt 8) |
 | NICHT VERSTANDEN | Es wurde keine Sprache erkannt, oder der erkannte Satz ergibt keinen Sinn |
 | SPRACHDIENST GESTÖRT | Spracherkennung, Sprachmodell, Sprachausgabe oder die Verbindung zu Home Assistant ist ausgefallen. Der Grund steht in den Protokollen von Home Assistant |
 
@@ -455,6 +455,20 @@ Fragt AKUDIKO selbst nach, z. B. „Welche Lampe meinst du?“ oder „Wohin mö
 - **Eigene Lautstärke:** „Lauter“ und „Leiser“ gelten für die Stimme von AKUDIKO nur nach dem Aktivierungswort, damit ein Gespräch im Raum sie nicht verstellt.
 
 Solange das Mikrofon offen ist, geht der Ton wie nach dem Aktivierungswort an die Spracherkennung von Home Assistant.
+
+### Ausgabe über einen anderen Lautsprecher
+
+Jeder AKUDIKO kann einen Player aus Home Assistant nutzen, z. B. einen WLAN-Lautsprecher: in den AKUDIKO-Optionen den AKUDIKO bearbeiten und unter **Ausgabe über** den Player wählen.
+
+| Auf dem anderen Lautsprecher | Immer am AKUDIKO |
+|---|---|
+| Antworten, Tagesbriefing, Radio | Signaltöne, Rückfragen, Wecker, Hausalarm, Haustürklingel, Anrufe, Erinnerungen und Nachrichten |
+
+- Rückfragen bleiben am AKUDIKO, weil sich danach sofort das Mikrofon öffnet.
+- Ist der Player nicht erreichbar, spricht und spielt der AKUDIKO selbst.
+- Läuft dort Musik, wird sie für eine Antwort nur unterbrochen, wenn der Player Ansagen unterstützt. Sonst antwortet der AKUDIKO selbst.
+- Die Lautstärke der Antworten ist die des Players. LAUTER und LEISER auf der Seite „Radio“ ändern sie, ebenso „Radio lauter“.
+- Nach einem Neustart von Home Assistant läuft das Radio dort weiter, AKUDIKO kennt es aber nicht mehr. Dann noch einmal „Radio an“ sagen.
 
 ### Raumklima
 
@@ -547,6 +561,7 @@ Private Mode und Night Mode bleiben nach einem Neustart erhalten. Bei **dunklem 
 | Feld | Funktion |
 |---|---|
 | ZIEL 1/3 (unten links) oder Titel oben | Nächster freigegebener Beacon |
+| Auf den Würfel tippen | Vergrößert den Teil des Hauses mit dem Ziel und allen Ankern, die es empfangen; noch einmal tippen oder ZURÜCK zeigt wieder das ganze Haus |
 | Hoch / runter wischen | In Deckliste und Karte ein Deck höher oder tiefer |
 | LISTE / 3D (links) | Wechsel zwischen Würfel und Deckliste; die Auswahl bleibt gespeichert |
 | KARTE (unten rechts) | Grundriss des aktuellen Decks; dort öffnet Tippen auf den Grundriss den Zoom |
@@ -715,7 +730,8 @@ Einrichten in den Optionen **Personen: Autorisierungscode, Privatquartier, Kalen
 Gesprochen wird erst der Vorname, dann der Code; „Autorisierung“ davor ist möglich. Fragt AKUDIKO „Autorisierung erforderlich.“, hört er gleich wieder zu und beantwortet nach dem Code die ursprüngliche Frage. Der Code lässt sich auch vorab nennen.
 
 - Er gilt nur zusammen mit dem Beacon der Person als nächstem Beacon, nur an diesem AKUDIKO und fünf Minuten lang. Verschwindet der Beacon, endet die Autorisierung früher.
-- Nach fünf falschen Codes ist die Eingabe zwei Minuten gesperrt. AKUDIKO sagt nie, was falsch war.
+- Nach fünf falschen Codes ist die Eingabe zwei Minuten gesperrt. AKUDIKO sagt nie, was falsch war. Das eingeschaltete Sprachprotokoll (Abschnitt 4) nennt den Grund, z. B. dass der Vorname nicht zum nächsten Beacon gehört, aber nie etwas vom Gesagten.
+- Der Code steht am Ende des Satzes, die drei Ziffern werden einzeln gesprochen. „Hundertdreiundzwanzig“ oder ein „bitte“ danach machen ihn ungültig.
 - Mit Code lässt sich im Privatquartier nur lesen, nicht schalten.
 - Gespeichert wird nur ein Prüfwert. Sprachprotokoll und Sprachmodell erhalten den Code nicht.
 
@@ -847,24 +863,28 @@ iPhones werden von AKUDIKOs, vom Raspberry Pi und von Ankern mit DODENA ANGIRA a
 3. **Räume:** Unter „Räume für die Ortungskarte“ je Raum Deck, Ecke mit den kleinsten X-/Y-Werten, Breite, Tiefe und ein Kürzel eintragen. Alle Decks verwenden denselben Nullpunkt wie die Ankerkoordinaten. Zum Entfernen den Raum auswählen und „Raum von der Karte entfernen“ aktivieren.
 4. **Raspberry Pi:** Im Dialog des Pi-Ankers ebenfalls das Deck wählen.
 
-**Viele Räume und Anker auf einmal:** „Räume als Liste“ und „Anker als Liste“ zeigen alle Einträge untereinander; jede Zeile lässt sich bearbeiten, hinzufügen und entfernen. Ein Anker muss dafür schon eingerichtet sein. Eine fertige Liste übernimmt ein Administrator unter **Entwicklerwerkzeuge → Aktionen**:
+**Viele Räume und Anker auf einmal:** „Räume als Liste“, „Wände, Türen und Kamine als Liste“ und „Anker als Liste“ zeigen alle Einträge untereinander; jede Zeile lässt sich bearbeiten, hinzufügen und entfernen. Ein Anker muss dafür schon eingerichtet sein. Eine fertige Liste übernimmt ein Administrator unter **Entwicklerwerkzeuge → Aktionen**:
 
 ```yaml
 action: dodena_akudiko.set_plan
 data:
   rooms:
     - {area: Wohnzimmer, deck: 1, code: WZ, x: 0, y: 0, width: 4.2, depth: 3.8}
-    - {area: Küche, deck: 1, code: KÜCH, x: 4.2, y: 0, width: 3, depth: 3.8}
+    - {area: Küche, deck: 1, code: KÜCH, x: 4.2, y: 0, width: 3, depth: 3.8, tiles: 0.5}
+  walls:
+    - {kind: brick, deck: 1, x: 4.2, y: 0, x2: 4.2, y2: 3.8}
+    - {kind: door, deck: 1, x: 4.2, y: 2, x2: 4.2, y2: 2.8}
   anchors:
     - {anchor: Wohnzimmer, deck: 1, x: 1.2, y: 0.3, z: 4}
 ```
 
 - `floor_loss` ist bei einem Raum die Dämpfung seines Fußbodens, neben `rooms` und `anchors` die jeder Decke im Haus, siehe „Decken“.
+- `walls` ersetzt alle bisher eingetragenen Wände, Türen und Kamine, siehe „Wände“. Ohne `walls` bleiben sie, wie sie sind.
 - Der Bereich `area` muss in Home Assistant bereits angelegt sein; Name oder ID genügt.
 - `y` geht mit und ohne Anführungszeichen.
 - `anchor` ist der Name aus „Anker als Liste“, z. B. „AKUDIKO Wohnzimmer“, ein Gerätename oder „Raspberry Pi“. Der Bereich allein genügt, wenn dort ein AKUDIKO oder nur ein Gerät steht.
 - Nicht genannte Räume und Anker bleiben, wie sie sind. Bei einem Fehler wird nichts übernommen.
-- Die Antwort weist auf überschneidende Räume und auf Anker außerhalb ihres Raums hin.
+- Die Antwort weist auf überschneidende Räume, auf Anker außerhalb ihres Raums und auf Türen hin, die in keiner Wand liegen.
 
 **Verwinkelte Räume:** Mehrere Zeilen mit demselben Bereich ergeben zusammen einen Raum. Alle Flächen müssen auf demselben Deck liegen. Eine Zeile in der Aktion ersetzt alle bisherigen Flächen dieses Raums. Insgesamt sind 40 Flächen möglich.
 
@@ -886,7 +906,7 @@ data:
 | Zwei Anker mit Koordinaten, auf beliebigen Decks | Wahrscheinlichstes Deck, wahrscheinlichster Raum und angenäherter Ort (Ring) |
 | Drei oder mehr Anker mit Koordinaten und kalibrierter Beacon | Zusätzlich geschätzte Abweichung |
 
-**So rechnet die Ortung:** AKUDIKO vergleicht für jede Stelle in den eingetragenen Räumen, wie stark der Beacon dort an allen Ankern ankommen müsste, und nimmt die Stelle, die am besten zu den Messwerten passt. Entfernung, Höhe der Anker und die Decken dazwischen zählen mit. Der angezeigte Ort liegt immer in dem Raum, der genannt wird.
+**So rechnet die Ortung:** AKUDIKO vergleicht für jede Stelle in den eingetragenen Räumen, wie stark der Beacon dort an allen Ankern ankommen müsste, und nimmt die Stelle, die am besten zu den Messwerten passt. Entfernung, Höhe der Anker und die Decken und Wände dazwischen zählen mit. Der angezeigte Ort liegt immer in dem Raum, der genannt wird.
 
 - **Alle Räume eintragen**, auch die ohne Anker. Eine Stelle außerhalb der eingetragenen Räume kommt nicht infrage, außer rund um einen Anker, dessen Raum fehlt.
 - **Höhe der Anker:** `z` in Metern, vom selben Nullpunkt aus wie bei den anderen Ankern. Der Beacon wird auf der Höhe der Anker seines Decks angenommen, auf einem Deck ohne Anker 3 m darüber oder darunter.
@@ -901,6 +921,25 @@ data:
 | Holzbalken mit Lehm, Sand oder Schlacke | 8 bis 10 dB |
 | Bad mit Estrich und Fliesen auf Holzbalken | 12 bis 15 dB |
 | Beton | 15 bis 20 dB |
+
+**Wände:** Unter „Wände, Türen und Kamine als Liste“ oder mit `walls` eintragen, was zwischen den Räumen steht. Ohne Eintrag zählen nur Entfernung und Decken. Am meisten bringt das bei Fluren und kleinen Räumen neben großen.
+
+| `kind` | Bedeutung | Vorgabe |
+|---|---|---|
+| `brick` | Mauer oder Fachwerk | 3 dB |
+| `drywall` | Trockenbau | 1,5 dB |
+| `concrete` | Beton | 10 dB |
+| `window` | Fenster oder Glaswand | 1,5 dB |
+| `door` | Tür, eine Lücke in ihrer Wand | 0,5 dB |
+| `chimney` | Kamin oder gemauerter Ofen | 4 dB |
+
+- `x`, `y` und `x2`, `y2` sind Anfang und Ende der Wand, bei einem Kamin zwei gegenüberliegende Ecken. Es gilt das Koordinatensystem der Räume und Anker.
+- Eine Wand darf durch das ganze Haus gehen. Türen kommen als eigene Zeilen dazu, höchstens 30 cm neben der Wandlinie. Offene Durchgänge und Balkenwerk weglassen.
+- Die Außenwände sind nicht nötig, solange alle Anker im Haus stehen.
+- **Eigener Wert:** `loss` in dB. Den Beacon 3 m vor einen AKUDIKO legen, einmal ohne und einmal mit der Wand dazwischen, und den Pegel vergleichen; der Unterschied ist die Dämpfung. Im Zweifel den kleineren Wert nehmen: Zu viel schadet mehr als zu wenig.
+- **Fliesen** stehen beim Raum: `tiles: 1` für raumhoch, `0.5` für halbe Höhe. Raumhohe Fliesen erhöhen jede Wand des Raums um 2 dB, Türen nicht.
+- Auf dem Weg zu einem anderen Deck zählen Wände nur halb, weil das Signal dort auch andere Wege findet.
+- Möglich sind 150 Einträge. Karte und Würfel zeigen die Wände nicht.
 
 Einige dB Abweichung machen wenig aus. Wände, Decken und Körper dämpfen das Signal; Abweichungen von mehreren Metern oder ein falsches Deck sind möglich. Die Ansicht eignet sich nicht für Sicherheits- oder Aufsichtszwecke. Der Beacon-Wecker verwendet weiterhin seine strengere eigene Berechnung.
 
@@ -1121,14 +1160,18 @@ In den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**:
 | Einstellung | Bedeutung |
 |---|---|
 | Auf die Klingel hören | AKUDIKOs, die mithören; Vorgabe sind alle |
-| Klingeln melden | AKUDIKOs, die Bild und Ton bringen; Vorgabe sind alle |
-| Muster für die anderen | Wessen Muster verteilt wird, wenn mehrere die Klingel gelernt haben; „–“ ist das erste |
+| Muster für die anderen | Wessen Muster verteilt wird, wenn mehrere die Klingel gelernt haben; „Automatisch“ nimmt das erste |
 | Melden, wenn gehört von mindestens | **1 AKUDIKO** (Vorgabe), **Automatisch** oder **2** und mehr |
-| Ruhezeit | Zeitraum, in dem nur die ausgewählten AKUDIKOs melden: nur Bild, oder Bild und leiserer Ton (40 % der eingestellten Lautstärke) |
+| Wenn es klingelt | Je AKUDIKO zum Ankreuzen: **Bild**, **Leiser Ton**, **Lauter Ton**; Vorgabe sind Bild und lauter Ton |
+| Ruhezeit | Zeitraum, für den eine eigene Auswahl gilt |
 | Ruhezeit: melden, wenn gehört von mindestens | Eigener Wert für diese Zeit, Vorgabe 2 |
+| Wenn es in der Ruhezeit klingelt | Dieselbe Auswahl je AKUDIKO für diese Zeit; Vorgabe ist nichts |
+
+- Alles ist frei kombinierbar. Ohne Haken macht ein AKUDIKO nichts. Der leise Ton hat 40 % der am Gerät eingestellten Lautstärke; sind beide Töne angekreuzt, gilt der laute. Wer die Klingel selbst gehört hat, spielt keinen Ton.
+- **Night Mode:** Ein AKUDIKO im Night Mode richtet sich zu jeder Uhrzeit nach der Auswahl für die Ruhezeit. Ist die Ruhezeit ausgeschaltet, meldet er dort nichts. Das Bild erscheint in Rot und mit der Helligkeit des Night Mode; ein dunkles Display wird danach wieder dunkel.
 
 - **Automatisch:** Ist ein AKUDIKO sicher, genügt er. Klang es nur ähnlich, muss ein zweiter die Klingel innerhalb von zwei Sekunden auch gehört haben.
-- Es zählen nur AKUDIKOs, die gerade zuhören können. Sind es weniger als verlangt, genügen diese.
+- Es zählen nur AKUDIKOs, die gerade zuhören können, im Private Mode also nicht. Sind es weniger als verlangt, genügen diese.
 - Wer **innerhalb einer Minute noch einmal klingelt**, wird immer gemeldet.
 - Die Seite zeigt je AKUDIKO, was er kennt, und die letzten fünf Klingelzeichen mit den AKUDIKOs, die sie gehört haben. Daran lässt sich ablesen, welcher Wert passt.
 
@@ -1155,7 +1198,7 @@ Jeder AKUDIKO, der die Klingel nicht selbst gehört hat, spielt sofort zweimal e
 | Eigener Ton | Tondatei, unter „Eigener Ton“ ausgewählt, z. B. MP3, M4A oder WAV; davon die ersten 5 Sekunden |
 
 - **Je AKUDIKO** gibt es den Schalter „AKUDIKO Klingelton“ und den Regler „Klingelton Lautstaerke“.
-- **Still** bleibt ein AKUDIKO im Night Mode, bei stummem Lautsprecher, während eines Sprachdialogs oder Anrufs und bei Wecker oder Alarm.
+- **Still** bleibt ein AKUDIKO ohne angekreuzten Ton, bei stummem Lautsprecher, während eines Sprachdialogs oder Anrufs und bei Wecker oder Alarm.
 - **Erneutes Klingeln** zählt, sobald die Töne vorbei sind, frühestens etwa acht Sekunden nach dem letzten. Bis dahin hört kein AKUDIKO auf die Klingel, damit er nicht den Ton eines anderen dafür hält.
 - Kommt eine Aufnahme oder ein eigener Ton nicht an, spielt der AKUDIKO den Anrufton.
 
@@ -1163,7 +1206,7 @@ Jeder AKUDIKO, der die Klingel nicht selbst gehört hat, spielt sofort zweimal e
 
 - Zuerst erscheint **ES KLINGELT**, das Bild folgt, sobald die Kamera liefert. Bei Kameras, die ihren Videostrom erst öffnen müssen, dauert das einige Sekunden. **Videostrom offen halten** verkürzt das, belastet aber Home Assistant und die Kamera dauerhaft.
 - Das Bild wird bis zu viermal je Sekunde erneuert, je nach Kamera und WLAN auch seltener. **OK** unter dem ganzen Bild oder Wischen schließt es an diesem AKUDIKO; er zeigt dann eine Minute lang kein weiteres Klingeln an.
-- Im Night Mode bleibt das Display unverändert. Alarm, klingelnder Wecker, Anruf und Sprachdialog haben Vorrang.
+- Alarm, klingelnder Wecker, Anruf und Sprachdialog haben Vorrang.
 - Hat die Kamera keinen nutzbaren Videostrom, holt AKUDIKO einzelne Bilder. Ohne Kamera in den Optionen erscheint nur **ES KLINGELT** mit **KEINE KAMERA GEWÄHLT**.
 - Erkennt ein AKUDIKO den Klang mehr als viermal in zehn Minuten, ist es wahrscheinlich nicht die Klingel. Er überhört ihn dann eine halbe Stunde, und die Seite zum Anlernen zeigt **PAUSIERT**. Dann das Geräusch mit **FALSCH** melden, neu anlernen oder die Empfindlichkeit senken.
 
@@ -1294,6 +1337,8 @@ Groß- und Kleinschreibung und Leerzeichen spielen keine Rolle. Vor dem Speicher
 Zur Seite wischen wechselt die Ansicht, das Radio läuft weiter. Die Balken folgen dem Ton, links die tiefen und rechts die hohen Töne. Die Linie darunter zeigt alle Sender, der große Punkt den aktuellen.
 
 In Home Assistant hat jeder AKUDIKO dafür den Player „Radio“ mit eigener Lautstärke. Bei 100 % ist das Radio so laut wie die Stimme von AKUDIKO.
+
+Ist unter **Ausgabe über** ein anderer Lautsprecher gewählt (Abschnitt 6), spielt das Radio dort. Das Display zeigt statt der Laufzeit seinen Namen, die Balken bleiben flach.
 
 ### Was Vorrang hat
 

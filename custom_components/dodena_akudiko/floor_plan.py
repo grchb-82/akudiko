@@ -1,6 +1,6 @@
-"""Rooms and anchors of the location display as lists: for the options and for the action that fills them.
+"""Rooms, walls and anchors of the location display as lists: for the options and for the action that fills them.
 
-Both lists have the same columns everywhere. Nothing is taken over from a list with a mistake.
+The lists have the same columns everywhere. Nothing is taken over from a list with a mistake.
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from .const import DOMAIN
 from .location import MAX_ROOMS, ROOM_CODE
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
 from .positioning import loss_entry
+from .walls import ENDS, KINDS, MAX_WALLS, lost_doors, tiles_entry, wall_entry
 
 POSITION = ("x", "y", "z")
 PODS, ANCHORS, PI = "pods", "anchors", "pi_anchor"      # where the options keep an anchor
@@ -70,7 +71,7 @@ def room_rows(options: Mapping, names: Mapping[str, str]) -> list[dict]:
     rooms = options.get("rooms", {})
     ordered = sorted((area for area in rooms if area in names), key=lambda area: (rooms[area]["deck"], names[area].casefold()))
     return [{"area": area, "deck": str(rooms[area]["deck"]), "code": rooms[area]["code"], **{key: shape[key] for key in SHAPE},
-             **loss_entry(rooms[area].get("floor_loss")), **part_suggestion(rooms[area])}
+             **loss_entry(rooms[area].get("floor_loss")), **tiles_entry(rooms[area].get("tiles")), **part_suggestion(rooms[area])}
             for area in ordered for shape in rectangles(rooms[area])]
 
 
@@ -99,15 +100,19 @@ def read_rooms(rows: Iterable[Mapping], names: Mapping[str, str], parts: Iterabl
             loss = loss_entry(number(row.get("floor_loss")))
         except Denied as err:
             raise PlanError("plan_loss", names[area]) from err
+        try:
+            tiles = tiles_entry(number(row.get("tiles")))
+        except Denied as err:
+            raise PlanError("plan_tiles", names[area]) from err
         if (room := result.get(area)) is None:
-            result[area] = {"deck": deck, "code": code, **shape, **loss, **part}
+            result[area] = {"deck": deck, "code": code, **shape, **loss, **tiles, **part}
             continue
         if shape in [{key: known[key] for key in SHAPE} for known in rectangles(room)]:
             raise PlanError("plan_twice", names[area])
         if deck != room["deck"]:
             raise PlanError("plan_decks", names[area])
         room.setdefault("more", []).append(shape)
-        result[area] = part | loss | room
+        result[area] = part | loss | tiles | room
     return result
 
 
@@ -115,6 +120,33 @@ def limited(rooms: dict[str, dict]) -> dict[str, dict]:
     if sum(len(rectangles(room)) for room in rooms.values()) > MAX_ROOMS:
         raise PlanError("room_limit")
     return rooms
+
+
+# Walls
+
+def wall_rows(options: Mapping) -> list[dict]:
+    kinds = list(KINDS)
+    ordered = sorted(options.get("walls", ()), key=lambda wall: (part_of(wall).casefold(), wall["deck"], kinds.index(wall["kind"])))
+    return [{**wall, "deck": str(wall["deck"])} for wall in ordered]
+
+
+def read_walls(rows: Iterable[Mapping], parts: Iterable[str]) -> list[dict]:
+    """Walls, doors and chimneys of a list. They have no name, so a mistake is described by its row."""
+    result, parts = [], list(parts)
+    for line, row in enumerate(rows, 1):
+        where = f"{line}"
+        if missing := [key for key in ("kind", "deck", *ENDS) if key not in given(row, ("kind", "deck", *ENDS))]:
+            raise PlanError("plan_wall_missing", where, missing)
+        part = part_entry(row.get("part"), parts)
+        parts += part.values()
+        try:
+            result.append(wall_entry(str(row["kind"]).strip().casefold(), valid_deck(row["deck"]),
+                                     (number(column(row, key)) for key in ENDS), number(row.get("loss"))) | part)
+        except Denied as err:
+            raise PlanError("plan_wall", where) from err
+    if len(result) > MAX_WALLS:
+        raise PlanError("wall_limit")
+    return result
 
 
 # Anchors
@@ -216,6 +248,8 @@ def hints(options: Mapping, anchors: list[AnchorName], names: Mapping[str, str])
         shapes = rectangles(room)
         if any(not any(overlap(one, two, -TOUCH) for two in shapes if two is not one) for one in shapes[1:]):
             found.append(f"Die Flächen von {names.get(area, area)} berühren sich nicht.")
+    for door in lost_doors(options.get("walls", ())):
+        found.append(f"Die Tür bei {door['x']:g} / {door['y']:g} auf Deck {door['deck']} liegt in keiner Wand.")
     for anchor in anchors:
         config, room = settings_of(options, anchor), rooms.get(anchor.area)
         if not (position := config.get("coordinates")) or not room:
@@ -227,15 +261,21 @@ def hints(options: Mapping, anchors: list[AnchorName], names: Mapping[str, str])
     return found
 
 
-def fill(hass: HomeAssistant, entry: ConfigEntry, rooms: list[Mapping], anchors: list[Mapping], loss: float | None = None) -> dict:
-    """Add or change the rooms and anchors of an action; everything that is not named stays as it is."""
+def fill(hass: HomeAssistant, entry: ConfigEntry, rooms: list[Mapping], anchors: list[Mapping], loss: float | None = None,
+         walls: list[Mapping] | None = None) -> dict:
+    """Add or change the rooms and anchors of an action; everything that is not named stays as it is.
+
+    Walls have no name. A list of them therefore replaces all that were entered before.
+    """
     options, names = deepcopy(dict(entry.options)), area_names(hass)
     known = anchor_names(hass, options)
     try:
         options["rooms"] = limited(options.get("rooms", {}) | read_rooms(rooms, names, known_parts(options)))
+        if walls is not None:
+            options["walls"] = read_walls(walls, known_parts(options))
         options = with_anchors(options, known, names, anchors, complete=False) | loss_entry(loss)
     except PlanError as err:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key=err.key,
                                      translation_placeholders=err.placeholders) from err
     hass.config_entries.async_update_entry(entry, options=options)
-    return {"rooms": len(rooms), "anchors": len(anchors), "hints": hints(options, known, names)}
+    return {"rooms": len(rooms), "walls": len(walls or ()), "anchors": len(anchors), "hints": hints(options, known, names)}

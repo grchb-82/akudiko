@@ -147,7 +147,7 @@ class Briefing:
             await asyncio.sleep(delay)
             text = await self.compose(pod, person)
             # Whoever has left meanwhile takes the personal matters along.
-            if self.c.active and self.m.codes.person_at(pod) == person:
+            if self.c.active and self.m.codes.person_at(pod) == person and not await self.m.output.speak(pod, text):
                 await self.c.hass.services.async_call("assist_satellite", "announce", {
                     "entity_id": satellite, "message": text}, blocking=True)
         except Exception as err:  # nothing depends on it

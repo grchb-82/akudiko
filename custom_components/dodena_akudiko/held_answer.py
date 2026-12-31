@@ -2,7 +2,7 @@
 
 Home Assistant speaks the words of the model while they are still being written. AKUDIKO may let the
 model look again after "Dazu habe ich keine Daten.", so this sentence must not have been spoken by then.
-Everything else is passed on at once.
+Everything else is passed on at once, unless another player speaks instead of the device.
 """
 from __future__ import annotations
 
@@ -15,8 +15,9 @@ HELD = (NO_DATA, DENIED)
 class HeldAnswer:
     """Stands between the talk of the model and the speech output for one request."""
 
-    def __init__(self, chat_log):
+    def __init__(self, chat_log, everything: bool = False):
         self.log = chat_log
+        self.everything = everything                 # nothing is spoken before the whole answer is known
         self.listener = chat_log.delta_listener      # None if nothing is spoken before the end
         self.begin()
 
@@ -41,7 +42,7 @@ class HeldAnswer:
             self.listener(log, delta)
             return
         self.held += content
-        if any(sentence.startswith(self.held.strip()) for sentence in HELD):
+        if self.everything or any(sentence.startswith(self.held.strip()) for sentence in HELD):
             delta = {key: value for key, value in delta.items() if key != "content"}
         else:
             delta, self.held, self.free = {**delta, "content": self.held}, "", True

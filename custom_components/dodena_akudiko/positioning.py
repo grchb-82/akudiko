@@ -2,7 +2,7 @@
 
 Every possible place in the entered rooms, and around anchors in other rooms, is compared with the measured
 levels: how strong would the beacon be at each anchor from there? Distance in all three dimensions and the
-ceilings in between count. The places that fit best give the deck and the room. A person in the way weakens
+ceilings and walls in between count. The places that fit best give the deck and the room. A person in the way weakens
 all levels alike; this is allowed for.
 """
 from __future__ import annotations
@@ -13,6 +13,7 @@ import math
 
 from .building import contains, rectangles
 from .policy import Denied, finite_number
+from .walls import Walls
 
 FLOOR_LOSS = 8.0             # dB of a ceiling with wooden beams; can be changed in the options
 FLOOR_LOSS_RANGE = (0.0, 30.0)
@@ -20,6 +21,7 @@ DECK_HEIGHT = 3.0            # metres, for a deck without anchors
 STEP, MOST_PLACES = 0.5, 1500      # metres between two places; fewer of them in large buildings
 AROUND = 4.0                 # metres; width of the field around an anchor whose room is not entered
 NEAREST = 0.5                # metres; closer to an anchor the level says nothing more
+THROUGH_FLOORS = 0.5         # part of the loss of walls that counts on the way to another deck; the signal also finds other ways
 SPREAD, SPREAD_BY_FLOOR = 5.0, 4.0     # dB a level usually differs; more with every ceiling in between
 SHIFT, SHIFT_UNKNOWN = 4.0, 12.0       # dB all levels may differ together; more without a calibration
 EXPONENTS = (2.5, 3.0)       # walls and furniture may weaken the levels more than the entered exponent says
@@ -83,8 +85,8 @@ def heights(stations: Iterable[Station], decks: Iterable[int]) -> dict[int, floa
 class Building:
     """What the plan says about all places of one part of a building; made anew only after a change of the options."""
 
-    def __init__(self, stations: list[Station], rooms: Mapping[str, Mapping], loss: float):
-        rooms = dict(rooms)
+    def __init__(self, stations: list[Station], rooms: Mapping[str, Mapping], loss: float, walls: Iterable[Mapping] = ()):
+        self.walls, rooms = Walls(walls, rooms.values()), dict(rooms)
         for station in stations:
             if station.area not in rooms:
                 rooms[station.area] = {"deck": station.deck, "x": station.x - AROUND / 2, "y": station.y - AROUND / 2,
@@ -110,11 +112,25 @@ class Building:
                 for column in range(columns) for row in range(rows)]
 
     def path(self, station: Station, deck: int, cell: Cell) -> tuple[float, float]:
-        """Loss by the distance, to be multiplied by the exponent, and by the ceilings."""
+        """Loss by the distance, to be multiplied by the exponent, and by the ceilings and walls."""
         rise = self.height[deck] - station.z
         way = math.dist((cell.x, cell.y, rise), (station.x, station.y, 0.0))
-        return 10 * math.log10(max(way, NEAREST)), sum(self.ceiling(level, station, deck, cell)
-                                                       for level in range(min(deck, station.deck) + 1, max(deck, station.deck) + 1))
+        ceilings = sum(self.ceiling(level, station, deck, cell)
+                       for level in range(min(deck, station.deck) + 1, max(deck, station.deck) + 1))
+        return 10 * math.log10(max(way, NEAREST)), ceilings + self.obstacles(station, deck, cell)
+
+    def obstacles(self, station: Station, deck: int, cell: Cell) -> float:
+        """Loss in the walls of all decks on the way."""
+        def place(share: float) -> tuple[float, float]:
+            share = max(0.0, min(1.0, share))
+            return station.x + share * (cell.x - station.x), station.y + share * (cell.y - station.y)
+        if deck == station.deck:
+            return self.walls.loss(deck, place(0), place(1))
+        # Every deck has its part of the way, from the middle between two decks to the next one.
+        span = deck - station.deck
+        return THROUGH_FLOORS * sum(self.walls.loss(level, place((level - station.deck) / span - 0.5 / abs(span)),
+                                                    place((level - station.deck) / span + 0.5 / abs(span)))
+                                    for level in self.walls.decks if min(deck, station.deck) <= level <= max(deck, station.deck))
 
     def ceiling(self, level: int, station: Station, deck: int, cell: Cell) -> float:
         """Loss in the floor of a deck, where the way crosses it."""

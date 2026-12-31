@@ -61,7 +61,7 @@ def coordinates_of(config: Mapping) -> list[float] | None:
 def known_parts(options: Mapping) -> list[str]:
     """Names of all parts except the main house."""
     configs = [*options.get("rooms", {}).values(), *options.get("pods", {}).values(), *options.get("anchors", {}).values(),
-               options.get("pi_anchor") or {}]
+               *options.get("walls", ()), options.get("pi_anchor") or {}]
     return sorted({part_of(config) for config in configs} - {MAIN}, key=str.casefold)
 
 

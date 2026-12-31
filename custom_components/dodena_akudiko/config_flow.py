@@ -12,8 +12,8 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, selector
 
 from .beacons import IBEACON, IPHONE, MAX_BEACONS, identity
-from .const import (AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, ENERGY_OPTION, LIGHT_SWITCHES_OPTION, LOCATION_USERS_OPTION, READ_DOMAINS,
-                    SOURCES_OPTION, VOICE_LOG_OPTION)
+from .const import (AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, ENERGY_OPTION, LIGHT_SWITCHES_OPTION, LOCATION_USERS_OPTION, OUTPUT_OPTION,
+                    READ_DOMAINS, SOURCES_OPTION, VOICE_LOG_OPTION)
 from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
 from .crew import CAPTAIN, FIRST_OFFICER
@@ -22,12 +22,13 @@ from .briefing_steps import BriefingSteps
 from .building import known_parts, part_entry, part_selector, part_suggestion, rectangles
 from .camera_steps import CameraSteps
 from .doorbell_steps import DoorbellSteps
-from .floor_plan_steps import FloorPlanSteps, decibels
+from .floor_plan_steps import FloorPlanSteps, decibels, share
 from .forecast import suitable
 from .meaning_steps import MeaningSteps
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
 from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
 from .positioning import loss_entry
+from .walls import tiles_entry
 from .management import LABEL, MAC
 from .nina import ANNOUNCE_FROM
 from .person_steps import PersonSteps
@@ -63,6 +64,12 @@ def anchors(hass):
     return sorted(((d.id, d.name_by_user or d.name or d.id)
                    for d in dr.async_get(hass).devices if anchor_is_valid(hass, d.id)),
                   key=lambda pair: pair[1].casefold())
+
+
+def own_players(hass, devices) -> list[str]:
+    """Players of the AKUDIKOs themselves, which are no other loudspeaker."""
+    return [entity.entity_id for device in devices for entity in er.async_entries_for_device(er.async_get(hass), device)
+            if entity.domain == "media_player"]
 
 
 def entity_selector(domains, *, multiple=False):
@@ -102,7 +109,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "room_list", "anchor_list", "ceilings", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "transit", "calendar", "reminder", "briefing", "wake_word", "doorbell", "doorbell_devices", "camera", "radio", "night", "dashboard"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "room_list", "wall_list", "anchor_list", "ceilings", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "transit", "calendar", "reminder", "briefing", "wake_word", "doorbell", "doorbell_devices", "camera", "radio", "night", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -193,6 +200,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                     "deck": valid_deck(user_input.get("deck")),
                     "show_location": user_input["show_location"],
                     **part_entry(user_input.get("part"), known_parts(options)),
+                    **({OUTPUT_OPTION: user_input[OUTPUT_OPTION]} if user_input.get(OUTPUT_OPTION) else {}),
                 }
                 return self.async_create_entry(title="", data=options)
             except Denied as err:
@@ -210,9 +218,12 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             vol.Optional("deck"): deck_selector(),
             vol.Optional("part"): part_selector(options),
             vol.Required("show_location", default=existing.get("show_location", False)): bool,
+            vol.Optional(OUTPUT_OPTION): selector.EntitySelector(selector.EntitySelectorConfig(
+                domain="media_player", exclude_entities=own_players(self.hass, options.get("pods", {})))),
         }
         # After an error the entered values stay in the form.
-        suggested = user_input if user_input is not None else {**deck_suggestion(existing), **part_suggestion(existing)}
+        suggested = user_input if user_input is not None else {
+            **deck_suggestion(existing), **part_suggestion(existing), **{key: existing[key] for key in (OUTPUT_OPTION,) if key in existing}}
         return self.async_show_form(step_id="pod_details", errors=errors,
             data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), suggested))
 
@@ -512,7 +523,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             try:
                 room = {"deck": valid_deck(user_input["deck"]), "code": code,
                         **valid_rectangle(*(user_input[k] for k in ("x", "y", "width", "depth"))),
-                        **loss_entry(user_input.get("floor_loss")),
+                        **loss_entry(user_input.get("floor_loss")), **tiles_entry(user_input.get("tiles")),
                         **part_entry(user_input.get("part"), known_parts(options))}
                 if existing.get("more"):
                     room["more"] = existing["more"]
@@ -531,6 +542,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                 vol.Required("width"): vol.Coerce(float),
                 vol.Required("depth"): vol.Coerce(float),
                 vol.Optional("floor_loss"): decibels(),
+                vol.Optional("tiles"): share(),
                 vol.Optional("part"): part_selector(options),
                 vol.Required("remove", default=False): bool,
             }), suggested))

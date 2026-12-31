@@ -128,9 +128,9 @@ script:
       - lambda: |-
           using namespace akudiko_doorbell;
           target = {host, key, static_cast<uint16_t>(port)};
-          chime.ring(info, id(doorbell_tone).state && !id(night_mode) && !id(boot_animation_active) && !session.active(), millis());
-          // At night the display stays as it is.
-          if (id(night_mode) || id(boot_animation_active)) return;
+          const bool wanted = !id(night_mode) || for_the_night(info);
+          chime.ring(info, id(doorbell_tone).state && wanted && !id(boot_animation_active) && !session.active(), millis());
+          if (!wanted || id(boot_animation_active)) return;
           const bool shown_before = visitor.shown();
           visitor.begin(info, millis());
           if (!visitor.shown() || shown_before) return;

@@ -26,6 +26,7 @@
           "pi_anchor": "Raspberry Pi Anker",
           "room": "Räume für die Ortungskarte",
           "room_list": "Räume als Liste",
+          "wall_list": "Wände, Türen und Kamine als Liste",
           "anchor_list": "Anker als Liste",
           "ceilings": "Deckendämpfung für die Ortung",
           "weather": "Wetterquelle für die AKUDIKOs",
@@ -85,10 +86,12 @@
           "rssi_offset": "RSSI-Kalibrierkorrektur in dB",
           "deck": "Deck (-1 = KG bis 3 = DG)",
           "show_location": "Ortungsansicht auf diesem AKUDIKO freigeben",
-          "part": "Gebäudeteil"
+          "part": "Gebäudeteil",
+          "output": "Ausgabe über"
         },
         "data_description": {
-          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
+          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus.",
+          "output": "Lautsprecher aus Home Assistant für Antworten, Tagesbriefing und Radio. Töne, Rückfragen, Wecker, Alarme, Klingel und Anrufe bleiben auf dem AKUDIKO. Leer lassen, wenn der AKUDIKO alles selbst wiedergibt."
         }
       },
       "remove": {
@@ -198,12 +201,14 @@
           "width": "Breite in X-Richtung (m)",
           "depth": "Tiefe in Y-Richtung (m)",
           "floor_loss": "Dämpfung des Fußbodens (dB)",
+          "tiles": "Fliesen (0 bis 1)",
           "remove": "Raum von der Karte entfernen",
           "part": "Gebäudeteil"
         },
         "data_description": {
           "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus.",
-          "floor_loss": "Nur bei Abweichung, z. B. 12 bis 15 dB für ein Bad mit Estrich und Fliesen. Leer gilt der Wert für das ganze Haus."
+          "floor_loss": "Nur bei Abweichung, z. B. 12 bis 15 dB für ein Bad mit Estrich und Fliesen. Leer gilt der Wert für das ganze Haus.",
+          "tiles": "1 für raumhoch gefliest, 0,5 für halbe Höhe. Leer heißt keine Fliesen."
         }
       },
       "room_list": {
@@ -211,6 +216,13 @@
         "description": "Räume der Ortungskarte. X und Y bezeichnen die Ecke mit den kleinsten Werten, im selben Koordinatensystem wie die Anker. Mehrere Zeilen mit demselben Raum ergeben zusammen eine Fläche, z. B. für einen verwinkelten Flur. Eine entfernte Zeile nimmt diese Fläche von der Karte.",
         "data": {
           "rooms": "Räume"
+        }
+      },
+      "wall_list": {
+        "title": "Wände, Türen und Kamine",
+        "description": "Was zwischen einem Beacon und den Ankern steht. X/Y und X2/Y2 sind Anfang und Ende einer Wand, bei einem Kamin zwei gegenüberliegende Ecken, im selben Koordinatensystem wie Räume und Anker. Eine Tür liegt in ihrer Wand und unterbricht sie. Ohne Eintrag rechnet die Ortung nur mit Entfernung und Decken.",
+        "data": {
+          "walls": "Wände, Türen und Kamine"
         }
       },
       "anchor_list": {
@@ -407,23 +419,28 @@
         "description": "Es genügt, wenn ein AKUDIKO die Klingel gelernt hat: Die anderen bekommen sein Muster. Wer die Klingel selbst lernt, nutzt sein eigenes.\n\n{devices}\n\nZuletzt gehört:\n{last}",
         "data": {
           "listeners": "Auf die Klingel hören",
-          "reporters": "Klingeln melden",
           "pattern": "Muster für die anderen",
           "least": "Melden, wenn gehört von mindestens",
           "quiet": "Ruhezeit",
           "quiet_from": "Ruhezeit von",
           "quiet_to": "Ruhezeit bis",
-          "quiet_picture": "Ruhezeit: nur Bild",
-          "quiet_sound": "Ruhezeit: Bild und leiserer Ton",
           "quiet_least": "Ruhezeit: melden, wenn gehört von mindestens"
         },
         "data_description": {
           "listeners": "Sind alle ausgewählt, hören auch später hinzugefügte AKUDIKOs zu.",
-          "reporters": "Sie zeigen das Bild, und wer die Klingel nicht selbst gehört hat, spielt den Ton. Im Night Mode meldet ein AKUDIKO nie.",
-          "pattern": "AKUDIKO, der die Klingel gelernt hat. „–“ ist der, der sie zuerst gelernt hat.",
+          "pattern": "AKUDIKO, dessen Muster die anderen bekommen.",
           "least": "Es zählen nur AKUDIKOs, die gerade zuhören können. Gibt es nur einen, genügt also immer dieser. Wer innerhalb einer Minute noch einmal klingelt, wird auf jeden Fall gemeldet.",
-          "quiet_picture": "AKUDIKOs in keiner der beiden Listen melden in der Ruhezeit nichts.",
           "quiet_least": "„1 AKUDIKO“ meldet wie am Tag."
+        },
+        "sections": {
+          "reports": {
+            "name": "Wenn es klingelt",
+            "description": "Was jeder AKUDIKO dann macht, frei kombinierbar. Ohne Haken macht er nichts. Der leise Ton hat 40 % der am Gerät eingestellten Lautstärke; sind beide Töne angekreuzt, gilt der laute. Wer die Klingel selbst gehört hat, spielt keinen Ton."
+          },
+          "night_reports": {
+            "name": "Wenn es in der Ruhezeit klingelt",
+            "description": "Gilt auch zu jeder anderen Zeit für AKUDIKOs im Night Mode, sofern die Ruhezeit eingeschaltet ist. Ohne Ruhezeit melden sie im Night Mode nichts."
+          }
         }
       },
       "camera": {
@@ -537,8 +554,11 @@
       "plan_position": "{where}: Bitte X, Y und Z vollständig oder gar nicht eingeben, dazu eine RSSI-Korrektur von -30 bis 30 dB.",
       "plan_missing": "{where}: Es fehlt {missing}.",
       "plan_decks": "{where}: Alle Flächen eines Raums müssen auf demselben Deck liegen.",
-      "quiet_twice": "Ein AKUDIKO kann nur in einer der beiden Listen stehen.",
-      "briefing_time": "Das Ende muss nach dem Anfang liegen."
+      "briefing_time": "Das Ende muss nach dem Anfang liegen.",
+      "plan_wall": "Zeile {where} der Wände: Bitte Art, Deck und zwei verschiedene Punkte eingeben, dazu bei Bedarf eine Dämpfung von 0 bis 30 dB.",
+      "plan_wall_missing": "Zeile {where} der Wände: Es fehlt {missing}.",
+      "wall_limit": "Es sind höchstens 150 Wände, Türen und Kamine möglich.",
+      "plan_tiles": "{where}: Fliesen bitte als Wert zwischen 0 und 1 eingeben."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
@@ -572,6 +592,13 @@
         "2": "2 AKUDIKOs",
         "3": "3 AKUDIKOs",
         "4": "4 AKUDIKOs"
+      }
+    },
+    "doorbell_report": {
+      "options": {
+        "picture": "Bild",
+        "quiet": "Leiser Ton",
+        "loud": "Lauter Ton"
       }
     },
     "severity": {
@@ -650,10 +677,55 @@
           "name": "Dämpfung des Fußbodens",
           "description": "Nur bei Abweichung, z. B. 12 bis 15 dB für ein Bad mit Estrich und Fliesen. Leer gilt der Wert für das ganze Haus."
         },
+        "tiles": {
+          "name": "Fliesen (0 bis 1)",
+          "description": "1 für raumhoch gefliest, 0,5 für halbe Höhe. Leer heißt keine Fliesen."
+        },
         "part": {
           "name": "Gebäudeteil",
           "description": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
         }
+      }
+    },
+    "wall_list": {
+      "fields": {
+        "kind": {
+          "name": "Art"
+        },
+        "deck": {
+          "name": "Deck",
+          "overview_label": "Deck {value}"
+        },
+        "x": {
+          "name": "Anfang X"
+        },
+        "y": {
+          "name": "Anfang Y"
+        },
+        "x2": {
+          "name": "Ende X"
+        },
+        "y2": {
+          "name": "Ende Y"
+        },
+        "loss": {
+          "name": "Eigene Dämpfung",
+          "description": "Leer gilt der Richtwert der Art: Mauer oder Fachwerk 3 dB, Trockenbau 1,5 dB, Beton 10 dB, Fenster 1,5 dB, Tür 0,5 dB, Kamin 4 dB."
+        },
+        "part": {
+          "name": "Gebäudeteil",
+          "description": "Leer für das Haupthaus."
+        }
+      }
+    },
+    "wall_kind": {
+      "options": {
+        "brick": "Mauer oder Fachwerk",
+        "drywall": "Trockenbau",
+        "concrete": "Beton",
+        "window": "Fenster",
+        "door": "Tür",
+        "chimney": "Kamin oder gemauerter Ofen"
       }
     },
     "anchor_list": {
@@ -738,12 +810,16 @@
       }
     },
     "set_plan": {
-      "name": "Räume und Anker befüllen",
-      "description": "Ergänzt oder ändert Räume und Ankerpositionen der Ortungskarte. Nicht genannte Räume und Anker bleiben, wie sie sind.",
+      "name": "Räume, Wände und Anker befüllen",
+      "description": "Ergänzt oder ändert Räume, Wände und Ankerpositionen der Ortung. Nicht genannte Räume und Anker bleiben, wie sie sind.",
       "fields": {
         "rooms": {
           "name": "Räume",
-          "description": "Liste mit area, deck, code, x, y, width, depth und bei Bedarf floor_loss (Dämpfung des Fußbodens) und part (Gebäudeteil). Mehrere Zeilen mit demselben Bereich ergeben einen Raum."
+          "description": "Liste mit area, deck, code, x, y, width, depth und bei Bedarf floor_loss (Dämpfung des Fußbodens), tiles (Fliesen, 0 bis 1) und part (Gebäudeteil). Mehrere Zeilen mit demselben Bereich ergeben einen Raum."
+        },
+        "walls": {
+          "name": "Wände, Türen und Kamine",
+          "description": "Liste mit kind (brick, drywall, concrete, window, door oder chimney), deck, x, y, x2, y2 und bei Bedarf loss (dB) und part (Gebäudeteil). Ersetzt alle bisher eingetragenen Wände."
         },
         "anchors": {
           "name": "Anker",
@@ -786,6 +862,18 @@
     },
     "plan_decks": {
       "message": "{where}: Alle Flächen eines Raums müssen auf demselben Deck liegen."
+    },
+    "plan_wall": {
+      "message": "Zeile {where} der Wände: Bitte Art, Deck und zwei verschiedene Punkte eingeben, dazu bei Bedarf eine Dämpfung von 0 bis 30 dB."
+    },
+    "plan_wall_missing": {
+      "message": "Zeile {where} der Wände: Es fehlt {missing}."
+    },
+    "wall_limit": {
+      "message": "Es sind höchstens 150 Wände, Türen und Kamine möglich."
+    },
+    "plan_tiles": {
+      "message": "{where}: Fliesen bitte als Wert zwischen 0 und 1 eingeben."
     }
   }
 }

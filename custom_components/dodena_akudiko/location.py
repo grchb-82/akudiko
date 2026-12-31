@@ -20,6 +20,7 @@ from .const import (
 )
 from .policy import Denied
 from .positioning import Building, Spot, Station, floor_loss
+from .walls import walls_of
 
 _LOGGER = logging.getLogger(__name__)
 DECKS = (-1, 0, 1, 2, 3)
@@ -414,10 +415,10 @@ class Location:
         heard = [a for a in anchors if a.id in levels]
         if len(heard) < 2 or not max(heard, key=lambda a: levels[a.id]).located or outline(anchors, rooms) is None:
             return None
-        plan = ([Station(a.id, a.deck, a.x, a.y, a.z, a.area) for a in anchors if a.located], rooms, floor_loss(self.c.options))
+        plan = ([Station(a.id, a.deck, a.x, a.y, a.z, a.area) for a in anchors if a.located], rooms, floor_loss(self.c.options),
+                walls_of(self.c.options, part))
         if (known := self.buildings.get(part)) is None or known[0] != plan:
-            stations, _, loss = plan
-            known = self.buildings[part] = deepcopy(plan), Building(stations, rooms, loss)
+            known = self.buildings[part] = deepcopy(plan), Building(*plan)
         building = known[1]
         asked = (building, levels, config["reference"], config["exponent"], bool(config.get("calibrated")), last_deck)
         # Several parts of the integration ask for the same place at the same time.

@@ -12,16 +12,18 @@ class RadioScreen : public Screen {
   // Place of the levels, which are drawn more often than the rest
   static constexpr int levels_x = left, levels_y = 110, levels_width = 150, levels_height = 36;
 
-  void draw(const akudiko_radio::Station &station, const akudiko_radio::Session &session, float volume) {
-    const bool found = station.count > 0;
+  void draw(const akudiko_radio::Station &station, const akudiko_radio::Session &session, float volume,
+            const akudiko_radio::Remote &remote) {
+    const bool found = station.count > 0, on = remote.used() ? remote.on() : session.on();
     const std::string place = found ? format("%d/%d", station.place, station.count) : "";
     frame(standard_palette, "RADIO", clock(), found ? "WEITER" : "", "LAUTER");
-    segment_labels("LEISER", session.on() ? "STOPP" : found ? "START" : "");
+    segment_labels("LEISER", on ? "STOPP" : found ? "START" : "");
     if (twin_angles) twin_heading("RADIO", place);
     else heading(station.filter, place);
-    name(station.name.empty() ? "KEINE SENDER" : reduced ? station.name : upper(station.name), session.on());
+    name(station.name.empty() ? "KEINE SENDER" : reduced ? station.name : upper(station.name), on);
     levels(session.playing());
     if (found) dial(station);
+    if (remote.used() && s_.online) return row(upper(remote.name), remote.state == 1 ? "VERBINDE" : format("%d %%", remote.volume));
     row(!s_.online ? "OFFLINE" : !session.on() ? "GESTOPPT" : !session.playing() ? "VERBINDE" :
             format("LÄUFT %d MIN", session.minutes(s_.now_ms)),
         format("%.0f %%", volume * 100));

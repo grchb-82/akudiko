@@ -38,6 +38,7 @@ from .named_lamps import NamedLamps
 from .named_sensors import NamedSensors
 from .nina import Nina
 from .outcome import Outcomes
+from .output import Output
 from .own_volume import OwnVolume
 from .personal_reminders import PersonalReminders
 from .phones import Phones
@@ -111,6 +112,7 @@ class Management:
         self.doorbell = Doorbell(self)
         self.cameras = Cameras(self)
         self.battles = Battles(self)
+        self.output = Output(self)
         self.radio = Radio(self)
         self.school = School(self)
         self.briefing = Briefing(self)

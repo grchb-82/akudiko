@@ -1103,7 +1103,7 @@ display:
       } else if (active == View::radio) {
         id(radio_drawn) = true;
         akudiko_screens::RadioScreen(view_target, fonts, state)
-            .draw(akudiko_radio::station, akudiko_radio::session, id(radio_player).volume);
+            .draw(akudiko_radio::station, akudiko_radio::session, id(radio_player).volume, akudiko_radio::remote);
       } else if (active == View::learning) {
         const auto &page = akudiko_learning::page;
         if (!page.plan.children.empty() && akudiko_learning::tasks.shown(page.index()))
@@ -1677,11 +1677,12 @@ voice_assistant:
         else:
           - if:
               condition:
-                lambda: return akudiko_feedback::is_confirmed(x);
+                lambda: return akudiko_feedback::is_confirmed(x) || akudiko_feedback::is_elsewhere(x);
               then:
                 - if:
                     condition:
-                      lambda: return akudiko_feedback::session.confirm();
+                      # A tone would only disturb an answer that comes from another player.
+                      lambda: return akudiko_feedback::session.confirm() && !akudiko_feedback::is_elsewhere(x);
                     then:
                       - script.execute: confirm_assist_reply
                     else:

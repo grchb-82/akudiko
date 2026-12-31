@@ -70,8 +70,7 @@ interval:
                 return true;
               }
               // Turn the cube only while it is actually visible.
-              if (!page.open || millis() - page.drawn_ms > 1500U || !id(location_cube) ||
-                  page.level != akudiko_location::Level::overview || page.position.label.empty()) return false;
+              if (!page.open || millis() - page.drawn_ms > 1500U || !page.rotating(id(location_cube))) return false;
               page.rotate();
               return true;
           then:

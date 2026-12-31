@@ -13,6 +13,7 @@ import re
 import secrets
 import time
 
+from . import voice_log
 from .const import DENIED, PERSONS_OPTION
 from .crew import NO_BEACON
 from .refusal import Refusal
@@ -25,6 +26,13 @@ FOREIGN = Refusal("Das ist ein fremdes Privatquartier.", "PRIVATQUARTIER")
 VALID = 300.0             # seconds
 QUESTION_KEPT = 60.0      # seconds in which the code answers the question before it
 ATTEMPTS, LOCKED = 5, 120.0
+# Reasons for the voice log. They never contain anything that was said, because it may be a part of the code.
+OFTEN = "nach mehreren Fehlversuchen für kurze Zeit gesperrt"
+NOBODY = "der nächste Beacon gehört zu keiner Person"
+NOT_SET = "für die Person des nächsten Beacons ist kein Code festgelegt"
+INCOMPLETE = "nicht vollständig verstanden, erwartet werden Vorname, drei Buchstabierwörter und zuletzt drei einzelne Ziffern"
+OTHER_NAME = "der Vorname gehört nicht zur Person des nächsten Beacons"
+WRONG = "Buchstabierwörter oder Ziffern stimmen nicht"
 ALPHABET = {word: words[0] for words in (
     ("alpha", "alfa"), ("bravo",), ("charlie", "charly", "scharlie"), ("delta",), ("echo",), ("foxtrott", "foxtrot"),
     ("golf",), ("hotel",), ("india", "indien"), ("juliett", "juliet", "juliette"), ("kilo",), ("lima",),
@@ -162,10 +170,12 @@ class VoiceCodes:
         known = config if config.get("hash") else {"salt": "00" * 16, "hash": ""}
         result = await self.c.hass.async_add_executor_job(digest, code or "-", known["salt"])
         right = hmac.compare_digest(result, known["hash"]) and bool(code) and name in names
-        if any(len(times) >= ATTEMPTS for times in waiting):
-            return DENIED, None
-        if not right:
-            for times in waiting:
+        locked = any(len(times) >= ATTEMPTS for times in waiting)
+        if locked or not right:
+            reason = (OFTEN if locked else NOBODY if person is None else NOT_SET if not config.get("hash")
+                      else INCOMPLETE if not code else OTHER_NAME if name not in names else WRONG)
+            voice_log.write(self.c, pod, f"Autorisierungscode abgelehnt: {reason}")
+            for times in [] if locked else waiting:
                 times.append(now)
             return DENIED, None
         for times in waiting:

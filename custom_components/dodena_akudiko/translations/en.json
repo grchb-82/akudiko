@@ -26,6 +26,7 @@
           "pi_anchor": "Raspberry Pi anchor",
           "room": "Rooms for the location map",
           "room_list": "Rooms as a list",
+          "wall_list": "Walls, doors and chimneys as a list",
           "anchor_list": "Anchors as a list",
           "ceilings": "Loss of the ceilings for locating",
           "weather": "Weather source for the AKUDIKOs",
@@ -85,10 +86,12 @@
           "rssi_offset": "RSSI calibration correction in dB",
           "deck": "Deck (-1 = basement to 3 = attic)",
           "show_location": "Enable the location view on this AKUDIKO",
-          "part": "Part of the building"
+          "part": "Part of the building",
+          "output": "Output through"
         },
         "data_description": {
-          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
+          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house.",
+          "output": "Loudspeaker of Home Assistant for answers, the briefing of the day and the radio. Tones, questions, alarm clock, alarms, doorbell and calls stay on the AKUDIKO. Leave empty if the AKUDIKO shall play everything itself."
         }
       },
       "remove": {
@@ -198,12 +201,14 @@
           "width": "Width along X (m)",
           "depth": "Depth along Y (m)",
           "floor_loss": "Loss of the floor (dB)",
+          "tiles": "Tiles (0 to 1)",
           "remove": "Remove the room from the map",
           "part": "Part of the building"
         },
         "data_description": {
           "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house.",
-          "floor_loss": "Only if it differs, for example 12 to 15 dB for a bathroom with screed and tiles. If empty, the value of the whole house applies."
+          "floor_loss": "Only if it differs, for example 12 to 15 dB for a bathroom with screed and tiles. If empty, the value of the whole house applies.",
+          "tiles": "1 for tiles up to the ceiling, 0.5 for half of the height. Empty means no tiles."
         }
       },
       "room_list": {
@@ -211,6 +216,13 @@
         "description": "Rooms of the location map. X and Y are the corner with the lowest values, in the same coordinate system as the anchors. Several rows of the same room form one area together, for example for an angled corridor. Removing a row takes this area off the map.",
         "data": {
           "rooms": "Rooms"
+        }
+      },
+      "wall_list": {
+        "title": "Walls, doors and chimneys",
+        "description": "What stands between a beacon and the anchors. X/Y and X2/Y2 are the beginning and the end of a wall, or two opposite corners of a chimney, in the same coordinate system as rooms and anchors. A door lies in its wall and interrupts it. Without entries the location only counts distance and ceilings.",
+        "data": {
+          "walls": "Walls, doors and chimneys"
         }
       },
       "anchor_list": {
@@ -407,23 +419,28 @@
         "description": "One AKUDIKO that has learnt the doorbell is enough: the others get its pattern. An AKUDIKO that learns the doorbell itself uses its own one.\n\n{devices}\n\nHeard last:\n{last}",
         "data": {
           "listeners": "Listen for the doorbell",
-          "reporters": "Report a ringing",
           "pattern": "Pattern for the others",
           "least": "Report if heard by at least",
           "quiet": "Quiet time",
           "quiet_from": "Quiet time from",
           "quiet_to": "Quiet time until",
-          "quiet_picture": "Quiet time: only the picture",
-          "quiet_sound": "Quiet time: picture and quieter sound",
           "quiet_least": "Quiet time: report if heard by at least"
         },
         "data_description": {
           "listeners": "If all are chosen, AKUDIKOs added later listen as well.",
-          "reporters": "They show the picture, and those that have not heard the doorbell themselves play the sound. In night mode an AKUDIKO never reports.",
-          "pattern": "AKUDIKO that has learnt the doorbell. “–” is the one that has learnt it first.",
+          "pattern": "AKUDIKO whose pattern the others get.",
           "least": "Only AKUDIKOs that are able to listen at the moment count, so a single one is always enough if there is no other. Somebody who rings again within a minute is reported in any case.",
-          "quiet_picture": "AKUDIKOs in neither of the two lists do not report during the quiet time.",
           "quiet_least": "Choose “1 AKUDIKO” to report as during the day."
+        },
+        "sections": {
+          "reports": {
+            "name": "When somebody rings",
+            "description": "What every AKUDIKO does then, in any combination. Without a tick it does nothing. The quiet sound has 40 % of the volume set at the device; if both sounds are ticked, the loud one counts. Whoever has heard the doorbell itself plays no sound."
+          },
+          "night_reports": {
+            "name": "When somebody rings in the quiet time",
+            "description": "Also applies at any other time to AKUDIKOs in night mode, if the quiet time is switched on. Without a quiet time they report nothing in night mode."
+          }
         }
       },
       "camera": {
@@ -537,8 +554,11 @@
       "plan_position": "{where}: enter X, Y and Z completely or none of them, and an RSSI correction from -30 to 30 dB.",
       "plan_missing": "{where}: {missing} is missing.",
       "plan_decks": "{where}: all areas of a room have to be on the same deck.",
-      "quiet_twice": "An AKUDIKO can only be in one of the two lists.",
-      "briefing_time": "The end has to be after the beginning."
+      "briefing_time": "The end has to be after the beginning.",
+      "plan_wall": "Row {where} of the walls: please enter kind, deck and two different points and, if needed, a loss of 0 to 30 dB.",
+      "plan_wall_missing": "Row {where} of the walls: {missing} is missing.",
+      "wall_limit": "At most 150 walls, doors and chimneys are possible.",
+      "plan_tiles": "{where}: please enter the tiles as a value between 0 and 1."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",
@@ -572,6 +592,13 @@
         "2": "2 AKUDIKOs",
         "3": "3 AKUDIKOs",
         "4": "4 AKUDIKOs"
+      }
+    },
+    "doorbell_report": {
+      "options": {
+        "picture": "Picture",
+        "quiet": "Quiet sound",
+        "loud": "Loud sound"
       }
     },
     "severity": {
@@ -650,10 +677,55 @@
           "name": "Loss of the floor",
           "description": "Only if it differs, for example 12 to 15 dB for a bathroom with screed and tiles. If empty, the value of the whole house applies."
         },
+        "tiles": {
+          "name": "Tiles (0 to 1)",
+          "description": "1 for tiles up to the ceiling, 0.5 for half of the height. Empty means no tiles."
+        },
         "part": {
           "name": "Part of the building",
           "description": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
         }
+      }
+    },
+    "wall_list": {
+      "fields": {
+        "kind": {
+          "name": "Kind"
+        },
+        "deck": {
+          "name": "Deck",
+          "overview_label": "Deck {value}"
+        },
+        "x": {
+          "name": "Beginning X"
+        },
+        "y": {
+          "name": "Beginning Y"
+        },
+        "x2": {
+          "name": "End X"
+        },
+        "y2": {
+          "name": "End Y"
+        },
+        "loss": {
+          "name": "Own loss",
+          "description": "If empty, the usual value applies: brick or timber frame 3 dB, drywall 1.5 dB, concrete 10 dB, window 1.5 dB, door 0.5 dB, chimney 4 dB."
+        },
+        "part": {
+          "name": "Part of the building",
+          "description": "Empty for the main house."
+        }
+      }
+    },
+    "wall_kind": {
+      "options": {
+        "brick": "Brick or timber frame",
+        "drywall": "Drywall",
+        "concrete": "Concrete",
+        "window": "Window",
+        "door": "Door",
+        "chimney": "Chimney or masonry stove"
       }
     },
     "anchor_list": {
@@ -738,12 +810,16 @@
       }
     },
     "set_plan": {
-      "name": "Fill rooms and anchors",
-      "description": "Adds or changes rooms and anchor positions of the location display. Rooms and anchors that are not named stay as they are.",
+      "name": "Fill rooms, walls and anchors",
+      "description": "Adds or changes rooms, walls and anchor positions of the location display. Rooms and anchors that are not named stay as they are.",
       "fields": {
         "rooms": {
           "name": "Rooms",
-          "description": "List with area, deck, code, x, y, width, depth and, if needed, floor_loss (of the floor of this room) and part (of the building). Several rows of an area form one room."
+          "description": "List with area, deck, code, x, y, width, depth and, if needed, floor_loss (of the floor of this room), tiles (0 to 1) and part (of the building). Several rows of an area form one room."
+        },
+        "walls": {
+          "name": "Walls, doors and chimneys",
+          "description": "List with kind (brick, drywall, concrete, window, door or chimney), deck, x, y, x2, y2 and, if needed, loss (dB) and part (of the building). Replaces all walls that were entered before."
         },
         "anchors": {
           "name": "Anchors",
@@ -786,6 +862,18 @@
     },
     "plan_decks": {
       "message": "{where}: all areas of a room have to be on the same deck."
+    },
+    "plan_wall": {
+      "message": "Row {where} of the walls: please enter kind, deck and two different points and, if needed, a loss of 0 to 30 dB."
+    },
+    "plan_wall_missing": {
+      "message": "Row {where} of the walls: {missing} is missing."
+    },
+    "wall_limit": {
+      "message": "At most 150 walls, doors and chimneys are possible."
+    },
+    "plan_tiles": {
+      "message": "{where}: please enter the tiles as a value between 0 and 1."
     }
   }
 }

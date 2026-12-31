@@ -59,6 +59,9 @@ set_plan:
     rooms:
       selector:
         object:
+    walls:
+      selector:
+        object:
     anchors:
       selector:
         object:

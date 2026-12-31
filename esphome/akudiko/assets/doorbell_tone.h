@@ -146,13 +146,20 @@ class Recording {
 };
 inline Recording captured;
 
+// "seconds,camera,whole,size,pause,share,night" from the integration. The last value is 1 if this was
+// chosen for the night; before that, a device in night mode does nothing.
+inline bool for_the_night(const std::string &info) {
+  int night = 0;
+  return std::sscanf(info.c_str(), "%*d,%*d,%*d,%*d,%*d,%*d,%d", &night) == 1 && night == 1;
+}
+
 // ---- Playing ---------------------------------------------------------------------------
 class Chime {
  public:
   static constexpr uint32_t moment = 600;   // ms in which this device may still hear the doorbell itself
   static constexpr uint32_t latest = 4000;  // afterwards the sound would only confuse
 
-  // "seconds,camera,whole,size,pause,share" from the integration; without "pause" there is no sound.
+  // Without "pause" there is no sound.
   // Size 0 is the ring tone of a call. During the pause nobody listens for the doorbell, because
   // the sound of one device would be the doorbell for another one. "share" is the part of the
   // usual volume in percent.

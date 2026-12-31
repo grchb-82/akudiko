@@ -16,7 +16,11 @@ inline bool is_marker(std::string_view text, std::string_view marker) {
   return text.substr(first, last - first + 1) == marker;
 }
 inline bool is_confirmed(std::string_view text) { return is_marker(text, "AKUDIKO_OK"); }
-inline bool is_denied(std::string_view text) { return text.find("AKUDIKO_") != std::string_view::npos && !is_confirmed(text); }
+// Home Assistant gives the answer on another player.
+inline bool is_elsewhere(std::string_view text) { return is_marker(text, "AKUDIKO_ELSEWHERE"); }
+inline bool is_denied(std::string_view text) {
+  return text.find("AKUDIKO_") != std::string_view::npos && !is_confirmed(text) && !is_elsewhere(text);
+}
 
 // Why a request ended without a result.
 enum class Failure { refused, not_understood, service };

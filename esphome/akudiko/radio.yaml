@@ -60,6 +60,21 @@ text:
           if (station.name != akudiko_radio::station.name) akudiko_radio::session.changed(millis());
           akudiko_radio::station = station;
           if (id(radio_drawn)) id(screen).update();
+  # Another player that is chosen in the options of the integration, see "Remote" in radio.h
+  - platform: template
+    id: radio_output
+    name: AKUDIKO Radio Ausgabe
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 100
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: |-
+          akudiko_radio::remote = akudiko_radio::parse_remote(x);
+          if (id(radio_drawn)) id(screen).update();
   # Search terms from the integration, for the choice in the settings of the display
   - platform: template
     id: radio_terms
@@ -89,7 +104,7 @@ event:
   - platform: template
     id: radio_key
     name: AKUDIKO Radio Taste
-    event_types: [play, stop, next, previous, ended]
+    event_types: [play, stop, next, previous, ended, louder, quieter]
 
 script:
   - id: press_radio
@@ -99,9 +114,13 @@ script:
       y: int
     then:
       - lambda: |-
-          using akudiko_radio::Key, akudiko_radio::session;
+          using akudiko_radio::Key, akudiko_radio::session, akudiko_radio::remote;
           const Key key = akudiko_radio::key_at(x, y);
-          if (key == Key::louder || key == Key::quieter) {
+          if (remote.used() && !session.on()) {
+            if (key == Key::toggle && remote.on()) id(radio_key).trigger("stop");
+            else if (key == Key::louder || key == Key::quieter) id(radio_key).trigger(key == Key::louder ? "louder" : "quieter");
+            else if (akudiko_radio::station.count > 0) id(radio_key).trigger(key == Key::toggle ? "play" : "next");
+          } else if (key == Key::louder || key == Key::quieter) {
             id(radio_player).make_call().set_command(key == Key::louder ? esphome::media_player::MEDIA_PLAYER_COMMAND_VOLUME_UP
                                                                         : esphome::media_player::MEDIA_PLAYER_COMMAND_VOLUME_DOWN).perform();
           } else if (key == Key::toggle && session.on()) {

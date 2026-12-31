@@ -3,8 +3,8 @@
 #include "location.h"
 #include "screens.h"
 
-// Views of the location page: rotating cube, deck list, map of one deck and
-// zoom on the beacon. Only drawing; navigation is in location.h.
+// Views of the location page: rotating cube, the same around the beacon and its
+// anchors, deck list, map of one deck and zoom on the beacon. Only drawing; navigation is in location.h.
 namespace akudiko_screens {
 using akudiko_location::Fix;
 using akudiko_location::Level;
@@ -19,6 +19,7 @@ class LocationScreen : public Screen {
   void draw() {
     if (!s_.online || !pos_.message.empty() || pos_.label.empty()) return unavailable();
     switch (page_.level) {
+      case Level::near: return near();
       case Level::map: return map();
       case Level::zoom: return zoom();
       default: return cube_ ? cube() : list();
@@ -99,14 +100,28 @@ class LocationScreen : public Screen {
   bool received(size_t anchor) const { return page_.consistent() && std::isfinite(pos_.ranges[anchor]); }
 
   // ---- Rotating cube ---------------------------------------------------------------
-  // House coordinates 0..1, z upwards. Seen slightly from above.
+  // The part of the house that is drawn, 0..1 in every direction, z upwards, and its size in pixels.
+  struct Space {
+    float x, y, z, width, depth, height;
+    int centre_x, centre_y;
+    float pixels_x, pixels_y, pixels_z;
+  };
+  // Seen slightly from above, so that the floors stay apart.
+  static constexpr float sin_pitch = 0.30f, cos_pitch = 0.95f;
   Pixel project(float x, float y, float z) const {
-    constexpr float sin_pitch = 0.3894f, cos_pitch = 0.9211f;
-    const float side = twin_angles ? 54 : 62;
-    const float u = x - 0.5f, v = y - 0.5f;
+    const float u = ((x - space_.x) / space_.width - 0.5f) * space_.pixels_x, v = ((y - space_.y) / space_.depth - 0.5f) * space_.pixels_y;
+    const float w = ((z - space_.z) / space_.height - 0.5f) * space_.pixels_z;
     const float across = u * cos_yaw_ - v * sin_yaw_, depth = u * sin_yaw_ + v * cos_yaw_;
-    return {116 + int(std::lround(side * across)),
-            (twin_angles ? 124 : 118) + int(std::lround(side * (depth * sin_pitch - (z - 0.5f) * cos_pitch)))};
+    return {space_.centre_x + int(std::lround(across)), space_.centre_y + int(std::lround(depth * sin_pitch - w * cos_pitch))};
+  }
+  void look_from(float yaw) {
+    cos_yaw_ = std::cos(yaw);
+    sin_yaw_ = std::sin(yaw);
+    // The walls facing away from the viewer
+    wall_x_ = space_.x + (sin_yaw_ > 0 ? 0 : space_.width);
+    wall_y_ = space_.y + (cos_yaw_ > 0 ? 0 : space_.depth);
+    near_x_ = 2 * space_.x + space_.width - wall_x_;
+    near_y_ = 2 * space_.y + space_.depth - wall_y_;
   }
   struct Vertex { float x, y, z; };
   void edge_line(Vertex a, Vertex b, Color color) {
@@ -120,61 +135,64 @@ class LocationScreen : public Screen {
       if (i % 4 < 2) it_.draw_pixel_at(p.x + (q.x - p.x) * i / steps, p.y + (q.y - p.y) * i / steps, color);
     it_.filled_rectangle(q.x - 1, q.y - 1, 3, 3, color);
   }
-  void ring(float z, Color color) {
-    edge_line({0, 0, z}, {1, 0, z}, color);
-    edge_line({1, 0, z}, {1, 1, z}, color);
-    edge_line({1, 1, z}, {0, 1, z}, color);
-    edge_line({0, 1, z}, {0, 0, z}, color);
+  // A floor: dark at the back, and with a double line at the front like a thin slab.
+  void floor(float z, Color back, Color front) {
+    edge_line({wall_x_, near_y_, z}, {wall_x_, wall_y_, z}, back);
+    edge_line({wall_x_, wall_y_, z}, {near_x_, wall_y_, z}, back);
+    const Pixel a = project(wall_x_, near_y_, z), b = project(near_x_, near_y_, z), c = project(near_x_, wall_y_, z);
+    for (int i = 0; i < 2; ++i) {
+      it_.line(a.x, a.y + i, b.x, b.y + i, front);
+      it_.line(b.x, b.y + i, c.x, c.y + i, front);
+    }
+  }
+  void fill_floor(float z) {
+    const Pixel a = project(wall_x_, wall_y_, z), b = project(near_x_, wall_y_, z), c = project(near_x_, near_y_, z),
+                d = project(wall_x_, near_y_, z);
+    it_.filled_triangle(a.x, a.y, b.x, b.y, c.x, c.y, plane);
+    it_.filled_triangle(a.x, a.y, c.x, c.y, d.x, d.y, plane);
+  }
+  // All floors from the lowest to the highest, that of the beacon filled.
+  void floors(int first, int last, bool known) {
+    for (int i = first; i <= last; ++i) {
+      const float z = float(i) / akudiko_location::decks;
+      const bool here = known && i == pos_.deck;
+      if (here) fill_floor(z);
+      floor(z, here ? color_->primary : net, here ? color_->primary : front);
+    }
+  }
+  void uprights(float top, Color back, Color side) {
+    edge_line({wall_x_, wall_y_, space_.z}, {wall_x_, wall_y_, top}, back);
+    edge_line({near_x_, wall_y_, space_.z}, {near_x_, wall_y_, top}, side);
+    edge_line({wall_x_, near_y_, space_.z}, {wall_x_, near_y_, top}, side);
   }
   void cube() {
     location_frame("LISTE", "KARTE");
-    location_heading();
-    cos_yaw_ = std::cos(page_.yaw);
-    sin_yaw_ = std::sin(page_.yaw);
-    // The floor and the two walls facing away from the viewer carry the net.
-    const float wall_x = sin_yaw_ > 0 ? 0 : 1, wall_y = cos_yaw_ > 0 ? 0 : 1;
-    constexpr int decks = akudiko_location::decks;
-    for (int i = 0; i <= decks; ++i) {
-      const float t = float(i) / decks;
-      const Color color = i == 0 || i == decks ? edge : net;
-      edge_line({t, 0, 0}, {t, 1, 0}, color);
-      edge_line({0, t, 0}, {1, t, 0}, color);
-      edge_line({wall_x, t, 0}, {wall_x, t, 1}, color);
-      edge_line({wall_x, 0, t}, {wall_x, 1, t}, color);
-      edge_line({t, wall_y, 0}, {t, wall_y, 1}, color);
-      edge_line({0, wall_y, t}, {1, wall_y, t}, color);
-    }
     const bool known = pos_.heard && pos_.deck >= 0;
-    const float floor = float(std::max(0, pos_.deck)) / decks, height = floor + 0.5f / decks;
-    if (known) {
-      const Pixel a = project(0, 0, floor), b = project(1, 0, floor), c = project(1, 1, floor), d = project(0, 1, floor);
-      it_.filled_triangle(a.x, a.y, b.x, b.y, c.x, c.y, plane);
-      it_.filled_triangle(a.x, a.y, c.x, c.y, d.x, d.y, plane);
-      ring(floor, color_->primary);
-      if (pos_.fix != Fix::none) {
-        dashed({pos_.x, pos_.y, height}, {wall_x, pos_.y, height}, color_->primary);
-        dashed({pos_.x, pos_.y, height}, {pos_.x, wall_y, height}, color_->primary);
-        dashed({pos_.x, pos_.y, height}, {pos_.x, pos_.y, floor}, color_->primary);
-      }
-    }
+    // The name is at the target; only without one it stands above.
+    heading(known && pos_.fix != Fix::none ? "" : upper(pos_.label), pos_.heard || pos_.remembered() ? age() : "");
+    constexpr int decks = akudiko_location::decks;
+    space_ = {0, 0, 0, 1, 1, 1, 116, twin_angles ? 121 : 116, 62, 62, twin_angles ? 68.0f : 74.0f};
+    look_from(page_.yaw);
+    uprights(1, net, edge);
+    floors(0, decks - 1, known);
+    // The roof only closes the house.
+    edge_line({wall_x_, near_y_, 1}, {wall_x_, wall_y_, 1}, net);
+    edge_line({wall_x_, wall_y_, 1}, {near_x_, wall_y_, 1}, net);
+    edge_line({wall_x_, near_y_, 1}, {near_x_, near_y_, 1}, edge);
+    edge_line({near_x_, near_y_, 1}, {near_x_, wall_y_, 1}, edge);
     for (size_t i = 0; i < plan_.anchors.size(); ++i) {
       const auto &anchor = plan_.anchors[i];
       if (!anchor.placed || anchor.deck < 0) continue;
-      const Vertex at{anchor.x, anchor.y, (anchor.deck + 0.5f) / decks};
+      const Vertex at = middle(anchor.x, anchor.y, anchor.deck);
       if (known && received(i) && anchor.deck == pos_.deck && pos_.fix == Fix::measured)
-        edge_line({pos_.x, pos_.y, height}, at, color_->accent);
+        edge_line(middle(pos_.x, pos_.y, pos_.deck), at, color_->accent);
       star(project(at.x, at.y, at.z), received(i) ? color_->value : muted, received(i), 4);
     }
-    // Edges towards the viewer.
-    ring(1, front);
-    const float near_x = 1 - wall_x, near_y = 1 - wall_y;
-    edge_line({near_x, near_y, 0}, {near_x, near_y, 1}, front);
-    edge_line({near_x, wall_y, 0}, {near_x, wall_y, 1}, front);
-    edge_line({wall_x, near_y, 0}, {wall_x, near_y, 1}, front);
-    edge_line({near_x, 0, 0}, {near_x, 1, 0}, front);
-    edge_line({0, near_y, 0}, {1, near_y, 0}, front);
+    edge_line({near_x_, near_y_, 0}, {near_x_, near_y_, 1}, edge);
     if (known && pos_.fix != Fix::none) {
-      const Pixel at = project(pos_.x, pos_.y, height);
+      const Vertex here = middle(pos_.x, pos_.y, pos_.deck);
+      dashed(here, {here.x, here.y, float(pos_.deck) / decks}, color_->primary);
+      const Pixel at = project(here.x, here.y, here.z);
       target(at, 7);
       name_tag(at);
     }
@@ -191,6 +209,78 @@ class LocationScreen : public Screen {
     }
     place();
   }
+  // Height of a beacon or an anchor: between two floors.
+  static Vertex middle(float x, float y, int deck) { return {x, y, (deck + 0.5f) / akudiko_location::decks}; }
+
+  // ---- Cube around the beacon and the anchors that receive it ------------------------
+  void near() {
+    location_frame("", "ZURÜCK");
+    if (!page_.placed()) {
+      location_heading();
+      return place();
+    }
+    heading("", age());
+    // Just as much of the house as they need. The decks are flatter than in reality, which leaves more for the rooms.
+    constexpr int decks = akudiko_location::decks;
+    constexpr float margin = 0.8f, smallest = 4.0f, deck_height = 2.2f;      // metres
+    float left = pos_.x, right = pos_.x, lower = pos_.y, higher = pos_.y;
+    int first = pos_.deck, last = pos_.deck;
+    for (size_t i = 0; i < plan_.anchors.size(); ++i) {
+      if (!takes_part(i)) continue;
+      const auto &anchor = plan_.anchors[i];
+      left = std::min(left, anchor.x), right = std::max(right, anchor.x);
+      lower = std::min(lower, anchor.y), higher = std::max(higher, anchor.y);
+      first = std::min(first, anchor.deck), last = std::max(last, anchor.deck);
+    }
+    const float width = std::max(smallest, (right - left) * plan_.width + 2 * margin) / plan_.width;
+    const float depth = std::max(smallest, (higher - lower) * plan_.depth + 2 * margin) / plan_.depth;
+    const float metres_x = width * plan_.width, metres_y = depth * plan_.depth, metres_z = (last - first + 1) * deck_height;
+    // It has to fit however it is turned.
+    const float across = std::hypot(metres_x, metres_y);
+    constexpr float space_x = 150;
+    const float space_y = twin_angles ? 84 : 90;
+    const float scale = std::min(space_x / across, space_y / (across * sin_pitch + metres_z * cos_pitch));
+    space_ = {(left + right - width) / 2, (lower + higher - depth) / 2, float(first) / decks, width, depth, float(last - first + 1) / decks,
+              137, twin_angles ? 121 : 115, metres_x * scale, metres_y * scale, metres_z * scale};
+    look_from(page_.yaw);
+    uprights(space_.z + space_.height, net, edge);
+    floors(first, last, true);
+    std::vector<Box> occupied;
+    const Vertex here = middle(pos_.x, pos_.y, pos_.deck);
+    const Pixel at = project(here.x, here.y, here.z);
+    occupied.push_back({at.x - 10, at.y - 10, 20, 20});
+    for (size_t i = 0; i < plan_.anchors.size(); ++i) {
+      if (!takes_part(i)) continue;
+      const Vertex anchor = middle(plan_.anchors[i].x, plan_.anchors[i].y, plan_.anchors[i].deck);
+      const Pixel place = project(anchor.x, anchor.y, anchor.z);
+      dashed(here, anchor, color_->accent);
+      star(place, color_->value, true);
+      occupied.push_back({place.x - 5, place.y - 5, 10, 10});
+    }
+    edge_line({near_x_, near_y_, space_.z}, {near_x_, near_y_, space_.z + space_.height}, edge);
+    dashed(here, {here.x, here.y, float(pos_.deck) / decks}, color_->primary);
+    target(at, 8);
+    // The floors carry their number at the corner that is farthest to the left.
+    for (int i = first; i <= last; ++i) {
+      Pixel corner{size, 0};
+      for (const auto &end : {project(wall_x_, near_y_, float(i) / decks), project(near_x_, wall_y_, float(i) / decks)})
+        if (end.x < corner.x) corner = end;
+      const std::string number = std::to_string(i + akudiko_location::lowest_deck);
+      text(corner.x - 5, corner.y + 1, font_.label, i == pos_.deck ? color_->primary : muted, TextAlign::BASELINE_RIGHT, number);
+      occupied.push_back({corner.x - 5 - width_of(number), corner.y - 14, width_of(number), 15});
+    }
+    for (size_t i = 0; i < plan_.anchors.size(); ++i) {
+      if (!takes_part(i)) continue;
+      const Vertex anchor = middle(plan_.anchors[i].x, plan_.anchors[i].y, plan_.anchors[i].deck);
+      zoom_label(project(anchor.x, anchor.y, anchor.z), plan_.anchors[i].code, occupied);
+    }
+    place();
+  }
+  // Anchors that receive the beacon and have a place in the house
+  bool takes_part(size_t anchor) const {
+    return received(anchor) && plan_.anchors[anchor].placed && plan_.anchors[anchor].deck >= 0;
+  }
+  int width_of(const std::string &value) { return width(font_.label, value); }
 
   // ---- Deck list ---------------------------------------------------------------------
   void list() {
@@ -421,10 +511,12 @@ class LocationScreen : public Screen {
   const akudiko_location::Plan &plan_;
   const akudiko_location::Position &pos_;
   const bool cube_;
-  float cos_yaw_{1}, sin_yaw_{0}, scale_{1};
+  Space space_{};
+  float cos_yaw_{1}, sin_yaw_{0}, wall_x_{0}, wall_y_{0}, near_x_{1}, near_y_{1}, scale_{1};
   int origin_x_{0}, origin_y_{0};
 };
 
+constexpr Box cube_area{56, 60, 170, 108};      // a tap brings the cube closer and back
 // Reaction to a tap; `cube` selects the overview.
 inline void touch_location(akudiko_location::Page &page, bool &cube, int x, int y) {
   if (page.position.label.empty()) return;
@@ -432,6 +524,9 @@ inline void touch_location(akudiko_location::Page &page, bool &cube, int x, int 
   const bool action = action_button.contains(x, y, touch_margin);
   if (!action && beacon_button.contains(x, y)) return page.next_beacon();
   switch (page.level) {
+    case Level::near:
+      if (action || cube_area.contains(x, y)) page.level = Level::overview;
+      return;
     case Level::map:
       if (action) page.level = Level::overview;
       else if (floor_plan.contains(x, y) && page.shown_deck() == page.position.deck) page.level = Level::zoom;
@@ -442,6 +537,7 @@ inline void touch_location(akudiko_location::Page &page, bool &cube, int x, int 
     default:
       if (action) page.level = Level::map;
       else if (mode_switch.contains(x, y)) cube = !cube;
+      else if (cube && page.placed() && cube_area.contains(x, y)) page.level = Level::near;
   }
 }
 }  // namespace akudiko_screens

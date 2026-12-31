@@ -170,7 +170,8 @@ inline Position parse_position(const std::string &text) {
 }
 
 // State of the location page. Runs on the main loop.
-enum class Level { overview, map, zoom };
+// "near" is the cube around the beacon and the anchors that receive it.
+enum class Level { overview, near, map, zoom };
 struct Page {
   static constexpr uint32_t closing_ms = 3000;     // not drawn for this long = closed
   static constexpr uint32_t idle_ms = 120000;      // return to the clock
@@ -224,9 +225,12 @@ struct Page {
   void next_beacon() {
     if (position.count >= 2) select_beacon(position.next);
   }
+  // Whether the anchors that receive the beacon can be shown around it.
+  bool placed() const { return position.heard > 0 && position.deck >= 0 && position.fix != Fix::none && !plan.empty(); }
+  bool rotating(bool cube) const { return !position.label.empty() && (level == Level::near || (level == Level::overview && cube)); }
   // Up or down one deck. Only the deck list and the map show a chosen deck.
   void swipe_deck(bool cube, int step) {
-    if (position.label.empty() || level == Level::zoom || (level == Level::overview && cube)) return;
+    if (position.label.empty() || level == Level::zoom || rotating(cube)) return;
     const int from = shown_deck() < 0 ? -lowest_deck : shown_deck();  // otherwise start at deck 0
     deck = std::max(0, std::min(decks - 1, from + step));
   }

@@ -1,14 +1,16 @@
-"""Options for the doorbell: camera, section of its picture, duration and sound; who listens and who reports."""
+"""Options for the doorbell: camera, section of its picture, duration and sound; who listens, and who reports in which way."""
 import probatio as vol
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import device_registry as dr, selector
 
 from . import doorbell_sound
 from .const import DOORBELL_OPTION
 from .doorbell import settings
-from .doorbell_judge import LEAST
+from .doorbell_judge import LEAST, REPORTS, reports
 from .doorbell_patterns import NOTHING
 
 FIRST = "first"          # the device that has learnt the doorbell first
+FORMER = ("reporters", "quiet_picture", "quiet_sound")          # options before 0.7.12, see doorbell_judge.py
 
 
 def number(lowest: int, highest: int, step: int, unit: str):
@@ -49,64 +51,81 @@ class DoorbellSteps:
         }), user_input or ({"camera": config["camera"]} if config["camera"] else {})))
 
     async def async_step_doorbell_devices(self, user_input=None):
-        """Which devices listen and report, how many have to hear a ringing, and the quiet time."""
-        options, errors = self.current, {}
-        registry, pods = dr.async_get(self.hass), list(options.get("pods", {}))
+        """Which devices listen, what every one of them does, how many have to hear a ringing, and the quiet time."""
+        options, stored = self.current, self.current.get(DOORBELL_OPTION, {})
+        pods = list(options.get("pods", {}))
         if not pods:
             return self.async_abort(reason="no_registered_pods")
-        names = {pod: (device.name_by_user or device.name or pod) if (device := registry.async_get(pod)) else pod for pod in pods}
+        names = self._doorbell_names(pods)
         doorbell = self.config_entry.runtime_data.management.doorbell
         await doorbell.patterns.load()
         if user_input is not None:
-            chosen = {key: user_input.get(key, []) for key in ("listeners", "reporters", "quiet_picture", "quiet_sound")}
-            if set(chosen["quiet_picture"]) & set(chosen["quiet_sound"]):
-                errors["quiet_sound"] = "quiet_twice"
-            else:
+            listeners = user_input.get("listeners", [])
+            chosen = {key: {pod: user_input.get(key, {}).get(names[pod], []) for pod in pods} for key in ("reports", "night_reports")}
+            options[DOORBELL_OPTION] = {
+                **{key: value for key, value in stored.items() if key not in FORMER}, **chosen,
                 # All devices also stand for those that are added later.
-                for key in ("listeners", "reporters"):
-                    chosen[key] = None if set(chosen[key]) == set(pods) else chosen[key]
-                options[DOORBELL_OPTION] = {
-                    **options.get(DOORBELL_OPTION, {}), **chosen, "pattern": "" if user_input["pattern"] == FIRST else user_input["pattern"],
-                    **{key: user_input[key] for key in ("least", "quiet", "quiet_from", "quiet_to", "quiet_least")}}
-                return self.async_create_entry(title="", data=options)
+                "listeners": None if set(listeners) == set(pods) else listeners,
+                "pattern": "" if user_input["pattern"] == FIRST else user_input["pattern"],
+                **{key: user_input[key] for key in ("least", "quiet", "quiet_from", "quiet_to", "quiet_least")}}
+            return self.async_create_entry(title="", data=options)
         config = settings(options)
         devices = selector.SelectSelector(selector.SelectSelectorConfig(
-            options=[{"value": pod, "label": names[pod]} for pod in sorted(pods, key=lambda pod: names[pod].casefold())],
+            options=[{"value": pod, "label": names[pod]} for pod in names],
             multiple=True, mode=selector.SelectSelectorMode.DROPDOWN))
         least = selector.SelectSelector(selector.SelectSelectorConfig(
             options=list(LEAST), translation_key="doorbell_least", mode=selector.SelectSelectorMode.DROPDOWN))
+        # The name of a device is the label of its choice.
+        tasks = section(vol.Schema({vol.Optional(name): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=list(REPORTS), translation_key="doorbell_report", multiple=True, mode=selector.SelectSelectorMode.LIST))
+            for name in names.values()}))
         learnt = [pod for pod in pods if pod in doorbell.patterns.learnt]
+        automatic = "Automatisch (zuerst angelernt)" if self._german else "Automatic (learnt first)"
         pattern = selector.SelectSelector(selector.SelectSelectorConfig(
-            options=[{"value": FIRST, "label": "–"}, *({"value": pod, "label": names[pod]} for pod in learnt)],
+            options=[{"value": FIRST, "label": automatic}, *({"value": pod, "label": names[pod]} for pod in learnt)],
             mode=selector.SelectSelectorMode.DROPDOWN))
-        suggested = user_input or {
-            **{key: pods if config[key] is None else [pod for pod in config[key] if pod in pods] for key in ("listeners", "reporters")},
-            **{key: [pod for pod in config[key] if pod in pods] for key in ("quiet_picture", "quiet_sound")},
-            "pattern": config["pattern"] if config["pattern"] in learnt else FIRST,
-            **{key: config[key] for key in ("least", "quiet", "quiet_from", "quiet_to", "quiet_least")}}
         return self.async_show_form(
-            step_id="doorbell_devices", errors=errors,
+            step_id="doorbell_devices",
             description_placeholders={
                 "devices": "\n".join(f"- {names[pod]}: {self._doorbell_state(doorbell.patterns.known(pod))}" for pod in pods),
                 "last": "\n".join(self._doorbell_ringing(ringing, names) for ringing in doorbell.judge.last) or "–"},
             data_schema=self.add_suggested_values_to_schema(vol.Schema({
                 vol.Optional("listeners"): devices,
-                vol.Optional("reporters"): devices,
                 vol.Required("pattern", default=FIRST): pattern,
                 vol.Required("least", default="1"): least,
+                vol.Required("reports"): tasks,
                 vol.Required("quiet", default=False): bool,
                 vol.Required("quiet_from", default="22:00:00"): selector.TimeSelector(),
                 vol.Required("quiet_to", default="06:00:00"): selector.TimeSelector(),
-                vol.Optional("quiet_picture"): devices,
-                vol.Optional("quiet_sound"): devices,
                 vol.Required("quiet_least", default="2"): least,
-            }), suggested))
+                vol.Required("night_reports"): tasks,
+            }), {
+                "listeners": pods if config["listeners"] is None else [pod for pod in config["listeners"] if pod in pods],
+                "pattern": config["pattern"] if config["pattern"] in learnt else FIRST,
+                **{key: {names[pod]: report for pod, report in reports(stored, pods, at_night).items()}
+                   for key, at_night in (("reports", False), ("night_reports", True))},
+                **{key: config[key] for key in ("least", "quiet", "quiet_from", "quiet_to", "quiet_least")}}))
+
+    def _doorbell_names(self, pods: list[str]) -> dict[str, str]:
+        """Names of the devices in the order of the alphabet; each one only once, because they are labels of fields."""
+        registry, result = dr.async_get(self.hass), {}
+        found = {pod: (device.name_by_user or device.name or pod) if (device := registry.async_get(pod)) else pod for pod in pods}
+        for pod in sorted(pods, key=lambda pod: found[pod].casefold()):
+            name, count = found[pod], 2
+            while name in result.values():
+                name, count = f"{found[pod]} {count}", count + 1
+            result[pod] = name
+        return result
+
+    @property
+    def _german(self) -> bool:
+        return self.hass.config.language.startswith("de")
 
     def _doorbell_state(self, known) -> str:
         """What a device knows of the doorbell. Texts in the form itself cannot be translated by Home Assistant."""
         if known is None:
             return "–"
-        german = self.hass.config.language.startswith("de")
+        german = self._german
         own, shared, none = ("eigenes Muster", "verteilt", "nicht gelernt") if german else ("own pattern", "handed out", "not learnt")
         parts = [own if known.own != NOTHING else shared if known.shared != NOTHING else none]
         if known.mistakes:
@@ -117,7 +136,7 @@ class DoorbellSteps:
 
     def _doorbell_ringing(self, ringing, names: dict[str, str]) -> str:
         """One of the last ringings with the devices that have heard it."""
-        german = self.hass.config.language.startswith("de")
+        german = self._german
         heard = ", ".join(names.get(pod, "?") + ("" if certain else " (unsicher)" if german else " (unsure)")
                           for pod, certain in ringing.heard.items())
         result = (("war falsch", "gemeldet", "nicht gemeldet") if german else ("was wrong", "reported", "not reported"))[

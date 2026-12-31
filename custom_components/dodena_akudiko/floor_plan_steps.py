@@ -1,11 +1,13 @@
-"""Options for the rooms and anchors of the location display as editable lists."""
+"""Options for the rooms, walls and anchors of the location display as editable lists."""
 import probatio as vol
 from homeassistant.helpers import selector
 
 from .building import SHAPE, known_parts, part_selector
-from .floor_plan import POSITION, PlanError, anchor_names, anchor_rows, area_names, limited, read_rooms, room_rows, with_anchors
+from .floor_plan import (POSITION, PlanError, anchor_names, anchor_rows, area_names, limited, read_rooms, read_walls, room_rows,
+                         wall_rows, with_anchors)
 from .location import DECKS
 from .positioning import FLOOR_LOSS_RANGE, floor_loss
+from .walls import ENDS, KINDS
 
 
 def field(kind, required: bool = True) -> selector.ObjectSelectorField:
@@ -18,9 +20,14 @@ def metres(lowest: float = -1000) -> selector.NumberSelector:
 
 
 def decibels() -> selector.NumberSelector:
-    """Loss of a ceiling."""
+    """Loss of a ceiling or a wall."""
     return selector.NumberSelector(selector.NumberSelectorConfig(
         min=FLOOR_LOSS_RANGE[0], max=FLOOR_LOSS_RANGE[1], step=0.5, unit_of_measurement="dB", mode=selector.NumberSelectorMode.BOX))
+
+
+def share() -> selector.NumberSelector:
+    """Height of the tiles as a part of the height of the room."""
+    return selector.NumberSelector(selector.NumberSelectorConfig(min=0, max=1, step=0.1, mode=selector.NumberSelectorMode.BOX))
 
 
 def dropdown(options) -> selector.SelectSelector:
@@ -54,7 +61,25 @@ class FloorPlanSteps:
             data_schema=self.add_suggested_values_to_schema(vol.Schema({vol.Optional("rooms"): editable("room_list", "area", {
                 "area": field(selector.AreaSelector()), "deck": field(decks()), "code": field(selector.TextSelector()),
                 **{key: field(metres(0.5 if key in SHAPE[2:] else -1000)) for key in SHAPE},
-                "floor_loss": field(decibels(), required=False), "part": field(part_selector(options), required=False)})}), {"rooms": rows}))
+                "floor_loss": field(decibels(), required=False), "tiles": field(share(), required=False), "part": field(part_selector(options), required=False)})}), {"rooms": rows}))
+
+    async def async_step_wall_list(self, user_input=None):
+        """Walls, doors and chimneys between a beacon and the anchors."""
+        options, errors, about = self.current, {}, {"where": "", "missing": ""}
+        rows = user_input.get("walls", []) if user_input is not None else wall_rows(options)
+        if user_input is not None:
+            try:
+                options["walls"] = read_walls(rows, known_parts(options))
+                return self.async_create_entry(title="", data=options)
+            except PlanError as err:
+                errors["base"], about = err.key, err.placeholders
+        kinds = selector.SelectSelector(selector.SelectSelectorConfig(
+            options=list(KINDS), translation_key="wall_kind", mode=selector.SelectSelectorMode.DROPDOWN))
+        return self.async_show_form(
+            step_id="wall_list", errors=errors, description_placeholders=about,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema({vol.Optional("walls"): editable("wall_list", "kind", {
+                "kind": field(kinds), "deck": field(decks()), **{key: field(metres()) for key in ENDS},
+                "loss": field(decibels(), required=False), "part": field(part_selector(options), required=False)})}), {"walls": rows}))
 
     async def async_step_ceilings(self, user_input=None):
         """How much the ceilings of the house weaken a beacon."""

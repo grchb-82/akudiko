@@ -1,4 +1,5 @@
-"""Radio: stations of the Radio Browser integration, played by the player "Radio" of a device.
+"""Radio: stations of the Radio Browser integration, played by the player "Radio" of a device, or by another
+player that is chosen for it in the options, see output.py.
 
 The options name search terms, for example "SWR"; the stations that contain one of them are offered
 on every device. Its display shows the chosen one and sends its keys; everything else is done here.
@@ -16,9 +17,10 @@ from homeassistant.core import Event, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.target import TargetSelection, async_extract_referenced_entity_ids
 
-from .const import CONFIRMED, RADIO_CHOICE_NAME, RADIO_NAME, RADIO_OPTION, RADIO_PLAYER, RADIO_TERMS_NAME
+from .const import CONFIRMED, RADIO_CHOICE_NAME, RADIO_NAME, RADIO_OPTION, RADIO_OUTPUT_NAME, RADIO_PLAYER, RADIO_TERMS_NAME
 from .dodena.values import plain
 from .location import clean
+from .output import PLAYING
 from .policy import Denied
 from .radio_sentences import RadioOrder, key, meant, radio_order
 from .refusal import Refusal
@@ -93,6 +95,7 @@ class Radio:
         self.loading: asyncio.Task | None = None
         self.on: dict[str, str] = {}                    # device -> station that shall be heard, empty for something else
         self.chosen: dict[str, Station] = {}
+        self.elsewhere: dict[str, str] = {}             # device -> other player on which its radio has been started
         self.tasks: dict[str, asyncio.Task] = {}
         self.restarts: dict[str, list[float]] = {}
         self.silent: dict[str, float] = {}              # device -> since when nothing is heard although it shall be on
@@ -176,7 +179,18 @@ class Radio:
         stations = self.of(pod)
         return f"{stations.index(station) + 1}|{len(stations)}|{shown}|{station.name}"
 
+    def output(self, pod: str) -> str:
+        """"state|volume|name" of the other player, see radio.h of the firmware: 0 is off, 1 begins, 2 plays."""
+        player = self.other(pod)
+        if not (state := self.c.hass.states.get(player or "")):
+            return ""
+        level = state.attributes.get("volume_level")
+        volume = round(level * 100) if isinstance(level, (int, float)) else 0
+        return f"{0 if pod not in self.on else 2 if state.state == 'playing' else 1}|{volume}|{clean(plain(state.name), NAME_LENGTH)}"
+
     async def show(self, pod: str) -> None:
+        if self.m.offers(pod, "text", RADIO_OUTPUT_NAME):
+            await self.m.sync_text(pod, RADIO_OUTPUT_NAME, self.output(pod))
         if self.stations is not None or self.problem:
             await self.m.sync_text(pod, RADIO_NAME, self.text(pod))
 
@@ -189,6 +203,8 @@ class Radio:
                 self.silent.pop(pod, None)
             elif self.clock() - self.silent.setdefault(pod, self.clock()) >= LOST:
                 self.forget(pod)                        # the device was restarted, for example
+            if pod in self.elsewhere and self.alarmed(pod):
+                await self.silence(pod)                 # an alarm ends the radio, as on the device itself
             await self.m.sync_text(pod, RADIO_TERMS_NAME, ",".join(clean(term, TERM_LENGTH) for term in self.terms)[:255])
             await self.show(pod)
 
@@ -199,36 +215,73 @@ class Radio:
 
     # Playing
 
-    def player(self, pod: str) -> str | None:
+    def own(self, pod: str) -> str | None:
+        """Player "Radio" of the device."""
         from .coordinator import pod_entity
         return pod_entity(self.c.hass, pod, "media_player", RADIO_PLAYER)
 
+    def other(self, pod: str) -> str | None:
+        """Player that is used instead; one that has begun stays until the radio is switched off."""
+        return self.elsewhere.get(pod) or (None if pod in self.on else self.m.output.player(pod))
+
+    def player(self, pod: str) -> str | None:
+        return self.other(pod) or self.own(pod)
+
     def playing(self, pod: str) -> bool:
+        if other := self.elsewhere.get(pod):
+            state = self.c.hass.states.get(other)
+            return state is not None and state.state in PLAYING
         return self.m.state(pod, "media_player", RADIO_PLAYER) == "playing"
+
+    def alarmed(self, pod: str) -> bool:
+        """An alarm clock rings, or there is a house alert. A device that is offline tells neither."""
+        from .management import ALARM_STATUS, ALERT
+        return (self.m.state(pod, "sensor", ALARM_STATUS) in ("Ringing", "Remote")
+                or self.m.state(pod, "select", ALERT) in ("Gelb", "Rot"))
+
+    async def call(self, player: str, service: str, **data) -> None:
+        async with asyncio.timeout(PLAY_TIMEOUT):
+            await self.c.hass.services.async_call("media_player", service, {"entity_id": player, **data}, blocking=True)
 
     async def play(self, pod: str, station: Station) -> None:
         """Start a station; the errors are left to the caller."""
         self.c.verify_origin(pod)
-        if not (player := self.player(pod)) or self.m.state(pod, "media_player", RADIO_PLAYER) == "unavailable":
+        # What plays on the device itself goes on there.
+        if other := self.elsewhere.get(pod) or (None if self.playing(pod) else self.m.output.player(pod)):
+            self.elsewhere[pod] = other
+        player = other or self.own(pod)
+        if not player or not other and self.m.state(pod, "media_player", RADIO_PLAYER) == "unavailable":
             raise Denied("unavailable")
         self.chosen[pod], self.on[pod] = station, station.id
         await self.show(pod)
         try:
-            async with asyncio.timeout(PLAY_TIMEOUT):
-                await self.c.hass.services.async_call("media_player", "play_media", {
-                    "entity_id": player, "media_content_id": station.id, "media_content_type": "music"}, blocking=True)
+            await self.call(player, "play_media", media_content_id=station.id, media_content_type="music")
         except (HomeAssistantError, TimeoutError):
             if self.on.get(pod) == station.id:
                 del self.on[pod]
+                self.elsewhere.pop(pod, None)
             raise
 
     async def stop(self, pod: str) -> None:
+        other = self.elsewhere.get(pod)
         self.forget(pod)
-        await self.m.set_pod_entity(pod, "media_player", RADIO_PLAYER, "media_stop")
+        if other:
+            await self.call(other, "media_stop")
+            await self.show(pod)
+        else:
+            await self.m.set_pod_entity(pod, "media_player", RADIO_PLAYER, "media_stop")
+
+    async def silence(self, pod: str) -> None:
+        """Stop without anybody waiting for it."""
+        try:
+            await self.stop(pod)
+        except (Denied, HomeAssistantError, TimeoutError) as err:
+            _LOGGER.warning("The radio could not be stopped: %s", type(err).__name__)
 
     def forget(self, pod: str) -> None:
         """The radio shall be silent; nothing that is planned starts it again."""
         self.on.pop(pod, None)
+        self.elsewhere.pop(pod, None)
         self.restarts.pop(pod, None)
         if task := self.tasks.pop(pod, None):
             task.cancel()
@@ -267,7 +320,13 @@ class Radio:
         except Denied:
             return
         if request == "stop":
-            self.forget(pod)
+            # The device has already silenced its own player.
+            if pod in self.elsewhere:
+                await self.silence(pod)
+            else:
+                self.forget(pod)
+        elif request in ("louder", "quieter"):
+            await self.adjust(pod, 1 if request == "louder" else -1)
         elif request == "ended":
             self.ended(pod)
         elif request == "play":
@@ -277,6 +336,16 @@ class Radio:
                 self.plan(pod, station, 0)
         else:
             await self.turn(pod, 1 if request == "next" else -1)
+
+    async def adjust(self, pod: str, step: int) -> None:
+        """Volume of the other player; a device changes its own one itself."""
+        if not self.other(pod):
+            return
+        try:
+            await self.volume(pod, RadioOrder("change volume", value=step))
+        except (Denied, HomeAssistantError, TimeoutError) as err:
+            _LOGGER.warning("The volume of the radio could not be changed: %s", type(err).__name__)
+        await self.show(pod)
 
     def ended(self, pod: str) -> None:
         """Start a station again that has broken off, for example because Home Assistant converted another sound."""
@@ -298,12 +367,18 @@ class Radio:
         service, data = event.data.get("service"), event.data.get("service_data") or {}
         if event.data.get("domain") != "media_player" or service not in {"media_stop", "play_media"}:
             return
-        players = {player: pod for pod in self.c.options.get("pods", {}) if (player := self.player(pod))}
-        if not players:
+        players = {player: pod for pod in self.c.options.get("pods", {}) if (player := self.own(pod))}
+        others = set(self.elsewhere.values())
+        if not players and not others:
             return
         found = async_extract_referenced_entity_ids(self.c.hass, TargetSelection(data))
         everything = data.get("entity_id") in (ENTITY_MATCH_ALL, [ENTITY_MATCH_ALL])
         targets = players.keys() if everything else found.referenced | found.indirectly_referenced
+        for pod in [pod for pod, player in self.elsewhere.items() if player in targets]:
+            # Something else is played there now; an announcement only interrupts.
+            if service != "play_media" or self.on.get(pod) != data.get("media_content_id") and not data.get("announce"):
+                self.forget(pod)
+                self.c.hass.async_create_task(self.show(pod))
         for player in targets & players.keys():
             pod, content = players[player], data.get("media_content_id")
             if service != "play_media":
@@ -393,5 +468,8 @@ class Radio:
         wanted = max(0.0, min(1.0, order.value / 100 if order.operation == "set volume" else level + order.value * STEP))
         if order.operation == "change volume" and abs(wanted - level) < 0.01:
             return Refusal(f"{'Lauter' if order.value > 0 else 'Leiser'} geht das Radio nicht.", "GRENZE ERREICHT")
-        await self.m.set_pod_entity(pod, "media_player", RADIO_PLAYER, "volume_set", volume_level=round(wanted, 2))
+        if other := self.other(pod):
+            await self.call(other, "volume_set", volume_level=round(wanted, 2))
+        else:
+            await self.m.set_pod_entity(pod, "media_player", RADIO_PLAYER, "volume_set", volume_level=round(wanted, 2))
         return CONFIRMED

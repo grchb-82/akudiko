@@ -1,29 +1,23 @@
-# DODENA AKUDIKO 0.7.11
+# DODENA AKUDIKO 0.7.12
 
 ## Fixed
-- While one AKUDIKO learns the doorbell, the others no longer count the ringing as too often and no longer show "PAUSIERT".
+- An AKUDIKO in private mode no longer counts as a listener for the doorbell. If two AKUDIKOs had to hear a ringing, it could be missed.
+- The voice log now says why a spoken authorization code was refused, for example because the first name does not belong to the closest beacon. It never contains anything that was said.
 
 ## New
-- **Learn the doorbell once.** An AKUDIKO that has learnt the doorbell hands its pattern to all others. The page "Klingel anlernen" shows "VERTEILT" or "EIGENES MUSTER". An AKUDIKO that learns the doorbell itself always uses its own pattern, which can be deleted on the same page.
-- **Who listens, who reports.** The options "Haustürklingel: Zuhören und Melden" say which AKUDIKOs listen for the doorbell and which show the picture and play the sound. The page also lists the last ringings and the AKUDIKOs that have heard them.
-- **Fewer false alarms.** Choose how many AKUDIKOs have to hear a ringing: one, two or more, or "Automatisch", where one is enough if it has no doubt. Somebody who rings again within a minute is always reported.
-- **"FALSCH" below the picture.** If it was not the doorbell, touch "FALSCH" or say "Das war nicht die Klingel". The AKUDIKOs that were mistaken keep the sound as a counterexample, up to eight each. A sound that is too much like the doorbell is not kept, and the display says "ZU ÄHNLICH".
-- **Quiet time for the doorbell.** For a chosen period, each AKUDIKO shows nothing, only the picture, or the picture with a quieter sound. A higher number of AKUDIKOs can be required for this time.
-- **Briefing of the day.** "Tagesbriefing" or "Was steht heute an?" tells the date, weather and warnings, appointments, duties and due tasks, the next connection, and for children their learning time and open tasks. Contents and calendars are set per person. What is personal is told only if the beacon of this person is the closest one.
-- **By itself in the morning.** If switched on, the briefing starts once a day after the alarm clock was switched off, or when the beacon of the person moves. It does not start by itself in night mode.
-- **Bottlenecks first.** Overlapping appointments, too little time for the way, a cancelled connection, an exam tomorrow with open tasks and similar are named at the beginning, three at most.
-- **Cancelled lessons.** AKUDIKO finds the integration behind the timetable that is set in MATHEMARCH and reads cancelled lessons from WebUntis and Schulmanager Online, or from the title of the event. Children hear every cancelled lesson, parents a later beginning or an earlier end. "Fällt heute was aus?" asks for it directly.
+- **Walls for the location.** Enter walls, doors and chimneys under "Wände, Türen und Kamine als Liste" or with the action `dodena_akudiko.set_plan`. AKUDIKO then knows what weakens a beacon on its way to every anchor. This helps most in corridors and in small rooms next to large ones. Brick, drywall, concrete, windows, doors and chimneys have usual values; every wall can have its own.
+- **Tiled rooms.** A room can have the value `tiles`, 1 for tiles up to the ceiling and 0.5 for half of the height.
+- **Doorbell per AKUDIKO.** Tick picture, quiet sound and loud sound for each AKUDIKO, in any combination, and separately for the quiet time.
+- **Doorbell in night mode.** An AKUDIKO in night mode reports a ringing as chosen for the quiet time, at any hour. The picture is red and dimmed, and a dark display becomes dark again. Without a quiet time it stays silent.
+- **Another loudspeaker.** "Ausgabe über" in the options of an AKUDIKO names a media player of Home Assistant for answers, the briefing and the radio. Tones, questions, alarm clock, alarms, doorbell, calls, reminders and messages stay on the device. If the player cannot be reached, the AKUDIKO speaks itself. The page "Radio" shows the name of the player and controls it.
+- **Zoom into the cube.** A tap on the rotating cube shows only the part of the house with the beacon and the anchors that receive it.
 
 ## Changed
-- The doorbell is compared by spectrum, course of the loudness and rhythm. All five ringings decide how much deviation is usual.
-- The event "AKUDIKO Klingel" has the additional type `unsure` for a sound that was only similar.
-- "Was steht heute an?" starts the briefing. All other questions about appointments are answered from the calendar.
-
-## Removed
-- The switch "AKUDIKO Klingel erkennen". The options of the integration replace it.
+- The rotating cube shows the floor of every deck. The name of the person stands only at its position.
+- The choice "Muster für die anderen" shows "Automatisch (zuerst angelernt)" instead of a dash.
 
 ## Upgrade notes
 1. Update the integration and restart Home Assistant.
 2. Install the firmware on every AKUDIKO.
-3. A doorbell that was learnt before keeps working and is handed to the others. Learn it again once to compare the course of the loudness and the rhythm as well.
-4. Delete the switch "AKUDIKO Klingel erkennen" in Home Assistant if it is still listed there.
+3. The choices for the doorbell are taken over. What was chosen for the quiet time now also applies in night mode.
+4. Without walls in the options, beacons are located by distance and ceilings only.

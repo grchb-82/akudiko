@@ -114,7 +114,7 @@ class AkudikoAgent(conversation.ConversationEntity):
         answer = await self.own_answer(user_input)
         if answer is None:
             if self.model:
-                with HeldAnswer(chat_log) as held:
+                with HeldAnswer(chat_log, management.output.player(pod) is not None) as held:
                     result = await self.model_answer(user_input)
                     held.release(result.response.speech.get("plain", {}).get("speech"))
                 return result
@@ -144,10 +144,10 @@ class AkudikoAgent(conversation.ConversationEntity):
                         f"Antwort von AKUDIKO ohne Sprachmodell: {note!r}{f' ({notice})' if notice else ''}")
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=user_input.agent_id, content=note))
-        response = intent.IntentResponse(language=user_input.language)
-        response.async_set_speech(answer)
+        response, expects = intent.IntentResponse(language=user_input.language), self.expects_answer(pod, answer)
+        response.async_set_speech(await management.output.instead(pod, answer, expects))
         return conversation.ConversationResult(response=response, conversation_id=chat_log.conversation_id,
-                                               continue_conversation=self.expects_answer(pod, answer))
+                                               continue_conversation=expects)
 
     async def model_answer(self, user_input: conversation.ConversationInput) -> conversation.ConversationResult:
         """Answer of the language model, corrected by what really happened."""
@@ -203,6 +203,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         management.recent.end(pod, not private and speech != REQUIRED)
         voice_log.write(self.coordinator, pod, f"Antwort des Sprachmodells: {HIDDEN if private else repr(speech)}"
                                                f"{f' ({notice})' if notice else ''}")
+        if (spoken := await management.output.instead(pod, speech, result.continue_conversation)) != speech:
+            result.response.async_set_speech(spoken)
         return result
 
     def expects_answer(self, pod: str | None, speech: str | None) -> bool:

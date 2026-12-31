@@ -1,12 +1,10 @@
-# feat: briefing of the day, doorbell heard and reported by chosen AKUDIKOs
+# feat: locate through walls, doorbell per AKUDIKO, another loudspeaker for the voice
 
-- Fix: AKUDIKOs that know the doorbell no longer change to "PAUSIERT" while another one learns it
-- Hand the pattern of the doorbell from one AKUDIKO to all others; an own pattern keeps priority
-- Choose in the options which AKUDIKOs listen and which report, instead of a switch on every device
-- Report a ringing only if enough AKUDIKOs have heard it, with an automatic choice for unsure ones
-- Add a quiet time for the doorbell, with only the picture or a quieter sound per AKUDIKO
-- Compare the course of the loudness and the rhythm in addition to the spectrum
-- Keep sounds that were taken for the doorbell by mistake as counterexamples, by touch or by voice
-- Tell what matters today with "Tagesbriefing", or by itself in the morning
-- Name bottlenecks of the day first, and only if there are any
-- Recognise cancelled lessons from WebUntis, Schulmanager Online or the title of an event
+- Fix: AKUDIKOs in private mode no longer count as listeners for the doorbell
+- Fix: the voice log names the reason why a spoken authorization code was refused
+- Count walls, doors, chimneys and tiled rooms when a beacon is located
+- Enter them as a list in the options or with the action `set_plan`
+- Choose picture, quiet and loud sound per AKUDIKO for the doorbell, by day and in the quiet time
+- Let AKUDIKOs in night mode report the doorbell as chosen for the quiet time
+- Give answers, briefing and radio to another media player, chosen per AKUDIKO
+- Show all decks in the rotating cube and zoom in on the beacon and its anchors with a tap

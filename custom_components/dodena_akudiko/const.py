@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.11"  # as in manifest.json
+VERSION = "0.7.12"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -31,6 +31,7 @@ TASKS_NAME = "AKUDIKO Lernaufgaben {}"      # one for each child, from 1
 CALENDAR_NAME = "AKUDIKO Kalender {}"        # one for each day, 1 is today
 REMINDER_NAME = "AKUDIKO Erinnerung"
 NIGHT_NAME = "Night Mode"
+PRIVATE_NAME = "Private Mode"
 GREETING_NAME = "AKUDIKO Begruessung"
 GREETING_OPEN_NAME = "AKUDIKO Begruessung offen"
 SCREEN_NAME = "AKUDIKO Bildschirm"
@@ -43,6 +44,7 @@ SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Warnungen",
 DENIED = "AKUDIKO_DENIED"
 UNCLEAR = "AKUDIKO_UNCLEAR"                 # only from the language model, never sent to a device
 CONFIRMED = "AKUDIKO_OK"
+ELSEWHERE = "AKUDIKO_ELSEWHERE"             # another player gives the answer, see output.py
 AGENT_OPTION = "conversation_agent"
 VOICE_LOG_OPTION = "voice_log"
 ANNOUNCE_OPTION = "announce_from"
@@ -88,7 +90,9 @@ RADIO_NAME = "AKUDIKO Radio"
 RADIO_TERMS_NAME = "AKUDIKO Radio Begriffe"
 RADIO_CHOICE_NAME = "AKUDIKO Radio Auswahl"
 RADIO_KEYS_NAME = "AKUDIKO Radio Taste"
-RADIO_KEYS = frozenset({"play", "stop", "next", "previous", "ended"})
+RADIO_OUTPUT_NAME = "AKUDIKO Radio Ausgabe"      # what another player does, see output.py
+RADIO_KEYS = frozenset({"play", "stop", "next", "previous", "ended", "louder", "quieter"})
+OUTPUT_OPTION = "output"                   # of a device: player that takes over answers and the radio
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts, locks, alarm panels,
 # groups, device/area targets, configuration or administrative APIs.
