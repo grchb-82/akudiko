@@ -1,18 +1,22 @@
 #pragma once
 #include <new>
+#include "doorbell_memory.h"
 #include "doorbell_sound.h"
 #include "doorbell_tone.h"
 #include "transfer.h"
 
 // The doorbell: page "Klingel anlernen" of the settings, and the picture of the camera when it
-// rings. Recognition is in doorbell_sound.h, the sound in doorbell_tone.h; drawing and network are elsewhere.
+// rings. Recognition is in doorbell_sound.h, what is learnt in doorbell_memory.h, the sound in
+// doorbell_tone.h; drawing and network are elsewhere.
 namespace akudiko_doorbell {
 
-// Needs 35 KB in the external memory, but only if the doorbell is used.
+// Needs 70 KB in the external memory.
 struct Hearing {
   Ear ear;
-  Listener listener;
-  Learner learner;
+  Course course;
+  Listener listener{course};
+  Learner learner{course};
+  Memory memory{listener};
 };
 inline Hearing *hearing{nullptr};
 inline bool prepare() {
@@ -26,8 +30,27 @@ inline bool prepare() {
   return hearing != nullptr;
 }
 
+// While another device learns the doorbell, nobody shall react to it, nor count it as too often.
+class Silence {
+ public:
+  void begin(uint32_t duration, uint32_t now) {
+    begun_ = now;
+    duration_ = std::min<uint32_t>(duration, 600000);
+  }
+  bool active(uint32_t now) {
+    if (duration_ > 0 && now - begun_ >= duration_) duration_ = 0;
+    return duration_ > 0;
+  }
+
+ private:
+  uint32_t begun_{0}, duration_{0};
+};
+inline Silence silence;
+
 // ---- Learning ------------------------------------------------------------------------
 enum class Phase { closed, start, listen, offer, sending, finished, failed };
+// Parts of the first view; a tap on the middle shows the next one that has something to say.
+enum class Part { doorbell, own_pattern, mistakes };
 
 class Session {
  public:
@@ -50,7 +73,19 @@ class Session {
   bool stored() const { return stored_; }
   bool refused() const { return refused_; }
 
-  void open() { phase_ = Phase::start; }
+  void open() {
+    phase_ = Phase::start;
+    part_ = Part::doorbell;
+  }
+  Part part() const { return part_; }
+  void next_part(const Memory *memory, int mistakes) {
+    if (phase_ != Phase::start) return;
+    const bool own = memory != nullptr && memory->has_own();
+    if (part_ == Part::doorbell && own) part_ = Part::own_pattern;
+    else if (part_ != Part::mistakes && mistakes > 0) part_ = Part::mistakes;
+    else part_ = Part::doorbell;
+  }
+  void first_part() { part_ = Part::doorbell; }
   void close() {
     captured.release();
     phase_ = Phase::closed;
@@ -131,6 +166,7 @@ class Session {
   }
 
   Phase phase_{Phase::closed};
+  Part part_{Part::doorbell};
   uint32_t started_{0};
   int found_{0}, heard_{0}, shown_{0};
   bool matched_{false}, invited_{false}, begun_{false}, stored_{false}, refused_{false};
@@ -256,5 +292,43 @@ class Visitor {
   int width_{0}, height_{0};      // of the whole picture, 0 with a section
 };
 inline Visitor visitor;
-inline akudiko_transfer::Target target, recording_target;
+
+// Somebody says that it was not the doorbell. The devices that have reported it keep the sound as
+// a counterexample, and the integration passes on their answer.
+class Objection {
+ public:
+  bool shown() const { return shown_; }
+  // "k": kept, "a": too much like the doorbell, "n": nobody has heard anything; 0 until there is an answer.
+  char answer() const { return answer_; }
+  void ask(uint32_t now) {
+    shown_ = true;
+    answer_ = 0;
+    until_ = now + 6000;
+  }
+  void answered(char answer, uint32_t now) {
+    if (!shown_) return;
+    answer_ = answer;
+    until_ = now + 3000;
+  }
+  void close() { shown_ = false; }
+  // True if the display changes.
+  bool tick(uint32_t now) {
+    const char before = drawn_;
+    if (shown_ && int32_t(now - until_) >= 0) {
+      // Without an answer nothing has been kept.
+      if (answer_ != 0) shown_ = false;
+      else answered('n', now);
+    }
+    drawn_ = !shown_ ? 0 : answer_ ? answer_ : '?';
+    return drawn_ != before;
+  }
+
+ private:
+  bool shown_{false};
+  char answer_{0}, drawn_{0};
+  uint32_t until_{0};
+};
+inline Objection objection;
+inline Courier courier;
+inline akudiko_transfer::Target target, recording_target, pattern_target;
 }  // namespace akudiko_doorbell

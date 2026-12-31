@@ -13,10 +13,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
 from .const import (
-    BATTLE_KEYS, BATTLE_KEYS_NAME, BEACON_LIST_NAME, BUSY_TIMEOUT, CAMERA_SCREEN, CAMERA_TARGET_NAME, CAMERA_VIEW_NAME, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME,
+    BATTLE_KEYS, BATTLE_KEYS_NAME, BEACON_LIST_NAME, BUSY_TIMEOUT, CAMERA_SCREEN, CAMERA_TARGET_NAME, CAMERA_VIEW_NAME, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME, DOORBELL_STATE_NAME,
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, SECURED_COVERS, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
     LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, RADIO_KEYS, RADIO_KEYS_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
 )
+from .alarms import STATUS_NAME as ALARM_STATUS
 from .device_actions import action
 from .dodena.values import duration, plain, readable
 from .light_settings import LightSetting
@@ -35,8 +36,8 @@ TIMES = frozenset({"timestamp", "date"})    # Home Assistant keeps them in UTC; 
 ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
 # Events of a device that are handled, with their types
 EVENTS = {
-    REQUEST_NAME: CLIMATE_REQUESTS, ALARM_REQUEST_NAME: {"ring"}, DOORBELL_NAME: {"ring", "test"},
-    TRAINING_NAME: {"begin", "end", "compare", "phone", "doorbell", "doorbell_end", "doorbell_record"},
+    REQUEST_NAME: CLIMATE_REQUESTS, ALARM_REQUEST_NAME: {"ring"}, DOORBELL_NAME: {"ring", "unsure", "test"},
+    TRAINING_NAME: {"begin", "end", "compare", "phone", "doorbell", "doorbell_end", "doorbell_record", "doorbell_wrong"},
     BATTLE_KEYS_NAME: BATTLE_KEYS, RADIO_KEYS_NAME: RADIO_KEYS,
 }
 # Why no lamp of a room was changed
@@ -653,6 +654,12 @@ class Coordinator:
         if new.domain == "sensor" and original_name == CAMERA_VIEW_NAME:
             self.hass.async_create_task(self.management.cameras.changed(pod_id))
             return
+        if new.domain == "sensor" and original_name == ALARM_STATUS:
+            self.hass.async_create_task(self.management.briefing.alarm_changed(pod_id, old.state, new.state))
+            return
+        if new.domain == "sensor" and original_name == DOORBELL_STATE_NAME:
+            self.hass.async_create_task(self.management.doorbell.update())
+            return
         beacon_request = original_name == ALARM_REQUEST_NAME
         training_request = original_name == TRAINING_NAME
         if new.domain != "event" or original_name not in EVENTS or old.state == new.state:
@@ -679,7 +686,7 @@ class Coordinator:
         if beacon_request:
             self.hass.async_create_task(self.management.route_alarm(pod_id, stamp))
         elif original_name == DOORBELL_NAME:
-            self.hass.async_create_task(self.management.doorbell.ring(pod_id, event_type == "test"))
+            self.hass.async_create_task(self.management.doorbell.ring(pod_id, event_type == "test", event_type == "ring"))
         elif original_name == BATTLE_KEYS_NAME:
             self.hass.async_create_task(self.management.battles.touched(pod_id, event_type))
         elif original_name == RADIO_KEYS_NAME:
@@ -691,7 +698,9 @@ class Coordinator:
         elif training_request and event_type == "doorbell_record":
             self.hass.async_create_task(self.management.doorbell.record(pod_id))
         elif training_request and event_type in ("doorbell", "doorbell_end"):
-            self.management.doorbell.learn(pod_id, event_type == "doorbell")
+            self.hass.async_create_task(self.management.doorbell.learn(pod_id, event_type == "doorbell"))
+        elif training_request and event_type == "doorbell_wrong":
+            self.hass.async_create_task(self.management.doorbell.objected(pod_id))
         elif training_request:
             self.management.filter_comparison.end(pod_id)
             self.hass.async_create_task(self.management.wake_word.training(pod_id, event_type == "begin"))

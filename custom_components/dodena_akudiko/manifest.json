@@ -1,7 +1,7 @@
 {
   "domain": "dodena_akudiko",
   "name": "DODENA AKUDIKO",
-  "version": "0.7.10",
+  "version": "0.7.11",
   "config_flow": true,
   "dependencies": [
     "conversation",

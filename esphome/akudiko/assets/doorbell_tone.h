@@ -152,17 +152,19 @@ class Chime {
   static constexpr uint32_t moment = 600;   // ms in which this device may still hear the doorbell itself
   static constexpr uint32_t latest = 4000;  // afterwards the sound would only confuse
 
-  // "seconds,camera,whole,size,pause" from the integration; without the last two there is no sound.
+  // "seconds,camera,whole,size,pause,share" from the integration; without "pause" there is no sound.
   // Size 0 is the ring tone of a call. During the pause nobody listens for the doorbell, because
-  // the sound of one device would be the doorbell for another one.
+  // the sound of one device would be the doorbell for another one. "share" is the part of the
+  // usual volume in percent.
   void ring(const std::string &info, bool audible, uint32_t now) {
-    int size = -1, pause = 0;
-    if (std::sscanf(info.c_str(), "%*d,%*d,%*d,%d,%d", &size, &pause) != 2) return;
+    int size = -1, pause = 0, share = 100;
+    if (std::sscanf(info.c_str(), "%*d,%*d,%*d,%d,%d,%d", &size, &pause, &share) < 2) return;
     pause_begins_ = now + moment;
     pause_ms_ = uint32_t(std::clamp(pause, 0, 60000));
     if (!audible || size < 0 || size_t(size) > tone_header + (tone_longest + tone_rest) * 2 || step_ != Step::idle ||
         (heard_ && now - heard_at_ < 5000)) return;
     wanted_ = size_t(size);
+    share_ = std::clamp(share, 0, 100) / 100.0f;
     times_ = 2;
     begun_ = now;
     set(Step::wait, now);
@@ -178,6 +180,7 @@ class Chime {
   bool listen(const uint8_t *data, size_t size, uint32_t now) {
     if (step_ != Step::idle || !store(data, size)) return false;
     times_ = 1;
+    share_ = 1.0f;
     wanted_ = 0;
     begun_ = now;
     set(Step::start, now);
@@ -193,6 +196,7 @@ class Chime {
   const uint8_t *data() { return sound_.data(); }
   size_t size() const { return sound_.size(); }
   int times() const { return times_; }
+  float share() const { return share_; }
 
   // Hardware: allowed(), request(size) starts fetching the sound, answer() returns 0 while busy, 1 with
   // the sound at received(), otherwise -1, release(), play() returns false if the speaker is taken by
@@ -251,6 +255,7 @@ class Chime {
   akudiko_transfer::Buffer sound_;
   size_t wanted_{0};
   int times_{0};
+  float share_{1.0f};
   uint32_t begun_{0}, quiet_since_{0}, heard_at_{0}, pause_begins_{0}, pause_ms_{0};
   bool heard_{false};
 };

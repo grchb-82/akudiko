@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.10**
-- Home Assistant custom integration: **0.7.10**
+- ESPHome desktop firmware: **0.7.11**
+- Home Assistant custom integration: **0.7.11**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -315,13 +315,14 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.10
+### Auf 0.7.11
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
 2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB.
-5. **Haustürklingel:** Ist sie angelernt, spielen die anderen AKUDIKOs nach dem Update von selbst den Anrufton. Für eine Aufnahme als Klingelton neu anlernen, siehe Abschnitt 18. Wurde sie vor 0.7.6 angelernt, ist das in jedem Fall nötig, der alte Klang gilt nicht mehr.
+5. **Haustürklingel:** Ein angelernter Klang gilt weiter. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
+6. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
 
 AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu (Abschnitt 6, „Rückfragen“). Der Schalter „AKUDIKO Unterhaltung“ entfällt.
 
@@ -1029,7 +1030,8 @@ In den Optionen **Familienkalender** die Kalender auswählen, die jeder hören u
 
 | Gesagt | Wirkung |
 |---|---|
-| „Was steht heute an?“, „Welche Termine haben wir nächste Woche?“ | Liest die Termine vor |
+| „Was steht morgen an?“, „Welche Termine haben wir nächste Woche?“ | Liest die Termine vor |
+| „Was steht heute an?“ | Startet das Tagesbriefing (Abschnitt 24) |
 | „Wann kommt der Restmüll?“, „Wann ist Lukas nächster Zahnarzttermin?“ | Sucht in Titel und Ort und nennt den nächsten passenden Termin der kommenden 90 Tage |
 | „Was habe ich morgen vor?“ | Mit den eigenen Kalendern, nach dem Autorisierungscode |
 | „Trag am Dienstag um 14:30 Uhr Zahnarzt ein“ | Bereitet einen Termin vor und fragt nach |
@@ -1094,29 +1096,57 @@ Home Assistant öffnet für die Übertragung kurzzeitig einen zufälligen TCP-Po
 
 ## 18. Haustürklingel
 
-Ein AKUDIKO kann den Klang der Haustürklingel lernen. Hört er sie, zeigen alle AKUDIKOs das Bild einer Kamera aus Home Assistant, und die anderen spielen einen Klingelton. Die Klingel selbst muss nicht in Home Assistant sein.
+Ein AKUDIKO kann den Klang der Haustürklingel lernen und gibt ihn an die anderen weiter. Hört einer die Klingel, zeigen die AKUDIKOs das Bild einer Kamera aus Home Assistant, und wer sie nicht selbst gehört hat, spielt einen Klingelton. Die Klingel selbst muss nicht in Home Assistant sein.
 
 ### Einrichten
 
-1. In den AKUDIKO-Optionen **Haustürklingel** öffnen, Kamera und Anzeigedauer (10 bis 120 Sekunden) wählen.
+1. In den AKUDIKO-Optionen **Haustürklingel: Kamera und Ton** öffnen, Kamera und Anzeigedauer (10 bis 120 Sekunden) wählen.
 2. An einem AKUDIKO, der die Klingel gut hört, **Über → MENÜ → KLINGEL ANLERNEN → ÄNDERN** öffnen und **START** antippen.
 3. Fünfmal klingeln, jeweils mit einer Pause von ein paar Sekunden. Zwischen zwei Klingelzeichen sind zwei Minuten Zeit. Stimmen oder die Tür dazwischen stören nicht: Es zählt, was sich fünfmal gleich wiederholt und keinem anderen Geräusch ähnelt.
    Zeigt das Display nach dem Klingeln **KLANG WAR ANDERS**, ohne dass der Zähler steigt, ist die Klingel dort zu leise. Dann einen näheren AKUDIKO nehmen.
 4. AKUDIKO fragt **NEUER TON?** und bietet die Aufnahme als Klingelton an: **HÖREN** spielt sie, **JA** nimmt sie für alle AKUDIKOs, **NEIN** lässt den bisherigen Ton.
 5. Bei der Anzeige **GELERNT** zur Probe noch einmal klingeln.
 
-Während ein AKUDIKO lernt, reagieren die anderen nicht auf die Klingel.
+Einmal anlernen genügt: Die anderen bekommen das Muster nach wenigen Sekunden und zeigen auf derselben Seite **VERTEILT**. Klingt die Klingel in einem Raum ganz anders oder wird sie dort überhört, den Klang an diesem AKUDIKO zusätzlich anlernen. Er zeigt dann **EIGENES MUSTER** und nutzt immer sein eigenes. Während ein AKUDIKO lernt, hören die anderen nicht auf die Klingel.
 
-Sind mehrere AKUDIKOs in Hörweite, den Klang an zweien anlernen. Es genügt, wenn ihn einer erkennt.
-
-**BILD** auf derselben Seite zeigt das Kamerabild nur an diesem AKUDIKO, ohne dass jemand klingelt.
+**BILD** auf derselben Seite zeigt das Kamerabild nur an diesem AKUDIKO, ohne dass jemand klingelt. Antippen der Mitte blättert weiter, sofern es etwas zu zeigen gibt: zum eigenen Muster und zu den Gegenbeispielen, beide mit **LÖSCHEN**.
 
 - **Ganzes Bild:** Zuerst erscheint das ganze Bild in seinem eigenen Format, bei 16:9 über die volle Breite. Nur die vier Ecken liegen außerhalb des runden Displays.
 - **Ausschnitt:** Antippen zeigt einen quadratischen Teil des Bilds auf dem ganzen Display, noch einmal Antippen wieder das ganze Bild. Lage und Vergrößerung des Ausschnitts stehen in den Optionen.
 
+### Zuhören und Melden
+
+In den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**:
+
+| Einstellung | Bedeutung |
+|---|---|
+| Auf die Klingel hören | AKUDIKOs, die mithören; Vorgabe sind alle |
+| Klingeln melden | AKUDIKOs, die Bild und Ton bringen; Vorgabe sind alle |
+| Muster für die anderen | Wessen Muster verteilt wird, wenn mehrere die Klingel gelernt haben; „–“ ist das erste |
+| Melden, wenn gehört von mindestens | **1 AKUDIKO** (Vorgabe), **Automatisch** oder **2** und mehr |
+| Ruhezeit | Zeitraum, in dem nur die ausgewählten AKUDIKOs melden: nur Bild, oder Bild und leiserer Ton (40 % der eingestellten Lautstärke) |
+| Ruhezeit: melden, wenn gehört von mindestens | Eigener Wert für diese Zeit, Vorgabe 2 |
+
+- **Automatisch:** Ist ein AKUDIKO sicher, genügt er. Klang es nur ähnlich, muss ein zweiter die Klingel innerhalb von zwei Sekunden auch gehört haben.
+- Es zählen nur AKUDIKOs, die gerade zuhören können. Sind es weniger als verlangt, genügen diese.
+- Wer **innerhalb einer Minute noch einmal klingelt**, wird immer gemeldet.
+- Die Seite zeigt je AKUDIKO, was er kennt, und die letzten fünf Klingelzeichen mit den AKUDIKOs, die sie gehört haben. Daran lässt sich ablesen, welcher Wert passt.
+
+### Fehlalarme
+
+Kam die Meldung von einem anderen Geräusch, z. B. aus dem Fernseher, unter dem Bild **FALSCH** antippen oder nach dem Aktivierungswort „Das war nicht die Klingel“ sagen. Das geht an jedem AKUDIKO, bis fünf Minuten danach. Home Assistant weiß, wer das Geräusch für die Klingel gehalten hat; nur diese AKUDIKOs merken es sich als Gegenbeispiel.
+
+| Anzeige | Bedeutung |
+|---|---|
+| GEMERKT | Dieses Geräusch löst nicht mehr aus |
+| ZU ÄHNLICH | Es klingt wie die Klingel selbst und wird nicht gemerkt, sonst bliebe die echte Klingel stumm |
+| NICHTS GEHÖRT | Es gab in den letzten fünf Minuten keine Meldung |
+
+Jeder AKUDIKO merkt sich höchstens acht Gegenbeispiele, das älteste fällt heraus. Beim neuen Anlernen bleiben sie erhalten, außer sie gleichen dem neuen Klang. Klingen Klingel und Fernseher gleich, hilft **2** oder mehr unter „Melden, wenn gehört von mindestens“.
+
 ### Klingelton
 
-Jeder AKUDIKO, der die Klingel nicht selbst gehört hat, spielt sofort zweimal einen Ton. Welcher das ist, steht in den AKUDIKO-Optionen unter **Haustürklingel**:
+Jeder AKUDIKO, der die Klingel nicht selbst gehört hat, spielt sofort zweimal einen Ton. Welcher das ist, steht in den AKUDIKO-Optionen unter **Haustürklingel: Kamera und Ton**:
 
 | Klingelton | Bedeutung |
 |---|---|
@@ -1135,21 +1165,21 @@ Jeder AKUDIKO, der die Klingel nicht selbst gehört hat, spielt sofort zweimal e
 - Das Bild wird bis zu viermal je Sekunde erneuert, je nach Kamera und WLAN auch seltener. **OK** unter dem ganzen Bild oder Wischen schließt es an diesem AKUDIKO; er zeigt dann eine Minute lang kein weiteres Klingeln an.
 - Im Night Mode bleibt das Display unverändert. Alarm, klingelnder Wecker, Anruf und Sprachdialog haben Vorrang.
 - Hat die Kamera keinen nutzbaren Videostrom, holt AKUDIKO einzelne Bilder. Ohne Kamera in den Optionen erscheint nur **ES KLINGELT** mit **KEINE KAMERA GEWÄHLT**.
-- Erkennt ein AKUDIKO den Klang mehr als viermal in zehn Minuten, ist es wahrscheinlich nicht die Klingel. Er überhört ihn dann eine halbe Stunde, und die Seite zum Anlernen zeigt **PAUSIERT**. Dann neu anlernen oder die Empfindlichkeit senken.
+- Erkennt ein AKUDIKO den Klang mehr als viermal in zehn Minuten, ist es wahrscheinlich nicht die Klingel. Er überhört ihn dann eine halbe Stunde, und die Seite zum Anlernen zeigt **PAUSIERT**. Dann das Geräusch mit **FALSCH** melden, neu anlernen oder die Empfindlichkeit senken.
 
 Erkannt wird die Klingel nur, solange das Mikrofon läuft, also bei eingeschaltetem Aktivierungswort. Im Private Mode, während eines Anrufs und während der AKUDIKO selbst spricht, hört er sie nicht.
 
 | Entität je AKUDIKO | Bedeutung |
 |---|---|
-| AKUDIKO Klingel | Ereignis `ring`, wenn dieser AKUDIKO die Klingel erkannt hat; für eigene Automationen, z. B. eine Nachricht aufs Handy |
-| AKUDIKO Klingel erkennen | Erkennung ein- oder ausschalten |
+| AKUDIKO Klingel | Ereignis `ring`, wenn dieser AKUDIKO die Klingel sicher erkannt hat, `unsure`, wenn es nur ähnlich klang; für eigene Automationen, z. B. eine Nachricht aufs Handy. Es kommt auch, wenn die Optionen mehr als einen AKUDIKO verlangen |
+| AKUDIKO Klingel Muster | Was dieser AKUDIKO kennt, für die Integration |
 | AKUDIKO Klingel Empfindlichkeit | Höher, wenn die Klingel überhört wird; niedriger, wenn er sie mit anderen Klängen verwechselt |
 | AKUDIKO Klingelton | Ton ein- oder ausschalten |
 | Klingelton Lautstaerke | Lautstärke des Tons, bei 0 % ist er aus |
 
 ### Datenschutz
 
-Aufgenommen wird nur beim Anlernen: Das Gerät hält dabei die letzten sieben Sekunden im Arbeitsspeicher und behält davon nur das Klingeln. Die Aufnahme verlässt den AKUDIKO erst mit **JA**; sie liegt dann als `klingel-aufnahme.wav` in `/config/dodena_akudiko/`. Bei **NEIN** und beim Verlassen der Seite wird sie gelöscht. Was während des Klingelns gesprochen wurde, ist mit darauf, deshalb vorher **HÖREN**. Zum Erkennen merkt sich das Gerät nur, welche Tonhöhen in welcher Reihenfolge klingen. Die Kamerabilder gehen verschlüsselt von Home Assistant an die AKUDIKOs und werden nirgends gespeichert.
+Aufgenommen wird nur beim Anlernen: Das Gerät hält dabei die letzten sieben Sekunden im Arbeitsspeicher und behält davon nur das Klingeln. Die Aufnahme verlässt den AKUDIKO erst mit **JA**; sie liegt dann als `klingel-aufnahme.wav` in `/config/dodena_akudiko/`. Bei **NEIN** und beim Verlassen der Seite wird sie gelöscht. Was während des Klingelns gesprochen wurde, ist mit darauf, deshalb vorher **HÖREN**. Zum Erkennen merkt sich das Gerät nur, welche Tonhöhen wann und wie laut klingen, bei Gegenbeispielen ebenso. Dieses Muster liegt auch in Home Assistant, damit es die anderen bekommen; Gesprochenes lässt sich daraus nicht wiederherstellen. Die Kamerabilder gehen verschlüsselt von Home Assistant an die AKUDIKOs und werden nirgends gespeichert.
 
 ## 19. Kameras
 
@@ -1309,11 +1339,68 @@ Ab Werk ausgeschaltet. In den AKUDIKO-Optionen unter **Bus und Bahn** „Auch je
 
 Beides lässt sich dort getrennt abschalten.
 
-## 24. Der Name AKUDIKO
+## 24. Tagesbriefing
+
+Auf Zuruf oder morgens von selbst erzählt AKUDIKO der Person neben ihm, was heute wichtig ist.
+
+| Gesagt | Wirkung |
+|---|---|
+| „Tagesbriefing“, „Was steht heute an?“, „Gib mir einen Überblick über den Tag“ | Startet das Briefing |
+| „Fällt heute was aus?“, „Welche Stunden fallen morgen bei Lukas aus?“ | Nennt die ausgefallenen Schulstunden |
+
+Persönliches hört nur, wessen Beacon dem AKUDIKO am nächsten ist. Ist dort niemand bekannt, kommen nur Datum, Wetter, Familienkalender und fällige Aufgaben. Antippen des Displays beendet das Briefing.
+
+| Inhalt | Quelle |
+|---|---|
+| Engpässe | Feste Regeln, siehe unten |
+| Wetter und Warnungen | Wetterquelle und NINA (Abschnitte 10 und 12) |
+| Termine | Familienkalender (Abschnitt 16) und die Kalender, die im Tagesbriefing bei der Person eingetragen sind |
+| Zuständigkeiten | Freigegebene Dropdown-Helfer, deren Wert der Name der Person ist, z. B. „Mülldienst“ |
+| Fällige Aufgaben | Freigegebene Aufgabenlisten, Einträge mit Datum bis heute |
+| Nächste Verbindung | DB Info, wenn der Startpunkt die Person ist (Abschnitt 23) |
+| Schule und Lernen | Für Kinder: ausgefallene Stunden, Lernzeit, offene Aufgaben, Vokabeln, Prüfungen heute und morgen aus MATHEMARCH |
+| Andere Personen | Für Eltern: Termine und Prüfungen der Kinder, späterer Beginn oder früherer Schluss der Schule |
+
+Punkte ohne Neuigkeiten entfallen.
+
+### Einstellen
+
+In den AKUDIKO-Optionen **Tagesbriefing** öffnen und die Person wählen. Es erscheinen alle, die einen Beacon haben.
+
+- **Inhalt**, **Kalender dieser Person** und **Wird informiert über** lassen sich je Person festlegen. Ohne eigene Auswahl hören Captain und Nummer 1 von allen Kindern aus MATHEMARCH, die anderen von niemandem.
+- **Termine der Kinder** kommen aus den Kalendern, die beim Kind eingetragen sind.
+- Die hier eingetragenen Kalender liest AKUDIKO **ohne Autorisierungscode** vor. Was nur mit Code zu hören sein soll, gehört nicht hierher.
+- **Morgens von selbst** ist ab Werk aus. Eingeschaltet, startet das Briefing einmal am Tag: nachdem der Wecker ausgeschaltet wurde, sonst in der eingestellten Zeit, sobald sich der Beacon der Person bewegt hat. Im Night Mode startet es nicht von selbst.
+
+### Engpässe
+
+Gibt es welche, nennt AKUDIKO sie zuerst, höchstens drei, nach Dringlichkeit:
+
+1. Schwere amtliche Warnung
+2. Eigene Verbindung in den nächsten drei Stunden fällt aus oder kommt mindestens zehn Minuten später
+3. Termine überschneiden sich
+4. Höchstens 15 Minuten zwischen zwei Terminen an verschiedenen Orten; dafür muss bei beiden ein Ort eingetragen sein
+5. Prüfung morgen, und Aufgaben oder Lernzeit sind noch offen
+6. Zwischen Schulschluss und 19 Uhr bleibt zu wenig Zeit für die Lernzeit
+7. Ein eigener Termin liegt gleichzeitig mit dem eines Kindes
+
+### Ausgefallene Schulstunden
+
+AKUDIKO nimmt den Stundenplan, der in MATHEMARCH beim Kind ausgewählt ist, und erkennt selbst, woher er kommt:
+
+| Kalender von | So erkennt AKUDIKO den Ausfall |
+|---|---|
+| WebUntis | Fragt die Integration direkt, auch wenn ihr Kalender ausgefallene Stunden ausblendet |
+| Schulmanager Online, beide Integrationen aus HACS | Fragt die Integration direkt |
+| Andere | Am Titel, z. B. „Entfall: Mathe“, „Mathe entfällt“, „Cancelled: Mathe“, „❌ Mathe“ |
+
+Wird eine Stunde vertreten, gilt sie nicht als ausgefallen. Lässt sich ein Stundenplan nicht lesen, sagt das Briefing dazu nichts, auf die Frage danach nennt AKUDIKO das Problem.
+
+## 25. Der Name AKUDIKO
 
 AKUDIKO ist ein Kunstwort aus dem Griechischen: ακούω (akoúo, „hören“) und δεικ- (deik-, Wortstamm von „zeigen“).
 
-## 25. Lizenz
+## 26. Lizenz
 
 Der Quellcode steht unter der [MIT-Lizenz](LICENSE). Nicht darunter fallen:
 

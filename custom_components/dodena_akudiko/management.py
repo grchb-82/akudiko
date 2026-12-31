@@ -13,6 +13,7 @@ from .authorization import Authorizations
 from .battle import Battles
 from .beacons import IBEACON, IPHONE, decode_measurements, encode_list, ibeacon_payload
 from .building import coordinates_of
+from .briefing import Briefing
 from .calls import Calls
 from .cameras import Cameras
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
@@ -46,6 +47,7 @@ from .private_talk import PrivateTalk
 from .radio import Radio
 from .recent_actions import RecentActions
 from .reminders import Reminders
+from .school import School
 from .scope import Scope
 from .thermostat import Thermostats
 from .talk import Talk
@@ -110,6 +112,8 @@ class Management:
         self.cameras = Cameras(self)
         self.battles = Battles(self)
         self.radio = Radio(self)
+        self.school = School(self)
+        self.briefing = Briefing(self)
         self.cancel_bluetooth = []
         self.routing = set()
         self.alert_level = "Normal"
@@ -337,6 +341,7 @@ class Management:
         await self.doorbell.update()
         await self.cameras.update()
         await self.radio.update()
+        await self.briefing.update()
         self.filter_comparison.update()
 
     async def _update_summaries(self):

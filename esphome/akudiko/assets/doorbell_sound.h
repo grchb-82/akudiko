@@ -8,10 +8,11 @@
 #include <cstring>
 #include <vector>
 
-// Recognises a sound that was learnt before: the doorbell. Only the shape of the spectrum over
-// time is kept and compared, no recording. Loudness does not matter, and the parts of
-// the sound may be a bit longer or shorter, because a gong strikes when the button is pressed
-// and again when it is released.
+// Recognises a sound that was learnt before: the doorbell. Only the shape of the spectrum and the
+// course of the loudness over time are kept and compared, no recording. How loud the sound is as a
+// whole does not matter, and its parts may be a bit longer or shorter, because a gong strikes when
+// the button is pressed and again when it is released. How much of that is usual shows when the
+// sound is learnt.
 namespace akudiko_doorbell {
 constexpr size_t bands = 32;               // from 350 to 6500 Hz, each a bit wider than a semitone
 constexpr size_t window = 512, hop = 1024; // samples at 16 kHz: two windows give one step of 64 ms
@@ -21,6 +22,7 @@ constexpr float step_seconds = 0.064f;
 // One step of what the microphone hears.
 struct Step {
   std::array<uint8_t, bands> shape{};  // vector of length 255, all zero if quiet
+  uint8_t level{0};                    // loudness in half decibels
   bool quiet() const {
     return std::all_of(shape.begin(), shape.end(), [](uint8_t value) { return value == 0; });
   }
@@ -109,7 +111,7 @@ class Ear {
       amplitudes_[band] += std::sqrt(energy) * (4.0f / window) * float(window) / hop;
     }
   }
-  // Takes off what is always there, like a fan, and forgets the loudness.
+  // Takes off what is always there, like a fan, and separates the spectrum from the loudness.
   void finish() {
     Step step;
     std::array<float, bands> clear;
@@ -123,8 +125,10 @@ class Ear {
       amplitudes_[i] = 0;
     }
     const float level = std::sqrt(square);
-    if (level > std::max(quietest, 2.0f * std::sqrt(background)))
+    if (level > std::max(quietest, 2.0f * std::sqrt(background))) {
       for (size_t i = 0; i < bands; ++i) step.shape[i] = uint8_t(std::lround(clear[i] / level * 255.0f));
+      step.level = uint8_t(std::clamp(40.0f * std::log10(level), 1.0f, 255.0f));
+    }
     const size_t write = write_.load();
     if (write - read_.load() >= queue_.size()) return;  // the main loop is blocked
     queue_[write % queue_.size()] = step;
@@ -157,13 +161,40 @@ class Ear {
 };
 
 // ---- Comparison ----------------------------------------------------------------------
-// Stored on the device as it is.
+// Stored and sent to other devices as it is.
 struct Pattern {
-  uint8_t length{0};  // steps, 0 = nothing learnt
-  uint8_t limit{0};   // mean distance up to which a sound is the same, in 1/255
-  std::array<Step, longest> steps{};
-  bool valid() const { return length >= 4 && length <= longest && limit > 0; }
+  uint8_t length{0};      // steps, 0 = nothing learnt
+  uint8_t limit{0};       // mean distance up to which a sound is the same, in 1/255
+  // Differences that are usual, see Course; "loudness" is 0 in patterns of versions up to 0.7.10,
+  // which only know the spectrum.
+  uint8_t loudness{0};    // in tenths of a decibel
+  uint8_t rhythm{0};      // in hundredths of a second
+  uint8_t shortest{0}, longest{0};  // duration in percent of the pattern
+  uint8_t usual{0};       // largest difference of the sounds that it was learnt from, in 1/255
+  std::array<Step, akudiko_doorbell::longest> steps{};
+  bool valid() const { return length >= 4 && length <= steps.size() && limit > 0; }
+  bool complete() const { return loudness > 0; }
 };
+// How versions up to 0.7.10 have stored it.
+struct EarlyPattern {
+  uint8_t length{0}, limit{0};
+  std::array<std::array<uint8_t, bands>, longest> shapes{};
+  Pattern pattern() const {
+    Pattern result;
+    result.length = length;
+    result.limit = limit;
+    for (size_t i = 0; i < longest; ++i) result.steps[i].shape = shapes[i];
+    return result;
+  }
+};
+// Names the content of a pattern, 0 if there is none.
+inline uint32_t mark(const Pattern &pattern) {
+  if (!pattern.valid()) return 0;
+  uint32_t result = 2166136261u;
+  const auto *data = reinterpret_cast<const uint8_t *>(&pattern);
+  for (size_t i = 0; i < sizeof(pattern); ++i) result = (result ^ data[i]) * 16777619u;
+  return std::max<uint32_t>(1, result);
+}
 
 // Follows the pattern through the sound, whenever it begins (dynamic time warping).
 class Matcher {
@@ -211,12 +242,110 @@ class Matcher {
   std::array<std::array<Path, longest>, depth> columns_{};
 };
 
+// Lays a pattern exactly over a sound that ends with the pattern or a bit later, and measures what
+// the mean distance does not tell: whether the loudness takes the same course, and whether the
+// parts follow each other in the same rhythm. Only steps that sound alike count for this, because
+// voices and other sounds may lie over it.
+class Course {
+ public:
+  static constexpr size_t most = longest * 19 / 10;     // steps of the sound
+
+  float distance{1.0f};     // mean distance of the spectrum
+  float loudness{0};        // decibels
+  float rhythm{0};          // seconds
+  float duration{1.0f};     // of the sound compared to the pattern
+  bool clear{false};        // enough steps sound alike to say something about the course
+  size_t begin{0}, end{0};  // steps of the sound
+
+  // All of it in one value, 0 for the same sound.
+  float difference() const {
+    return distance + (clear ? 0.02f * loudness + 0.4f * rhythm + 0.4f * std::fabs(std::log(std::max(0.1f, duration))) : 0.3f);
+  }
+  // "until_end": the sound ends with the pattern.
+  void measure(const Step *pattern, size_t length, const Step *sound, size_t count, bool until_end) {
+    clear = false;
+    distance = 1.0f;
+    if (length == 0 || count == 0 || length > longest || count > most) return;
+    for (size_t i = 0; i < length; ++i)
+      for (size_t t = 0; t < count; ++t) {
+        float best = i == 0 ? 0.0f : costs_[i - 1][t] + uneven;
+        uint8_t from = 0;
+        for (uint8_t back = 1; i > 0 && back <= 3 && back <= t; ++back) {
+          const float cost = costs_[i - 1][t - back] + (back == 1 ? 0.0f : uneven);
+          if (cost >= best) continue;
+          best = cost;
+          from = back;
+        }
+        costs_[i][t] = best + akudiko_doorbell::distance(pattern[i], sound[t]);
+        steps_[i][t] = from;
+      }
+    end = count - 1;
+    for (size_t t = 0; !until_end && t < count; ++t)
+      if (costs_[length - 1][t] < costs_[length - 1][end]) end = t;
+    distance = costs_[length - 1][end] / float(std::max<size_t>(1, loud_steps(pattern, length)));
+
+    size_t loud = 0, alike = 0, t = end;
+    for (size_t i = length; i-- > 0;) {
+      if (!pattern[i].quiet()) {
+        ++loud;
+        if (!sound[t].quiet() && akudiko_doorbell::distance(pattern[i], sound[t]) < 0.3f)
+          alike_[alike++] = {float(i), float(t), (float(sound[t].level) - float(pattern[i].level)) / 2.0f};
+      }
+      if (i > 0) t -= steps_[i][t];
+    }
+    begin = t;
+    if (alike < 4 || float(alike) < 0.4f * float(loud)) return;
+    clear = true;
+    compare(alike);
+  }
+
+ private:
+  static constexpr float uneven = 0.03f;
+  struct Pair {
+    float pattern, sound, louder;
+  };
+
+  void compare(size_t count) {
+    const auto usual = [&](size_t place) {
+      std::nth_element(values_.begin(), values_.begin() + place, values_.begin() + count);
+      return values_[place];
+    };
+    for (size_t i = 0; i < count; ++i) values_[i] = alike_[i].louder;
+    const float louder = usual(count / 2);
+    float mean_pattern = 0, mean_sound = 0, square = 0, product = 0;
+    for (size_t i = 0; i < count; ++i) {
+      mean_pattern += alike_[i].pattern / count;
+      mean_sound += alike_[i].sound / count;
+    }
+    for (size_t i = 0; i < count; ++i) {
+      square += (alike_[i].pattern - mean_pattern) * (alike_[i].pattern - mean_pattern);
+      product += (alike_[i].pattern - mean_pattern) * (alike_[i].sound - mean_sound);
+    }
+    duration = square > 0 ? product / square : 1.0f;
+    // The largest fifth is left out, it may belong to another sound.
+    const size_t most_of_them = std::max<size_t>(1, count * 8 / 10);
+    for (size_t i = 0; i < count; ++i) values_[i] = std::fabs(alike_[i].louder - louder);
+    usual(most_of_them - 1);
+    loudness = 0;
+    for (size_t i = 0; i < most_of_them; ++i) loudness += values_[i] / most_of_them;
+    for (size_t i = 0; i < count; ++i)
+      values_[i] = std::fabs(alike_[i].sound - mean_sound - duration * (alike_[i].pattern - mean_pattern)) * step_seconds;
+    rhythm = usual(most_of_them - 1);
+  }
+
+  std::array<std::array<float, most>, longest> costs_{};
+  std::array<std::array<uint8_t, most>, longest> steps_{};
+  std::array<Pair, longest> alike_{};
+  std::array<float, longest> values_{};
+};
+
 // ---- Learning ------------------------------------------------------------------------
 // Collects sounds until five of them are the same and nothing else resembles them. Voices or a
 // closing door in between are no problem: they are not repeated in the same way.
 class Learner {
  public:
   static constexpr int needed = 5;
+  explicit Learner(Course &course) : course_(course) {}
 
   // Not by assigning a new object, which would be too large for the stack.
   void reset() {
@@ -284,20 +413,23 @@ class Learner {
       if (i != place && distances_[place][i] <= same) difference_ = std::max(difference_, distances_[place][i]);
     if (difference_ == 0) difference_ = 1.0f;
     found_ = 1;
+    float smallest = 0;
     for (size_t i = 0; i < count_; ++i) {
       int alike = 0;
-      float worst = 0, stranger = 1.0f;
+      float sum = 0, stranger = 1.0f;
       for (size_t j = 0; j < count_; ++j) {
         if (distances_[i][j] <= same) {
           ++alike;
-          worst = std::max(worst, distances_[i][j]);
+          sum += distances_[i][j];
         } else {
           stranger = std::min(stranger, distances_[i][j]);
         }
       }
-      if (alike <= found_ || stranger < apart) continue;
+      // The one in the middle of those that are the same becomes the pattern.
+      if (alike < 2 || alike < found_ || (alike == found_ && sum >= smallest) || stranger < apart) continue;
       found_ = alike;
-      keep(sounds_[i], worst, stranger);
+      smallest = sum;
+      if (done()) keep(i, stranger);
     }
   }
   // The oldest sound among those with the fewest others that are the same.
@@ -313,11 +445,30 @@ class Learner {
     }
     return result;
   }
-  void keep(const Sound &sound, float worst, float stranger) {
+  // All sounds that are the same tell how much the doorbell differs from one time to the other.
+  void keep(size_t place, float stranger) {
+    const Sound &sound = sounds_[place];
+    float worst = 0, usual = 0, loudness = 0, rhythm = 0, shortest_one = 1.0f, longest_one = 1.0f;
+    for (size_t i = 0; i < count_; ++i) {
+      if (i == place || distances_[place][i] > same) continue;
+      worst = std::max(worst, distances_[place][i]);
+      course_.measure(sound.steps.data(), sound.length, sounds_[i].steps.data(), sounds_[i].length, false);
+      usual = std::max(usual, course_.difference());
+      if (!course_.clear) continue;
+      loudness = std::max(loudness, course_.loudness);
+      rhythm = std::max(rhythm, course_.rhythm);
+      shortest_one = std::min(shortest_one, course_.duration);
+      longest_one = std::max(longest_one, course_.duration);
+    }
+    const auto byte = [](float value) { return uint8_t(std::lround(std::clamp(value, 0.0f, 255.0f))); };
     pattern_.length = sound.length;
     pattern_.steps = sound.steps;
-    const float limit = std::min(std::clamp(worst * 1.6f, 0.14f, 0.28f), stranger * 0.7f);
-    pattern_.limit = uint8_t(std::lround(limit * 255.0f));
+    pattern_.limit = byte(std::min(std::clamp(worst * 1.6f, 0.14f, 0.28f), stranger * 0.7f) * 255.0f);
+    pattern_.usual = byte(usual * 255.0f);
+    pattern_.loudness = byte(std::max(3.5f, loudness * 1.6f) * 10.0f);
+    pattern_.rhythm = byte(std::max(0.25f, rhythm * 1.5f) * 100.0f);
+    pattern_.shortest = byte(shortest_one * 85.0f - 5.0f);
+    pattern_.longest = byte(longest_one * 115.0f + 5.0f);
   }
 
   Sound sound_;
@@ -325,6 +476,7 @@ class Learner {
   std::array<std::array<float, most>, most> distances_{};
   size_t count_{0};
   Matcher matcher_;
+  Course &course_;
   Pattern pattern_;
   int pause_{0}, found_{0}, heard_{0};
   float difference_{1.0f};
@@ -332,42 +484,130 @@ class Learner {
 };
 
 // ---- Listening -----------------------------------------------------------------------
+enum class Heard { nothing, unsure, certain };
+
+// A sound that was taken for the doorbell by mistake.
+struct Mistake {
+  uint32_t number{0};   // the smallest one is the oldest, 0 = none
+  Pattern sound;
+};
+
 class Listener {
  public:
+  static constexpr size_t most_mistakes = 8;
+  explicit Listener(Course &course) : course_(course) {}
+
   void use(const Pattern &pattern) {
     pattern_ = pattern;
     if (pattern_.valid()) matcher_.use(pattern_.steps.data(), pattern_.length);
-    rest_ = recent_ = window_ = paused_ = 0;
+    last_.length = 0;
+    filled_ = 0;
+    own_ = other_ = Matcher::far;
+    sure_ = false;
+    deciding_ = rest_ = recent_ = window_ = paused_ = 0;
   }
+  const Pattern &pattern() const { return pattern_; }
   bool ready() const { return pattern_.valid(); }
   // Nobody rings that often, so it is another sound.
   bool paused() const { return paused_ > 0; }
-  // "sensitivity" from 0 to 100, 50 is neutral. True once for each ringing.
-  bool feed(const Step &step, float sensitivity) {
-    if (!ready()) return false;
-    const bool same = matcher_.feed(step) <= pattern_.limit / 255.0f * (0.5f + sensitivity / 100.0f);
+  // "sensitivity" from 0 to 100, 50 is neutral. Not "nothing" once for each ringing.
+  Heard feed(const Step &step, float sensitivity) {
+    if (!ready()) return Heard::nothing;
+    remember(step);
+    const bool same = examine(matcher_.feed(step), 0.5f + sensitivity / 100.0f);
     if (paused_ > 0) --paused_;
     if (window_ > 0 && --window_ == 0) recent_ = 0;
-    const bool rests = rest_ > 0;
-    if (rests) --rest_;
-    if (!same) return false;
+    if (rest_ > 0) --rest_;
     // A sound that goes on counts only once.
-    rest_ = int(8.0f / step_seconds);
-    if (rests || paused_ > 0) return false;
+    if (same && rest_ == 0 && paused_ == 0) deciding_ = moment;
+    if (same) rest_ = int(8.0f / step_seconds);
+    if (deciding_ == 0 || --deciding_ > 0) return Heard::nothing;
+    return decide();
+  }
+  // Nobody listens any more for a while; what was heard so far has to be enough.
+  Heard interrupted() {
+    if (deciding_ == 0) return Heard::nothing;
+    deciding_ = 0;
+    return decide();
+  }
+
+  // The sound that was last taken for the doorbell.
+  const Pattern &last() const { return last_; }
+  // Whether a sound is so much like the doorbell that it would be missed later.
+  bool too_alike(const Pattern &sound) {
+    if (!ready() || !sound.length) return false;
+    course_.measure(pattern_.steps.data(), pattern_.length, sound.steps.data(), sound.length, false);
+    return course_.difference() < apart * usual();
+  }
+  std::array<Mistake, most_mistakes> &mistakes() { return mistakes_; }
+  int count_mistakes() const {
+    return std::count_if(mistakes_.begin(), mistakes_.end(), [](const Mistake &mistake) { return mistake.number > 0; });
+  }
+
+ private:
+  static constexpr int most_rings = 4;        // within ten minutes, then half an hour of rest
+  static constexpr int moment = 8;            // steps until it is decided what the sound was
+  static constexpr float forgiving = 1.3f;    // for the spectrum, if the course is known as well
+  static constexpr float close = 0.75f;       // part of the limit up to which there is no doubt
+  static constexpr float certain = 1.5f;      // the same as a part of what is usual, if the course is known
+  static constexpr float most_apart = 3.5f;   // largest difference as a part of what is usual
+  static constexpr float advantage = 1.3f;    // a mistake has to be that much nearer than the doorbell
+  static constexpr float apart = 2.0f;        // least difference of a mistake as a part of what is usual
+
+  void remember(const Step &step) {
+    if (filled_ == sound_.size()) std::move(sound_.begin() + 1, sound_.end(), sound_.begin());
+    else ++filled_;
+    sound_[filled_ - 1] = step;
+  }
+  Heard decide() {
+    const bool mistaken = other_ < own_, sure = sure_;
+    own_ = other_ = Matcher::far;
+    sure_ = false;
+    if (mistaken) return Heard::nothing;
+    last_ = candidate_;
     if (recent_ == 0) window_ = int(600.0f / step_seconds);
     if (++recent_ > most_rings) {
       paused_ = int(1800.0f / step_seconds);
       recent_ = window_ = 0;
+      return Heard::nothing;
+    }
+    return sure ? Heard::certain : Heard::unsure;
+  }
+  // Whether the pattern may have ended with the last step. Until it is decided, the best of some steps counts.
+  bool examine(float distance, float forgiveness) {
+    const float limit = pattern_.limit / 255.0f * forgiveness;
+    if (distance > limit * (pattern_.complete() ? forgiving : 1.0f)) return false;
+    course_.measure(pattern_.steps.data(), pattern_.length, sound_.data(), filled_, true);
+    if (pattern_.complete() && course_.clear &&
+        (course_.loudness > pattern_.loudness / 10.0f || course_.rhythm > pattern_.rhythm / 100.0f ||
+         course_.duration < pattern_.shortest / 100.0f || course_.duration > pattern_.longest / 100.0f))
       return false;
+    const float own = course_.difference();
+    if (pattern_.complete() && own > most_apart * usual()) return false;
+    if (paused_ > 0 || (rest_ > 1 && deciding_ == 0)) return true;
+    sure_ = sure_ || (pattern_.complete() ? own <= certain * usual() : distance <= limit * close);
+    if (own < own_) {
+      own_ = own;
+      candidate_.length = uint8_t(std::min(filled_ - course_.begin, candidate_.steps.size()));
+      std::copy_n(sound_.begin() + course_.begin, candidate_.length, candidate_.steps.begin());
+    }
+    for (const Mistake &mistake : mistakes_) {
+      if (mistake.number == 0) continue;
+      course_.measure(mistake.sound.steps.data(), mistake.sound.length, sound_.data(), filled_, true);
+      other_ = std::min(other_, course_.difference() * advantage);
     }
     return true;
   }
+  float usual() const { return std::max(0.08f, pattern_.usual / 255.0f); }
 
- private:
-  static constexpr int most_rings = 4;   // within ten minutes, then half an hour of rest
-
-  Pattern pattern_;
+  Course &course_;
+  Pattern pattern_, candidate_, last_;
   Matcher matcher_;
-  int rest_{0}, recent_{0}, window_{0}, paused_{0};
+  std::array<Mistake, most_mistakes> mistakes_{};
+  std::array<Step, Course::most> sound_{};     // the last steps
+  size_t filled_{0};
+  float own_{Matcher::far}, other_{Matcher::far};
+  bool sure_{false};
+  int deciding_{0}, rest_{0}, recent_{0}, window_{0}, paused_{0};
 };
 }  // namespace akudiko_doorbell

@@ -18,6 +18,7 @@ from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
 from .crew import CAPTAIN, FIRST_OFFICER
 from .dodena import CHOICES
+from .briefing_steps import BriefingSteps
 from .building import known_parts, part_entry, part_selector, part_suggestion, rectangles
 from .camera_steps import CameraSteps
 from .doorbell_steps import DoorbellSteps
@@ -95,13 +96,13 @@ class AkudikoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return AkudikoOptionsFlow()
 
 
-class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps, RadioSteps, MeaningSteps, TransitSteps, FloorPlanSteps, config_entries.OptionsFlow):
+class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps, RadioSteps, BriefingSteps, MeaningSteps, TransitSteps, FloorPlanSteps, config_entries.OptionsFlow):
     @property
     def current(self):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "room_list", "anchor_list", "ceilings", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "transit", "calendar", "reminder", "wake_word", "doorbell", "camera", "radio", "night", "dashboard"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "room_list", "anchor_list", "ceilings", "weather", "warnings", "voice", "alarm", "crew", "person", "sources", "energy", "transit", "calendar", "reminder", "briefing", "wake_word", "doorbell", "doorbell_devices", "camera", "radio", "night", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}

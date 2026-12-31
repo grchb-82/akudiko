@@ -12,9 +12,11 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from . import dashboard
 from .battle import store as battle_store
+from .briefing import store as briefing_store
 from .const import DOMAIN
 from .coordinator import Coordinator
 from .dodena_tools import DodenaAPI
+from .doorbell_patterns import store as doorbell_store
 from .floor_plan import fill
 from .messages import store as message_store
 from .movement import store as movement_store
@@ -116,5 +118,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Nothing about the family stays behind."""
-    for store in (battle_store, message_store, movement_store, reminder_store):
+    for store in (battle_store, briefing_store, doorbell_store, message_store, movement_store, reminder_store):
         await store(hass).async_remove()

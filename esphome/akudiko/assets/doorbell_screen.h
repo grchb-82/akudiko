@@ -8,7 +8,9 @@ class DoorbellScreen : public Screen {
  public:
   using Screen::Screen;
 
-  void draw(const akudiko_doorbell::Session &session, const akudiko_doorbell::Hearing *hearing) {
+  // "listens": whether the options of the integration want this device to listen for the doorbell.
+  void draw(const akudiko_doorbell::Session &session, const akudiko_doorbell::Hearing *hearing, bool listens) {
+    using akudiko_doorbell::Part;
     using akudiko_doorbell::Phase;
     constexpr int needed = akudiko_doorbell::Learner::needed;
     const bool learnt = hearing && hearing->listener.ready(), paused = learnt && hearing->listener.paused();
@@ -38,10 +40,13 @@ class DoorbellScreen : public Screen {
         words(session.problem());
         return hint("NOCHMAL: ZURÜCK");
       default:
+        if (hearing != nullptr && session.part() != Part::doorbell)
+          return stored(session.part(), hearing->listener.count_mistakes());
         segment_labels("BILD", learnt ? "NEU" : "START");
         heading("HAUSTÜR");
         words(paused ? "PAUSIERT" : learnt ? "GELERNT" : "NICHT GELERNT");
-        return hint(paused ? "ZU OFT ERKANNT" : format("%d MAL KLINGELN", needed));
+        return hint(paused ? "ZU OFT ERKANNT" : !learnt ? format("%d MAL KLINGELN", needed) : !listens ? "HÖRT NICHT ZU"
+                    : hearing->memory.has_own() ? "EIGENES MUSTER" : "VERTEILT");
     }
   }
 
@@ -57,14 +62,25 @@ class DoorbellScreen : public Screen {
       return centred(182, font_.label, color_->detail, state);
     }
     frame(standard_palette, "HAUSTÜR", clock(), "OK");
+    segment_labels("", "FALSCH");
     heading("KLINGEL");
     words("ES KLINGELT");
     draw_bar(it_, *color_, camera ? int(s_.now_ms / 500 % 10) + 1 : 10);
     hint(state);
   }
-  // Whether a tap at this height closes the view: below the whole picture is "OK".
-  static bool closes(const akudiko_doorbell::Visitor &visitor, int y) {
-    return visitor.whole() && y >= (size + visitor.height()) / 2;
+  // What came of the word that it was not the doorbell.
+  void objection(char answer) {
+    frame(standard_palette, "HAUSTÜR", clock(), "OK");
+    heading("WAR FALSCH");
+    words(answer == 'k' ? "GEMERKT" : answer == 'a' ? "ZU ÄHNLICH" : answer == 'n' ? "NICHTS GEHÖRT" : "MOMENT");
+    hint(answer == 'k' ? "KEINE KLINGEL" : answer == 'a' ? "NICHT GEMERKT" : answer == 'n' ? "NICHT GEMERKT" : "WIRD GESPEICHERT");
+  }
+  enum class Key { none, close, wrong };
+  // Below the whole picture, and in the frame without a picture, "FALSCH" is on the left and "OK" on the right.
+  static Key key_at(akudiko_doorbell::Visitor &visitor, int x, int y) {
+    if (visitor.picture() == nullptr) return !ringed && footer_button.contains(x, y) ? Key::wrong : Key::close;
+    if (!visitor.whole() || y < (size + visitor.height()) / 2) return Key::none;
+    return x < size / 2 ? Key::wrong : Key::close;
   }
   void picture(akudiko_doorbell::Visitor &visitor) {
     if (visitor.whole()) return whole(visitor);
@@ -90,9 +106,12 @@ class DoorbellScreen : public Screen {
     if (reduced) {
       if (ringed) akudiko_ring::arc(it_, 0, 360, signal_color, signal_color, akudiko_ring::path, 10);
       text(size / 2, top - 11, font_.value, color_->value, TextAlign::BASELINE_CENTER, "HAUSTÜR");
-      const int left = (size - width(font_.label, "OK") - 18) / 2;
-      disc(left + 7, bottom + 20, 7, color_->value);
-      return text(left + 18, bottom + 25, font_.label, color_->value, TextAlign::BASELINE_LEFT, "OK");
+      const int left = (size - width(font_.label, "FALSCH") - width(font_.label, "OK") - 50) / 2;
+      const int right = left + 32 + width(font_.label, "FALSCH");
+      disc(left + 7, bottom + 20, 7, color_->detail);
+      text(left + 18, bottom + 25, font_.label, color_->detail, TextAlign::BASELINE_LEFT, "FALSCH");
+      disc(right + 7, bottom + 20, 7, color_->value);
+      return text(right + 18, bottom + 25, font_.label, color_->value, TextAlign::BASELINE_LEFT, "OK");
     }
     if (twin_angles) return twin_bars(top, bottom);
     bars(top, bottom);
@@ -113,7 +132,7 @@ class DoorbellScreen : public Screen {
     bar(lower + gap, size, bottom + 5, 6, color_->accent);
     bar(0, lower, bottom + 14, size, color_->secondary);
     bar(lower + gap, size, bottom + 14, size, color_->primary);
-    text(lower - 4, bottom + 32, font_.label, ground, TextAlign::BASELINE_RIGHT, "LIVE", color_->secondary);
+    text(lower - 4, bottom + 32, font_.label, ground, TextAlign::BASELINE_RIGHT, "FALSCH", color_->secondary);
     text(lower + gap + 4, bottom + 32, font_.label, ground, TextAlign::BASELINE_LEFT, "OK", color_->primary);
   }
   void twin_bars(int top, int bottom) {
@@ -125,10 +144,25 @@ class DoorbellScreen : public Screen {
     bar(0, 62, bottom + 4, 8, color_->secondary);
     bar(65, 140, bottom + 4, 8, color_->accent);
     bar(143, size, bottom + 4, 8, color_->primary);
-    const Box key{90, bottom + 17, 60, 21};
-    akudiko_smooth::box(it_, key.x, key.y, key.width, key.height, 10, color_->primary, ground);
-    text(size / 2, key.y + (key.height + font_.label->get_capheight()) / 2, font_.label, ground, TextAlign::BASELINE_CENTER, "OK",
-         color_->primary);
+    twin_foot({54, bottom + 17, 72, 21}, "FALSCH", color_->secondary);
+    twin_foot({130, bottom + 17, 50, 21}, "OK", color_->primary);
+  }
+  void twin_foot(const Box &key, const char *label, Color color) {
+    akudiko_smooth::box(it_, key.x, key.y, key.width, key.height, 10, color, ground);
+    text(key.x + key.width / 2, key.y + (key.height + font_.label->get_capheight()) / 2, font_.label, ground,
+         TextAlign::BASELINE_CENTER, label, color);
+  }
+  // Views of the own pattern and of the counterexamples, with a key to delete them.
+  void stored(akudiko_doorbell::Part part, int mistakes) {
+    segment_labels("WEITER", "LÖSCHEN");
+    if (part == akudiko_doorbell::Part::own_pattern) {
+      heading("HAUSTÜR");
+      words("EIGENES MUSTER");
+      return hint("HIER ANGELERNT");
+    }
+    heading("WAR FALSCH");
+    words(format("%d GEMERKT", mistakes));
+    hint("KEINE KLINGEL");
   }
   void hint(const std::string &value) {
     text(left, 184, font_.label, color_->detail, TextAlign::BASELINE_LEFT, value);

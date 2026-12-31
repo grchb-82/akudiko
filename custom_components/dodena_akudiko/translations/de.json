@@ -40,8 +40,10 @@
           "person": "Personen: Autorisierungscode, Privatquartier, Kalender",
           "calendar": "Familienkalender",
           "reminder": "Kalender-Erinnerungen",
+          "briefing": "Tagesbriefing",
           "wake_word": "Aktivierungswort „Hey Akudiko“",
-          "doorbell": "Haustürklingel",
+          "doorbell": "Haustürklingel: Kamera und Ton",
+          "doorbell_devices": "Haustürklingel: Zuhören und Melden",
           "camera": "Kameras",
           "radio": "Radio",
           "night": "Night Mode bei Tageslicht beenden"
@@ -346,6 +348,31 @@
           "evening": "Ganztägige Termine am Vorabend um 19 Uhr ansagen"
         }
       },
+      "briefing": {
+        "title": "Tagesbriefing",
+        "description": "Auf „Tagesbriefing“ erzählt AKUDIKO der Person neben ihm, was heute wichtig ist, Persönliches nur, wenn ihr Beacon der nächste ist.",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "briefing_details": {
+        "title": "Tagesbriefing für {person}",
+        "description": "Punkte ohne Neuigkeiten entfallen. Engpässe kommen zuerst, zum Beispiel Termine, die sich überschneiden, zu wenig Zeit für den Weg, eine ausgefallene Verbindung oder eine Prüfung morgen mit offenen Aufgaben.",
+        "data": {
+          "automatic": "Morgens von selbst erzählen",
+          "from": "Frühestens um",
+          "to": "Spätestens um",
+          "parts": "Inhalt",
+          "calendars": "Kalender dieser Person",
+          "informed": "Wird informiert über"
+        },
+        "data_description": {
+          "automatic": "Einmal am Tag: nach dem Ausschalten des Weckers oder sobald sich der Beacon der Person bewegt hat. Nicht im Night Mode.",
+          "parts": "Das Datum kommt immer zuerst.",
+          "calendars": "Zusätzlich zu den Familienkalendern. AKUDIKO liest sie ohne Autorisierungscode vor, wenn der Beacon dieser Person der nächste ist.",
+          "informed": "Termine aus den Kalendern, die bei diesen Personen eingetragen sind, ihre Prüfungen heute und morgen sowie ein späterer Beginn oder früherer Schluss der Schule durch ausgefallene Stunden. Der Stundenplan kommt aus MATHEMARCH."
+        }
+      },
       "wake_word": {
         "title": "Hey Akudiko",
         "description": "Ordner: {folder}. Eigenes Modell: {model} (–: keines, es gilt das eingebaute; ✗: nicht verwendbar, Grund im Protokoll von Home Assistant). Aufnahmen: {recordings}. Ein eigenes Modell besteht aus hey_akudiko.json und der darin genannten Datei. AKUDIKO überträgt es an alle Geräte, dort ersetzt es das eingebaute. Aufnahmen enthalten die Stimme der Person; nur mit ihrem Einverständnis aufnehmen.",
@@ -354,8 +381,8 @@
         }
       },
       "doorbell": {
-        "title": "Haustürklingel",
-        "description": "Erkennt ein AKUDIKO die Klingel, zeigen alle AKUDIKOs dieses Kamerabild, und wer sie nicht selbst gehört hat, spielt zweimal einen Ton. Den Klang am AKUDIKO anlernen (Über → Menü → Klingel anlernen); dort zeigt „Bild“ das Kamerabild zur Probe. Zuerst erscheint das ganze Bild, Antippen wechselt zu einem quadratischen Ausschnitt auf dem ganzen Display.",
+        "title": "Haustürklingel: Kamera und Ton",
+        "description": "Die Kamera, die die AKUDIKOs beim Klingeln zeigen, und der Ton für alle, die die Klingel nicht selbst gehört haben. Den Klang der Klingel an einem AKUDIKO anlernen (Über → Menü → Klingel anlernen); dort zeigt „Bild“ das Kamerabild zur Probe. Zuerst erscheint das ganze Bild, Antippen wechselt zu einem quadratischen Ausschnitt auf dem ganzen Display. Welcher AKUDIKO was tut, steht unter „Haustürklingel: Zuhören und Melden“.",
         "data": {
           "camera": "Kamera",
           "seconds": "Anzeigedauer",
@@ -373,6 +400,30 @@
           "keep_open": "Das Bild ist dann sofort da. Das belastet Home Assistant und die Kamera dauerhaft.",
           "tone": "Eine Aufnahme bietet AKUDIKO beim Anlernen der Klingel an. Jeder AKUDIKO hat für den Ton einen Schalter und eine Lautstärke.",
           "tone_file": "Tondatei, von der die ersten 5 Sekunden gespielt werden. Eine ausgewählte Datei gilt sofort als Klingelton."
+        }
+      },
+      "doorbell_devices": {
+        "title": "Haustürklingel: Zuhören und Melden",
+        "description": "Es genügt, wenn ein AKUDIKO die Klingel gelernt hat: Die anderen bekommen sein Muster. Wer die Klingel selbst lernt, nutzt sein eigenes.\n\n{devices}\n\nZuletzt gehört:\n{last}",
+        "data": {
+          "listeners": "Auf die Klingel hören",
+          "reporters": "Klingeln melden",
+          "pattern": "Muster für die anderen",
+          "least": "Melden, wenn gehört von mindestens",
+          "quiet": "Ruhezeit",
+          "quiet_from": "Ruhezeit von",
+          "quiet_to": "Ruhezeit bis",
+          "quiet_picture": "Ruhezeit: nur Bild",
+          "quiet_sound": "Ruhezeit: Bild und leiserer Ton",
+          "quiet_least": "Ruhezeit: melden, wenn gehört von mindestens"
+        },
+        "data_description": {
+          "listeners": "Sind alle ausgewählt, hören auch später hinzugefügte AKUDIKOs zu.",
+          "reporters": "Sie zeigen das Bild, und wer die Klingel nicht selbst gehört hat, spielt den Ton. Im Night Mode meldet ein AKUDIKO nie.",
+          "pattern": "AKUDIKO, der die Klingel gelernt hat. „–“ ist der, der sie zuerst gelernt hat.",
+          "least": "Es zählen nur AKUDIKOs, die gerade zuhören können. Gibt es nur einen, genügt also immer dieser. Wer innerhalb einer Minute noch einmal klingelt, wird auf jeden Fall gemeldet.",
+          "quiet_picture": "AKUDIKOs in keiner der beiden Listen melden in der Ruhezeit nichts.",
+          "quiet_least": "„1 AKUDIKO“ meldet wie am Tag."
         }
       },
       "camera": {
@@ -485,7 +536,9 @@
       "plan_outline": "{where}: Bitte Deck, X und Y sowie Breite und Tiefe zwischen 0,5 und 100 m eingeben.",
       "plan_position": "{where}: Bitte X, Y und Z vollständig oder gar nicht eingeben, dazu eine RSSI-Korrektur von -30 bis 30 dB.",
       "plan_missing": "{where}: Es fehlt {missing}.",
-      "plan_decks": "{where}: Alle Flächen eines Raums müssen auf demselben Deck liegen."
+      "plan_decks": "{where}: Alle Flächen eines Raums müssen auf demselben Deck liegen.",
+      "quiet_twice": "Ein AKUDIKO kann nur in einer der beiden Listen stehen.",
+      "briefing_time": "Das Ende muss nach dem Anfang liegen."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",
@@ -512,6 +565,15 @@
         "file": "Eigener Ton"
       }
     },
+    "doorbell_least": {
+      "options": {
+        "1": "1 AKUDIKO",
+        "auto": "Automatisch: einem, wenn er sicher ist, sonst zwei",
+        "2": "2 AKUDIKOs",
+        "3": "3 AKUDIKOs",
+        "4": "4 AKUDIKOs"
+      }
+    },
     "severity": {
       "options": {
         "minor": "Alle Warnungen",
@@ -529,6 +591,17 @@
         "30": "30 Minuten",
         "60": "1 Stunde",
         "120": "2 Stunden"
+      }
+    },
+    "briefing_parts": {
+      "options": {
+        "bottlenecks": "Engpässe",
+        "weather": "Wetter und Warnungen",
+        "appointments": "Termine",
+        "duties": "Zuständigkeiten und fällige Aufgaben",
+        "connection": "Nächste Verbindung (DB Info)",
+        "learning": "Schule und Lernen (für Kinder)",
+        "children": "Was die Personen unten vorhaben"
       }
     },
     "done": {

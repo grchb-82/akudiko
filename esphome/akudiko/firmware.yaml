@@ -144,6 +144,8 @@ esphome:
     - assets/phone_pairing.h
     - assets/phone_screen.h
     - assets/doorbell_sound.h
+    - assets/doorbell_memory.h
+    - assets/doorbell_flash.h
     - assets/doorbell_tone.h
     - assets/doorbell.h
     - assets/doorbell_screen.h
@@ -1032,14 +1034,15 @@ display:
       const akudiko_screens::Fonts ring_fonts{id(ring_label_font), id(ring_value_font), id(ring_title_font), id(ring_big_font),
                                               id(ring_digits_font)};
       const auto &fonts = ringed ? ring_fonts : reduced ? plain_fonts : lcars_fonts;
-      const bool visitor_shown = akudiko_doorbell::visitor.shown() && active < View::voice;
+      const bool visitor_shown = (akudiko_doorbell::visitor.shown() || akudiko_doorbell::objection.shown()) && active < View::voice;
       // A call covers the pages, but never an alarm.
       if (akudiko_call::session.shown(ms) && alert == 0 && !alarm.ringing) {
         akudiko_screens::CallScreen(view_target, fonts, state, akudiko_call::session,
                                      akudiko_call::speech.talking()).draw();
       } else if (visitor_shown) {
         akudiko_screens::DoorbellScreen screen(view_target, fonts, state);
-        if (akudiko_doorbell::visitor.picture()) screen.picture(akudiko_doorbell::visitor);
+        if (akudiko_doorbell::objection.shown()) screen.objection(akudiko_doorbell::objection.answer());
+        else if (akudiko_doorbell::visitor.picture()) screen.picture(akudiko_doorbell::visitor);
         else screen.ringing(akudiko_doorbell::visitor);
       } else if (akudiko_battle::game.active() && alert == 0 && !alarm.ringing && active != View::denied &&
                  active != View::authorization) {
@@ -1063,7 +1066,7 @@ display:
           akudiko_screens::PhoneScreen(view_target, fonts, state, akudiko_phone::session).draw();
         } else if (akudiko_doorbell::session.active()) {
           akudiko_screens::DoorbellScreen(view_target, fonts, state)
-              .draw(akudiko_doorbell::session, akudiko_doorbell::hearing);
+              .draw(akudiko_doorbell::session, akudiko_doorbell::hearing, id(doorbell_listens));
         } else if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
           values.wake_word = id(wake_words).current_option();
@@ -1242,9 +1245,13 @@ touchscreen:
           if(id(ha_api).is_connected_with_state_subscription() && !id(authorization_status).state.empty() && millis()-id(authorization_at)<5000U) return;
           if(id(voice_phase)) {if(tap) id(toggle_assist).execute(); return;}
           if(id(denied_until) && int32_t(id(denied_until)-millis())>0) return;
-          // A tap on the picture of the door changes its size, any other touch closes it.
+          if(akudiko_doorbell::objection.shown()) {akudiko_doorbell::objection.close(); id(screen).update(); return;}
+          // A tap on the picture of the door changes its size, one on "FALSCH" says that nobody has rung, any other touch closes it.
           if(akudiko_doorbell::visitor.shown()) {
-            if(tap && !akudiko_screens::DoorbellScreen::closes(akudiko_doorbell::visitor, y) && akudiko_doorbell::visitor.change(millis())) return;
+            using Key = akudiko_screens::DoorbellScreen::Key;
+            const auto key = tap ? akudiko_screens::DoorbellScreen::key_at(akudiko_doorbell::visitor, x, y) : Key::close;
+            if(key==Key::wrong) {id(object_to_visitor).execute(); return;}
+            if(key==Key::none && akudiko_doorbell::visitor.change(millis())) return;
             id(dismiss_visitor).execute();
             return;
           }
@@ -1367,6 +1374,8 @@ touchscreen:
               if (action_button.contains(x,y)) id(press_doorbell).execute(2);
               else if (menu_next.contains(x,y)) id(press_doorbell).execute(0);
               else if (footer_button.contains(x,y)) id(press_doorbell).execute(1);
+              else if (akudiko_doorbell::hearing != nullptr)
+                akudiko_doorbell::session.next_part(&akudiko_doorbell::hearing->memory, akudiko_doorbell::hearing->listener.count_mistakes());
               return;
             }
             if (!menu.open()) {
@@ -2300,7 +2309,7 @@ script:
                   media_player.is_muted: player
               - lambda: |-
                   return (tone == 0 ? id(denial_volume).state : tone == 5 ? id(warning_volume).state
-                          : tone == 6 ? id(doorbell_volume).state : id(confirm_volume).state) > 0;
+                          : tone == 6 ? id(doorbell_volume).state * akudiko_doorbell::chime.share() : id(confirm_volume).state) > 0;
               # When the speaker was taken for too long, the sound of the doorbell comes too late.
               - lambda: return tone != 6 || akudiko_doorbell::chime.due(millis());
           then:
@@ -2308,7 +2317,7 @@ script:
                 id(tone_active) = true;
                 // A warning stays audible in night mode.
                 id(player).set_announcement_volume(tone == 5 ? akudiko_tone::volume(id(warning_volume).state)
-                    : tone == 6 ? akudiko_tone::volume(id(doorbell_volume).state)
+                    : tone == 6 ? akudiko_tone::volume(id(doorbell_volume).state * akudiko_doorbell::chime.share())
                     : akudiko_tone::volume(tone == 0 ? id(denial_volume).state : id(confirm_volume).state,
                                            id(night_mode), id(night_tone_share).state));
                 if (tone < 5)

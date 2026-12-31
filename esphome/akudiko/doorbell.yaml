@@ -1,9 +1,10 @@
 # Doorbell, loaded by firmware.yaml.
-# The device recognises the sound of the doorbell that it has learnt on the page "Klingel anlernen"
-# of the settings, and tells the integration. This shows the picture of a camera on all devices, and
-# those that have not heard the doorbell themselves play a sound twice.
-# See doorbell_sound.h, doorbell_tone.h and doorbell.h. Only while the sound is learnt, the ringing is
-# recorded; the recording leaves the device only if somebody wants it to be the sound.
+# The device recognises the sound of the doorbell and tells the integration. It has learnt it on the page
+# "Klingel anlernen" of the settings, or another AKUDIKO has, and the integration hands out its pattern.
+# The integration decides who listens and when a ringing is announced; then it shows the picture of a
+# camera, and the devices that have not heard the doorbell themselves play a sound twice.
+# See doorbell_sound.h, doorbell_memory.h, doorbell_tone.h and doorbell.h. Only while the sound is learnt,
+# the ringing is recorded; the recording leaves the device only if somebody wants it to be the sound.
 
 esphome:
   on_boot:
@@ -12,8 +13,8 @@ esphome:
       then:
         - lambda: |-
             using namespace akudiko_doorbell;
-            Pattern pattern;
-            if (id(doorbell_store).load(&pattern) && pattern.valid() && prepare()) hearing->listener.use(pattern);
+            if (prepare()) hearing->memory.load(flash);
+            else ESP_LOGW("akudiko", "Not enough memory for the doorbell");
 
 globals:
   # The display was dark when somebody rang.
@@ -21,29 +22,30 @@ globals:
     type: bool
     restore_value: false
     initial_value: 'false'
-  # The learnt sound; stored under a name of its own because of its size.
-  - id: doorbell_store
-    type: esphome::ESPPreferenceObject
-    restore_value: false
-    initial_value: 'esphome::global_preferences->make_preference<akudiko_doorbell::Pattern>(0x4B4C4E48)'
+  # Whether this device listens for the doorbell, chosen in the options of the integration.
+  - id: doorbell_listens
+    type: bool
+    restore_value: true
+    initial_value: 'true'
 
 event:
-  # "ring" for the learnt sound, "test" for the button on the page.
+  # "ring" for the learnt sound, "unsure" if it was only similar, "test" for the button on the page.
   - platform: template
     id: doorbell_event
     name: AKUDIKO Klingel
     icon: mdi:doorbell
     device_class: doorbell
-    event_types: [ring, test]
+    event_types: [ring, unsure, test]
+
+text_sensor:
+  # What the device knows of the doorbell, see doorbell_memory.h.
+  - platform: template
+    id: doorbell_state
+    name: AKUDIKO Klingel Muster
+    entity_category: diagnostic
+    update_interval: never
 
 switch:
-  - platform: template
-    id: doorbell_enabled
-    name: AKUDIKO Klingel erkennen
-    icon: mdi:ear-hearing
-    entity_category: config
-    optimistic: true
-    restore_mode: RESTORE_DEFAULT_ON
   # Whether this device plays a sound when another one has heard the doorbell.
   - platform: template
     id: doorbell_tone
@@ -88,8 +90,19 @@ script:
     then:
       - lambda: |-
           using akudiko_doorbell::Phase;
+          using akudiko_doorbell::Part;
           auto &session = akudiko_doorbell::session;
-          if (session.phase() == Phase::offer) {
+          if (session.phase() == Phase::start && session.part() != Part::doorbell && button != 2) {
+            auto *hearing = akudiko_doorbell::hearing;
+            const Part part = session.part();
+            if (button == 1 && hearing != nullptr) {
+              if (part == Part::own_pattern) hearing->memory.forget_own(akudiko_doorbell::flash);
+              else hearing->memory.forget_mistakes(akudiko_doorbell::flash);
+              session.first_part();
+            } else if (hearing != nullptr) {
+              session.next_part(&hearing->memory, hearing->listener.count_mistakes());
+            }
+          } else if (session.phase() == Phase::offer) {
             // The recording: listen, use it for the other devices, or not.
             auto &captured = akudiko_doorbell::captured;
             if (button == 0) akudiko_doorbell::chime.listen(captured.data(), captured.size(), millis());
@@ -126,6 +139,46 @@ script:
           id(screen).update();
           ESP_LOGI("akudiko", "The doorbell rings");
 
+  # Orders of the integration, see doorbell_memory.h: "sync,...", "silence,ms" while another device learns the
+  # doorbell, "wrong" if the last ringing was none, "answer,k" and "close" after somebody has said so.
+  - id: doorbell_order
+    mode: queued
+    parameters:
+      host: string
+      port: int
+      key: string
+      info: string
+    then:
+      - lambda: |-
+          using namespace akudiko_doorbell;
+          const uint32_t ms = millis();
+          if (hearing == nullptr) return;
+          if (info.rfind("sync,", 0) == 0) {
+            pattern_target = {host, key, static_cast<uint16_t>(port)};
+            courier.order(info, hearing->memory, ms);
+            id(doorbell_listens) = courier.listens();
+          } else if (info.rfind("silence,", 0) == 0) {
+            silence.begin(uint32_t(std::max(0, std::atoi(info.c_str() + 8))), ms);
+          } else if (info == "wrong") {
+            hearing->memory.mistaken(ms, flash);
+          } else if (info.rfind("answer,", 0) == 0 && info.size() == 8) {
+            objection.answered(info[7], ms);
+          } else if (info == "close") {
+            if (visitor.shown()) visitor.end();
+          }
+      - component.update: screen
+
+  # Somebody has touched "FALSCH" while the visitor is shown.
+  - id: object_to_visitor
+    mode: restart
+    then:
+      - lambda: |-
+          akudiko_doorbell::visitor.end();
+          id(visitor_found_dark) = false;
+          akudiko_doorbell::objection.ask(millis());
+          id(training_request).trigger("doorbell_wrong");
+      - component.update: screen
+
   - id: dismiss_visitor
     mode: restart
     then:
@@ -143,6 +196,7 @@ interval:
           using akudiko_transfer::State;
           const uint32_t ms = millis();
           static bool own_mic = false, was_shown = false, was_recording = false;
+          static uint32_t reported_at = 0;
 
           // Page of the settings. Alarms, calls, private mode and a changed page end it.
           if (session.active()) {
@@ -172,26 +226,31 @@ interval:
           // The own sounds of the device never count.
           const bool listening = hearing != nullptr && !id(private_mode) && !akudiko_call::session.active() &&
               id(local_speaker).is_stopped() &&
-              (session.recording() || (id(doorbell_enabled).state && hearing->listener.ready() && !chime.deaf(ms)));
+              (session.recording() || (id(doorbell_listens) && hearing->listener.ready() && !chime.deaf(ms) && !silence.active(ms)));
+          const auto report = [ms](Heard heard) {
+            if (heard == Heard::nothing) return;
+            ESP_LOGI("akudiko", "Doorbell recognised%s", heard == Heard::certain ? "" : ", but not for certain");
+            id(doorbell_event).trigger(heard == Heard::certain ? "ring" : "unsure");
+            hearing->memory.heard(ms);
+            chime.heard(ms);
+          };
           if (hearing != nullptr) {
             hearing->ear.open = listening;
+            if (!listening && !session.recording()) {
+              const Heard heard = hearing->listener.interrupted();
+              if (id(doorbell_listens) && !id(private_mode) && !silence.active(ms)) report(heard);
+            }
             Step step;
             while (hearing->ear.next(step)) {
               if (!listening) continue;
               if (session.recording()) {
                 session.feed(step, ms);
                 if (!hearing->learner.done()) continue;
-                const Pattern pattern = hearing->learner.pattern();
-                hearing->listener.use(pattern);
-                if (!id(doorbell_store).save(&pattern) || !esphome::global_preferences->sync())
-                  ESP_LOGW("akudiko", "The sound of the doorbell could not be stored");
+                hearing->memory.learnt(hearing->learner.pattern(), flash);
               } else {
                 const bool paused = hearing->listener.paused();
-                if (hearing->listener.feed(step, id(doorbell_sensitivity).state)) {
-                  ESP_LOGI("akudiko", "Doorbell recognised");
-                  id(doorbell_event).trigger("ring");
-                  chime.heard(ms);
-                } else if (!paused && hearing->listener.paused()) {
+                report(hearing->listener.feed(step, id(doorbell_sensitivity).state));
+                if (!paused && hearing->listener.paused()) {
                   ESP_LOGW("akudiko", "The doorbell was recognised too often and is ignored for half an hour; learn its sound again");
                 }
               }
@@ -208,6 +267,19 @@ interval:
             const uint8_t *received() { return exchange.answer(); }
             void release() { exchange.close(); }
           };
+
+          // The pattern, from here to the integration or back
+          struct Patterns : Connection {
+            bool carry(uint8_t number, const uint8_t *data, size_t size, size_t expected) {
+              return free() && akudiko_okay::begin(pattern_target, akudiko_transfer::pattern, number, data, size, expected, now);
+            }
+          } patterns{{ms}};
+          if (hearing != nullptr && !session.recording()) courier.tick(ms, patterns, hearing->memory, flash);
+          if (hearing != nullptr && ms - reported_at >= 500) {
+            reported_at = ms;
+            const std::string state = hearing->memory.state(id(doorbell_listens));
+            if (!id(doorbell_state).has_state() || id(doorbell_state).state != state) id(doorbell_state).publish_state(state);
+          }
 
           // Recording for the other devices
           struct Upload : Connection {
@@ -256,6 +328,7 @@ interval:
             }
           } hardware{{ms}};
           if (visitor.tick(ms, hardware)) id(screen).update();
+          if (objection.tick(ms)) id(screen).update();
           if (visitor.shown() != was_shown) {
             was_shown = visitor.shown();
             // A display that was dark becomes dark again unless somebody has touched it.

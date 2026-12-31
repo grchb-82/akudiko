@@ -5,8 +5,8 @@ The firmware contains a model. A device gets another one over an encrypted conne
 of its own and keeps it in memory, so that a new model needs no flashing. Recordings are made only on the page
 "Anlernen" of a device, arrive the same way and never leave Home Assistant. The page
 "Filtertest" uses the same connection, see filter_comparison.py, and so do the
-keys of iPhones, see phones.py, the pictures of the door and the sound of the doorbell, see doorbell.py, and the
-pictures of the page "Kamera", see cameras.py.
+keys of iPhones, see phones.py, the pictures of the door and the sound of the doorbell, see doorbell.py, its
+patterns, see doorbell_patterns.py, and the pictures of the page "Kamera", see cameras.py.
 """
 from __future__ import annotations
 
@@ -40,9 +40,10 @@ RETRY, REREAD = 60.0, 60.0              # seconds until a model is offered again
 SESSION, TICKET = 900.0, 30.0           # seconds a device may send recordings, or fetch a model
 PATIENCE = 10
 # Layout of a transfer, see transfer.h.
-MODEL, SAMPLE, COMPARISON, PLAYBACK, PHONE, KEYS, PICTURE, CAMERA, SOUND = (ord(letter) for letter in "MSCPIKBVD")
+MODEL, SAMPLE, COMPARISON, PLAYBACK, PHONE, KEYS, PICTURE, CAMERA, SOUND, PATTERN = (ord(letter) for letter in "MSCPIKBVDH")
 HEADER, NONCE, TAG = 8, 12, 16
 SITUATIONS = ("nah", "entfernt", "leise", "geraeusch")
+MOST_PATTERN = 2048                     # bytes of a pattern of the doorbell
 RATE, SHORTEST, LONGEST = 16000, 0.4, 3.0        # samples per second, seconds of a recording
 MAX_RECORDINGS, MAX_PERSONS = 300, 8
 
@@ -269,8 +270,8 @@ class WakeWord:
         """One transfer. Header and content are authenticated before anything is done with them."""
         header = await reader.readexactly(HEADER)
         kind, person, size = header[2], header[3], int.from_bytes(header[4:8])
-        limit = {MODEL: 0, KEYS: 0, PICTURE: 1, PLAYBACK: 1, CAMERA: 3, PHONE: 16, SOUND: MOST_BYTES}.get(kind, int(LONGEST * RATE) * 2 + 1)
-        permitted = ticket.play is not None and ticket.kind not in (PICTURE, CAMERA) if kind == PLAYBACK else kind == ticket.kind
+        limit = {MODEL: 0, KEYS: 0, PICTURE: 1, PLAYBACK: 1, CAMERA: 3, PHONE: 16, SOUND: MOST_BYTES, PATTERN: MOST_PATTERN}.get(kind, int(LONGEST * RATE) * 2 + 1)
+        permitted = ticket.play is not None and ticket.kind not in (PICTURE, CAMERA, PATTERN) if kind == PLAYBACK else kind == ticket.kind
         if header[:2] != b"AK" or not permitted or size > limit or ticket.until <= self.clock():
             raise ValueError("unexpected header")
         nonce = await reader.readexactly(NONCE)
@@ -278,7 +279,7 @@ class WakeWord:
         if nonce in ticket.used:
             raise ValueError("repeated request")
         ticket.used.add(nonce)
-        if kind in (PLAYBACK, PICTURE, CAMERA):
+        if kind in (PLAYBACK, PICTURE, CAMERA, PATTERN):
             answer = await ticket.play(person, content)
         else:
             answer = ticket.data if ticket.data is not None else bytes((await ticket.receive(person, content),))

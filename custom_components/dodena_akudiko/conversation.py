@@ -242,7 +242,13 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return reply
             if order := message_order(user_input.text, self.coordinator.management.messages.recipient):
                 return await self.pass_on(pod, order)
+            if (reply := await self.coordinator.management.doorbell.answer(pod, user_input.text)) is not None:
+                return reply
             if (reply := about_itself(user_input.text)) is not None:
+                return reply
+            if (reply := await self.coordinator.management.briefing.answer(pod, user_input.text)) is not None:
+                return reply
+            if (reply := await self.coordinator.management.school.answer(pod, user_input.text)) is not None:
                 return reply
             if asked := recent_question(user_input.text):
                 return self.coordinator.management.recent.answer(pod, asked)

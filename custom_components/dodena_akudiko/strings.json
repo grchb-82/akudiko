@@ -40,8 +40,10 @@
           "person": "Persons: authorization code, private quarters, calendars",
           "calendar": "Family calendar",
           "reminder": "Calendar reminders",
+          "briefing": "Briefing of the day",
           "wake_word": "Wake word \"Hey Akudiko\"",
-          "doorbell": "Doorbell",
+          "doorbell": "Doorbell: camera and sound",
+          "doorbell_devices": "Doorbell: listening and reporting",
           "camera": "Cameras",
           "radio": "Radio",
           "night": "End night mode by daylight"
@@ -346,6 +348,31 @@
           "evening": "Announce whole-day appointments on the evening before at 7 pm"
         }
       },
+      "briefing": {
+        "title": "Briefing of the day",
+        "description": "Asked for with “Tagesbriefing”, AKUDIKO tells the person next to it what matters today, and what is personal only if the beacon of this person is the closest one.",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "briefing_details": {
+        "title": "Briefing for {person}",
+        "description": "Points without any news are left out. Bottlenecks come first, for example overlapping appointments, too little time for the way, a cancelled connection or an exam tomorrow with open tasks.",
+        "data": {
+          "automatic": "Tell it by itself in the morning",
+          "from": "Not before",
+          "to": "Not after",
+          "parts": "Contents",
+          "calendars": "Calendars of this person",
+          "informed": "Is informed about"
+        },
+        "data_description": {
+          "automatic": "Once a day: after the alarm clock was switched off, or as soon as the beacon of the person has moved. Not in night mode.",
+          "parts": "The date always comes first.",
+          "calendars": "In addition to the family calendars. AKUDIKO reads them aloud without an authorization code when the beacon of this person is the closest one.",
+          "informed": "Appointments from the calendars entered for these persons, their exams today and tomorrow, and a later beginning or an earlier end of school because of cancelled lessons. The timetable comes from MATHEMARCH."
+        }
+      },
       "wake_word": {
         "title": "Hey Akudiko",
         "description": "Folder: {folder}. Own model: {model} (–: none, the built-in one is used; ✗: not usable, see the Home Assistant log). Recordings: {recordings}. An own model consists of hey_akudiko.json and the file named in it. AKUDIKO transfers it to all devices, where it replaces the built-in one. Recordings contain the voice of the person; record only with their consent.",
@@ -354,8 +381,8 @@
         }
       },
       "doorbell": {
-        "title": "Doorbell",
-        "description": "When an AKUDIKO recognizes the doorbell, all AKUDIKOs show this camera, and those that have not heard it themselves play a sound twice. Teach the sound on the device (Über → Menü → Klingel anlernen); “Bild” shows the picture there as a test. The whole picture appears first; a tap changes to a square section that fills the display.",
+        "title": "Doorbell: camera and sound",
+        "description": "The camera that the AKUDIKOs show when somebody rings, and the sound that those play that have not heard the doorbell themselves. Teach the sound of the doorbell on a device (Über → Menü → Klingel anlernen); “Bild” shows the picture there as a test. The whole picture appears first; a tap changes to a square section that fills the display. “Doorbell: listening and reporting” says which AKUDIKOs do what.",
         "data": {
           "camera": "Camera",
           "seconds": "Duration",
@@ -373,6 +400,30 @@
           "keep_open": "The picture appears at once. This is a permanent load for Home Assistant and the camera.",
           "tone": "A recording is offered by an AKUDIKO when it learns the doorbell. Every AKUDIKO has a switch and a volume for the sound.",
           "tone_file": "Audio file, of which the first 5 seconds are played. Choosing one also selects it as the sound."
+        }
+      },
+      "doorbell_devices": {
+        "title": "Doorbell: listening and reporting",
+        "description": "One AKUDIKO that has learnt the doorbell is enough: the others get its pattern. An AKUDIKO that learns the doorbell itself uses its own one.\n\n{devices}\n\nHeard last:\n{last}",
+        "data": {
+          "listeners": "Listen for the doorbell",
+          "reporters": "Report a ringing",
+          "pattern": "Pattern for the others",
+          "least": "Report if heard by at least",
+          "quiet": "Quiet time",
+          "quiet_from": "Quiet time from",
+          "quiet_to": "Quiet time until",
+          "quiet_picture": "Quiet time: only the picture",
+          "quiet_sound": "Quiet time: picture and quieter sound",
+          "quiet_least": "Quiet time: report if heard by at least"
+        },
+        "data_description": {
+          "listeners": "If all are chosen, AKUDIKOs added later listen as well.",
+          "reporters": "They show the picture, and those that have not heard the doorbell themselves play the sound. In night mode an AKUDIKO never reports.",
+          "pattern": "AKUDIKO that has learnt the doorbell. “–” is the one that has learnt it first.",
+          "least": "Only AKUDIKOs that are able to listen at the moment count, so a single one is always enough if there is no other. Somebody who rings again within a minute is reported in any case.",
+          "quiet_picture": "AKUDIKOs in neither of the two lists do not report during the quiet time.",
+          "quiet_least": "Choose “1 AKUDIKO” to report as during the day."
         }
       },
       "camera": {
@@ -485,7 +536,9 @@
       "plan_outline": "{where}: enter the deck, X and Y, and width and depth between 0.5 and 100 m.",
       "plan_position": "{where}: enter X, Y and Z completely or none of them, and an RSSI correction from -30 to 30 dB.",
       "plan_missing": "{where}: {missing} is missing.",
-      "plan_decks": "{where}: all areas of a room have to be on the same deck."
+      "plan_decks": "{where}: all areas of a room have to be on the same deck.",
+      "quiet_twice": "An AKUDIKO can only be in one of the two lists.",
+      "briefing_time": "The end has to be after the beginning."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",
@@ -512,6 +565,15 @@
         "file": "Own sound"
       }
     },
+    "doorbell_least": {
+      "options": {
+        "1": "1 AKUDIKO",
+        "auto": "Automatic: one if there is no doubt, otherwise two",
+        "2": "2 AKUDIKOs",
+        "3": "3 AKUDIKOs",
+        "4": "4 AKUDIKOs"
+      }
+    },
     "severity": {
       "options": {
         "minor": "All warnings",
@@ -529,6 +591,17 @@
         "30": "30 minutes",
         "60": "1 hour",
         "120": "2 hours"
+      }
+    },
+    "briefing_parts": {
+      "options": {
+        "bottlenecks": "Bottlenecks",
+        "weather": "Weather and warnings",
+        "appointments": "Appointments",
+        "duties": "Duties and tasks that are due",
+        "connection": "Next connection (DB Info)",
+        "learning": "School and learning (for children)",
+        "children": "What the persons below have on"
       }
     },
     "done": {
