@@ -13,6 +13,7 @@ from .const import TASKS_NAME
 from .dodena.learning import Vocabulary
 from .location import clean
 from .nina import printable
+from .subjects import untaken
 
 _LOGGER = logging.getLogger(__name__)
 REFRESH = 60.0       # seconds between two requests to an unchanged list
@@ -26,6 +27,8 @@ LEARNING, HOMEWORK, OVERDUE = "l", "h", "o"
 NO_SUBJECT = "Aufgabe"
 # Titles of MATHEMARCH, e.g. "Lernen: Mathematik – Wissen abrufen (25 min)"
 STUDY = re.compile(r"Lernen: (?P<subject>.+?) – (?P<activity>.+?)(?: \((?P<minutes>\d{1,3}) min\))?")
+# Homework of a school begins with the day on which it was set: "[2026-12-18] MATHEMATIK: S. 67"
+LISTED = re.compile(r"\[[\d.-]{8,10}\]\s*")
 OTHER = re.compile(r"(?:Hausaufgabe: )?(?P<subject>[^:–]{2,20}?)(?:: | – | - )(?P<activity>.+)")
 
 
@@ -88,12 +91,27 @@ class LearningTasks:
             answer = await self.c.hass.services.async_call(
                 "todo", "get_items", {"entity_id": entity_id, "status": ["needs_action"]},
                 blocking=True, return_response=True)
-            items = answer[entity_id]["items"]
+            items = self.attended(entity_id, answer[entity_id]["items"])
         except (HomeAssistantError, KeyError, TypeError):
             _LOGGER.debug("To-do list of a child is not available")
             items = None
         self.read[entity_id] = state.last_updated, now, items
         return items
+
+    def attended(self, entity_id: str, items: list) -> list:
+        """Without homework of subjects that the child does not attend."""
+        subjects = next((profile.get("untaken_subjects") for profile in self.profiles().values()
+                         if profile.get("todo") == entity_id), None)
+        if not subjects:
+            return items
+        titles = [self.title(item) if isinstance(item, dict) else "" for item in items]
+        return [item for item, title in zip(items, titles) if not untaken(title.partition(":")[0], subjects)]
+
+    @staticmethod
+    def title(item: dict) -> str:
+        title = str(item.get("summary") or "").strip()
+        listed = LISTED.match(title)
+        return title[listed.end():] or title if listed else title
 
     async def spoken(self, entity_id: str | None) -> list[str] | None:
         """Open tasks of one child in the order of the display, or None if its list cannot be read."""
@@ -108,10 +126,10 @@ class LearningTasks:
             result.append(f"{name}{length}{' (überfällig)' if kind == OVERDUE else ''}")
         return result
 
-    @staticmethod
-    def task(item: dict, today) -> tuple | None:
+    @classmethod
+    def task(cls, item: dict, today) -> tuple | None:
         """Sort key and fields of an open task; study sessions of later days are not part of the plan."""
-        title = str(item.get("summary") or "").strip()
+        title = cls.title(item)
         due = dt_util.parse_date(str(item.get("due") or "")[:10])
         study = STUDY.fullmatch(title)
         if not title or study and due and due > today:

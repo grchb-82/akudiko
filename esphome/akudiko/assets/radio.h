@@ -48,12 +48,13 @@ inline std::string next_term(const std::vector<std::string> &terms, const std::s
 }
 
 // Another player that Home Assistant uses instead of this device: "state|volume|name", 0 is off,
-// 1 begins, 2 plays. Empty if the device plays itself.
+// 1 begins, 2 plays. 3 names one that could not play the station. Empty if the device plays itself.
 struct Remote {
   int state{0}, volume{0};
   std::string name;
 
-  bool used() const { return !name.empty(); }
+  bool failed() const { return !name.empty() && state == 3; }
+  bool used() const { return !name.empty() && !failed(); }
   bool on() const { return used() && state > 0; }
   bool operator==(const Remote &) const = default;
 };

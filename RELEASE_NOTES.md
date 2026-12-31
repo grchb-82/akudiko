@@ -1,23 +1,23 @@
-# DODENA AKUDIKO 0.7.12
+# DODENA AKUDIKO 0.7.13
 
 ## Fixed
-- An AKUDIKO in private mode no longer counts as a listener for the doorbell. If two AKUDIKOs had to hear a ringing, it could be missed.
-- The voice log now says why a spoken authorization code was refused, for example because the first name does not belong to the closest beacon. It never contains anything that was said.
+- **Doorbell reported by mistake.** Somebody who rings twice within a minute is reported even if too few AKUDIKOs have heard it. Now this only counts if one AKUDIKO was certain both times; a sound that was merely similar no longer confirms anything.
+- **No radio on AV receivers.** DLNA players refuse radio stations with an `https` address, while spoken answers worked. Home Assistant now passes the station on as MP3. The address is random, only valid for this start and only leads to this station. Other players get the station directly and only need this help if they refuse it.
+- **Radio stopped without a reason.** If the chosen player does not take a station, or plays nothing for about 30 seconds, the AKUDIKO plays it itself. "FEHLER" stands next to the name of the player for a moment.
+- **Players that never say "playing".** Some receivers only report "on". Their radio no longer counts as ended after 30 seconds.
+- **Homework.** The date on which the school entered a homework is no longer read aloud or shown, and the subject is recognized again.
 
 ## New
-- **Walls for the location.** Enter walls, doors and chimneys under "Wände, Türen und Kamine als Liste" or with the action `dodena_akudiko.set_plan`. AKUDIKO then knows what weakens a beacon on its way to every anchor. This helps most in corridors and in small rooms next to large ones. Brick, drywall, concrete, windows, doors and chimneys have usual values; every wall can have its own.
-- **Tiled rooms.** A room can have the value `tiles`, 1 for tiles up to the ceiling and 0.5 for half of the height.
-- **Doorbell per AKUDIKO.** Tick picture, quiet sound and loud sound for each AKUDIKO, in any combination, and separately for the quiet time.
-- **Doorbell in night mode.** An AKUDIKO in night mode reports a ringing as chosen for the quiet time, at any hour. The picture is red and dimmed, and a dark display becomes dark again. Without a quiet time it stays silent.
-- **Another loudspeaker.** "Ausgabe über" in the options of an AKUDIKO names a media player of Home Assistant for answers, the briefing and the radio. Tones, questions, alarm clock, alarms, doorbell, calls, reminders and messages stay on the device. If the player cannot be reached, the AKUDIKO speaks itself. The page "Radio" shows the name of the player and controls it.
-- **Zoom into the cube.** A tap on the rotating cube shows only the part of the house with the beacon and the anchors that receive it.
+- **Quieter while you talk.** If the radio plays on another player, it becomes quieter as soon as you talk to the AKUDIKO and returns to its volume after the answer. This only concerns the radio that this AKUDIKO has started, not a film or a game console. "Lauter" and "Radio auf 30 Prozent" during the dialogue apply afterwards.
+- **Time of the vocabulary.** With DODENA MATHEMARCH 1.0.1, AKUDIKO adds how old the numbers are, for example "Stand 14:20 Uhr".
+- **Subjects not taken.** Homework of subjects that are entered as not taken in MATHEMARCH 1.0.1 is left out.
 
 ## Changed
-- The rotating cube shows the floor of every deck. The name of the person stands only at its position.
-- The choice "Muster für die anderen" shows "Automatisch (zuerst angelernt)" instead of a dash.
+- The page "Radio" shows "GESTOPPT" instead of a percentage while the radio on another player is off.
+- "Zuletzt gehört" in the doorbell options says who has heard a ringing and why it was not reported, for example "gehört von Bad – nicht gemeldet, 1 von 2".
 
 ## Upgrade notes
 1. Update the integration and restart Home Assistant.
-2. Install the firmware on every AKUDIKO.
-3. The choices for the doorbell are taken over. What was chosen for the quiet time now also applies in night mode.
-4. Without walls in the options, beacons are located by distance and ceilings only.
+2. Then install the firmware on every AKUDIKO. The radio on another player only becomes quieter with the new firmware.
+3. For an AV receiver, set up "DLNA Digital Media Renderer" in Home Assistant and choose its player under "Ausgabe über". Home Assistant has to be reachable with `http` in your network.
+4. For current numbers of the vocabulary, also update DODENA MATHEMARCH to 1.0.1 and DODENA phase6 to 0.1.5.

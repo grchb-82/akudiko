@@ -5,7 +5,9 @@ Grades, levels of knowledge and personal feedback are never read: everybody in t
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 import logging
 import re
 
@@ -46,6 +48,7 @@ class Vocabulary:
     planned: int = 0             # for the part assigned to today's plan
     done: int = 0                # minutes practiced today
     complete: bool | None = None       # None if MATHEMARCH says nothing about it
+    as_of: datetime | None = None      # when phase6 was asked; None for older versions of MATHEMARCH
 
     @property
     def cards(self) -> int:
@@ -66,6 +69,12 @@ class Vocabulary:
                 f"{self.spoken()}.")
 
 
+def as_of(vocabularies: Iterable[Vocabulary]) -> str | None:
+    """How old the open cards are that an answer names; None if it names none."""
+    times = [cards.as_of for cards in vocabularies if cards.cards and cards.as_of]
+    return f"Stand {dt_util.as_local(min(times)):%H:%M} Uhr." if times else None
+
+
 def vocabulary(attributes) -> Vocabulary:
     """Read from the sensor of the planned study time; older versions of MATHEMARCH do not name the open cards."""
     def count(value) -> int:
@@ -78,7 +87,8 @@ def vocabulary(attributes) -> Vocabulary:
     return Vocabulary(tuple(sorted((row for row in found if row[1]), key=lambda row: -row[1])),
                       count(attributes.get("vocabulary_open_minutes", attributes.get("vocabulary_minutes"))),
                       count(attributes.get("vocabulary_minutes")), count(attributes.get("vocabulary_completed_minutes")),
-                      attributes.get("vocabulary_complete"))
+                      attributes.get("vocabulary_complete"),
+                      dt_util.parse_datetime(str(attributes.get("vocabulary_as_of") or "")))
 
 
 class Children(Source):
@@ -160,7 +170,7 @@ class Mathemarch(Children):
         if tasks:
             parts.append("Eine Aufgabe ist noch offen." if tasks == 1 else f"{amount(tasks, None, 0)} Aufgaben sind noch offen.")
         if cards.cards:
-            parts.append(cards.sentence("" if parts else first))
+            parts += filter(None, (cards.sentence("" if parts else first), as_of([cards])))
         elif cards.complete is False:
             parts.append(INCOMPLETE)
         if exams := self.exams(rows):
@@ -225,6 +235,8 @@ class Mathemarch(Children):
         """Tasks and vocabulary that one child or every child still has to do."""
         lists, children = self.m.learning.tasks.lists(), self.children(pod, name)
         answers = [await self.open_work(child, lists.get(child)) for child in children]
+        if age := as_of(map(self.vocabulary, children)):
+            answers.append(age)
         if answers and self.without_cards():
             answers.append(NO_CARDS)
         return " ".join(answers) or None
@@ -252,8 +264,8 @@ class Mathemarch(Children):
 
     async def open_cards(self, pod: str, name: str | None) -> str | None:
         """Open vocabulary of one child or of every child; None if MATHEMARCH knows nothing about it."""
-        parts = []
-        for child in self.children(pod, name):
+        parts, children = [], self.children(pod, name)
+        for child in children:
             first, cards = plain(child).split()[0], self.vocabulary(child)
             if cards.cards:
                 parts.append(cards.sentence(first))
@@ -261,6 +273,8 @@ class Mathemarch(Children):
                 parts.append(f"Bei {first} sind heute keine Vokabeln mehr offen.")
             elif cards.complete is False:
                 parts.append(f"Die Vokabeln von {first} kann ich gerade nicht vollständig abfragen.")
+        if age := as_of(map(self.vocabulary, children)):
+            parts.append(age)
         return " ".join(parts) or None
 
 

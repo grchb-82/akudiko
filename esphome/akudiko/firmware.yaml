@@ -2435,6 +2435,7 @@ script:
     parameters:
       detected_word: string
     then:
+      - script.execute: begin_radio_talk
       - script.execute: quiet_radio
       - script.wait: quiet_radio
       - if:

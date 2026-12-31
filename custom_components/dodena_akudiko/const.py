@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.12"  # as in manifest.json
+VERSION = "0.7.13"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -91,7 +91,8 @@ RADIO_TERMS_NAME = "AKUDIKO Radio Begriffe"
 RADIO_CHOICE_NAME = "AKUDIKO Radio Auswahl"
 RADIO_KEYS_NAME = "AKUDIKO Radio Taste"
 RADIO_OUTPUT_NAME = "AKUDIKO Radio Ausgabe"      # what another player does, see output.py
-RADIO_KEYS = frozenset({"play", "stop", "next", "previous", "ended", "louder", "quieter"})
+RADIO_KEYS = frozenset({"play", "stop", "next", "previous", "ended", "louder", "quieter",
+                        "talk", "talked"})      # a dialogue begins and ends
 OUTPUT_OPTION = "output"                   # of a device: player that takes over answers and the radio
 BUSY_TIMEOUT = 10  # seconds a voice command waits for others of the same sentence
 # Deliberately narrow direct-control surface. No arbitrary service, scripts, locks, alarm panels,

@@ -45,21 +45,25 @@ class Output:
     async def speak(self, pod: str | None, text: str | None) -> bool:
         """Read a text aloud on the player. False if the device has to do it."""
         state = self.state(pod)
-        # A player without announcements would end its music.
-        if state is None or not (text or "").strip() or state.state in PLAYING and not self.announces(state):
+        if state is None or not (text or "").strip():
+            return False
+        # A player without announcements would end its music. Some never tell that they play the radio.
+        busy = state.state in PLAYING or state.entity_id in self.m.radio.elsewhere.values()
+        if busy and not self.announces(state):
             return False
         from homeassistant.components import tts
         pipeline = self.m.filter_comparison.pipeline(pod)
         if not pipeline or not pipeline.tts_engine:
             return False
         options = {tts.ATTR_VOICE: pipeline.tts_voice} if pipeline.tts_voice else {}
+        await self.m.radio.courtesy.end(pod)        # an answer is as loud as usual
         try:
             source = tts.generate_media_source_id(self.c.hass, text, pipeline.tts_engine, pipeline.tts_language, options)
             async with asyncio.timeout(PATIENCE):
                 await self.c.hass.services.async_call("media_player", "play_media", {
                     "entity_id": state.entity_id, "media_content_id": source, "media_content_type": "music",
                     **({"announce": True} if self.announces(state) else {})}, blocking=True)
-        except (HomeAssistantError, TimeoutError) as err:
+        except (HomeAssistantError, TimeoutError, NotImplementedError) as err:
             # The error may contain the text, which can be personal.
             _LOGGER.warning("The chosen player could not speak, AKUDIKO does it itself: %s", type(err).__name__)
             return False

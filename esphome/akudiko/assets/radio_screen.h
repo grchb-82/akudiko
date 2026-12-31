@@ -23,7 +23,9 @@ class RadioScreen : public Screen {
     name(station.name.empty() ? "KEINE SENDER" : reduced ? station.name : upper(station.name), on);
     levels(session.playing());
     if (found) dial(station);
-    if (remote.used() && s_.online) return row(upper(remote.name), remote.state == 1 ? "VERBINDE" : format("%d %%", remote.volume));
+    if (remote.failed() && s_.online) return row(upper(remote.name), "FEHLER");
+    if (remote.used() && s_.online)
+      return row(upper(remote.name), !remote.on() ? "GESTOPPT" : remote.state == 1 ? "VERBINDE" : format("%d %%", remote.volume));
     row(!s_.online ? "OFFLINE" : !session.on() ? "GESTOPPT" : !session.playing() ? "VERBINDE" :
             format("LÄUFT %d MIN", session.minutes(s_.now_ms)),
         format("%.0f %%", volume * 100));

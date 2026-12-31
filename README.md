@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.12**
-- Home Assistant custom integration: **0.7.12**
+- ESPHome desktop firmware: **0.7.13**
+- Home Assistant custom integration: **0.7.13**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -315,14 +315,15 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.12
+### Auf 0.7.13
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
-2. **Firmware:** auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+2. **Firmware:** danach auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
 5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
-6. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
+6. **Lernen:** Damit AKUDIKO bei den Vokabeln „Stand 14:20 Uhr“ sagt und Hausaufgaben nicht belegter Fächer weglässt, DODENA MATHEMARCH auf 1.0.1 aktualisieren. DODENA phase6 0.1.5 fragt tagsüber alle 15 Minuten nach.
+7. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
 
 AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu (Abschnitt 6, „Rückfragen“). Der Schalter „AKUDIKO Unterhaltung“ entfällt.
 
@@ -465,10 +466,12 @@ Jeder AKUDIKO kann einen Player aus Home Assistant nutzen, z. B. einen WLAN-Laut
 | Antworten, Tagesbriefing, Radio | Signaltöne, Rückfragen, Wecker, Hausalarm, Haustürklingel, Anrufe, Erinnerungen und Nachrichten |
 
 - Rückfragen bleiben am AKUDIKO, weil sich danach sofort das Mikrofon öffnet.
-- Ist der Player nicht erreichbar, spricht und spielt der AKUDIKO selbst.
+- Ist der Player nicht erreichbar, spricht und spielt der AKUDIKO selbst. Das gilt auch, wenn er einen Sender nicht annimmt oder nach etwa 30 Sekunden noch nichts spielt; auf der Seite „Radio“ steht dann kurz FEHLER neben seinem Namen.
+- **AV-Receiver und andere DLNA-Geräte:** In Home Assistant die Integration „DLNA Digital Media Renderer“ einrichten und deren Player wählen. Solche Geräte können Sender mit `https` nicht abrufen, deshalb reicht Home Assistant sie als MP3 weiter. Dafür muss Home Assistant im eigenen Netz über `http` erreichbar sein, wie für die Sprachausgabe auch.
 - Läuft dort Musik, wird sie für eine Antwort nur unterbrochen, wenn der Player Ansagen unterstützt. Sonst antwortet der AKUDIKO selbst.
 - Die Lautstärke der Antworten ist die des Players. LAUTER und LEISER auf der Seite „Radio“ ändern sie, ebenso „Radio lauter“.
-- Nach einem Neustart von Home Assistant läuft das Radio dort weiter, AKUDIKO kennt es aber nicht mehr. Dann noch einmal „Radio an“ sagen.
+- Wer mit dem AKUDIKO spricht, macht das Radio dort leiser. Ein bis zwei Sekunden nach der Antwort ist es wieder so laut wie vorher. Das betrifft nur das Radio, das dieser AKUDIKO gestartet hat, keinen Film.
+- Nach einem Neustart von Home Assistant kennt AKUDIKO das Radio dort nicht mehr, auch wenn es noch läuft. Dann noch einmal „Radio an“ sagen.
 
 ### Raumklima
 
@@ -1019,7 +1022,9 @@ Ist die Integration DODENA MATHEMARCH eingerichtet, zeigt die Ansicht „Mathema
 
 Noten und persönliche Rückmeldungen werden nicht gelesen, auch nicht die Beschreibungen der Aufgaben. Gezeigt werden aber die Titel **aller** offenen Aufgaben der Liste, auch selbst eingetragene. Was angezeigt wird, kann jeder im Raum sehen.
 
-**Vokabeln:** Ab MATHEMARCH 0.2.4 gehören die offenen Vokabeln dazu. Alle Zahlen kommen aus MATHEMARCH: Offen ist das Tagesziel einer Sammlung abzüglich der heute schon gelernten Karten. Hat Buch A das Limit 30 und in phase6 sind es 50 Karten, nennt AKUDIKO 30, nach zehn gelernten 20. Das Limit steht in den Optionen von DODENA phase6 unter „Maximale Vokabeln pro Tag“. Offene Karten erscheinen auch, wenn MATHEMARCH sie heute nicht eingeplant hat, etwa am Ruhetag; die geplante Lernzeit in der Übersicht enthält nur eingeplante. Im Lernplan hat jede Sammlung einen eigenen Block mit geschätzten Minuten und Kartenzahl.
+**Vokabeln:** Ab MATHEMARCH 0.2.4 gehören die offenen Vokabeln dazu. Alle Zahlen kommen aus MATHEMARCH: Offen ist das Tagesziel einer Sammlung abzüglich der heute schon gelernten Karten. Hat Buch A das Limit 30 und in phase6 sind es 50 Karten, nennt AKUDIKO 30, nach zehn gelernten 20. Das Limit steht in den Optionen von DODENA phase6 unter „Maximale Vokabeln pro Tag“. Offene Karten erscheinen auch, wenn MATHEMARCH sie heute nicht eingeplant hat, etwa am Ruhetag; die geplante Lernzeit in der Übersicht enthält nur eingeplante. Im Lernplan hat jede Sammlung einen eigenen Block mit geschätzten Minuten und Kartenzahl. Ab MATHEMARCH 1.0.1 sagt AKUDIKO dazu, von wann die Zahlen sind, z. B. „Stand 14:20 Uhr“. DODENA phase6 fragt tagsüber alle 15 Minuten nach; wer gerade fertig geworden ist, kann so lange noch als offen gelten.
+
+**Hausaufgaben:** Das Datum, mit dem die Schule eine Aufgabe eingetragen hat, wird weder gezeigt noch vorgelesen. Hausaufgaben aus Fächern, die in MATHEMARCH beim Kind unter „Nicht belegte Fächer“ stehen, lässt AKUDIKO weg.
 
 ## 14. Dashboard-Karten
 
@@ -1172,8 +1177,8 @@ In den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**:
 
 - **Automatisch:** Ist ein AKUDIKO sicher, genügt er. Klang es nur ähnlich, muss ein zweiter die Klingel innerhalb von zwei Sekunden auch gehört haben.
 - Es zählen nur AKUDIKOs, die gerade zuhören können, im Private Mode also nicht. Sind es weniger als verlangt, genügen diese.
-- Wer **innerhalb einer Minute noch einmal klingelt**, wird immer gemeldet.
-- Die Seite zeigt je AKUDIKO, was er kennt, und die letzten fünf Klingelzeichen mit den AKUDIKOs, die sie gehört haben. Daran lässt sich ablesen, welcher Wert passt.
+- Wer **innerhalb einer Minute noch einmal klingelt**, wird auch dann gemeldet, wenn zu wenige AKUDIKOs es gehört haben. Dafür muss beide Male ein AKUDIKO sicher gewesen sein; klang es nur ähnlich, zählt es nicht.
+- Die Seite zeigt je AKUDIKO, was er kennt, und die letzten fünf Klingelzeichen, z. B. „gehört von Bad – nicht gemeldet, 1 von 2“. „(unsicher)“ heißt, dass es nur ähnlich klang. Daran lässt sich ablesen, welcher Wert passt.
 
 ### Fehlalarme
 
@@ -1338,14 +1343,14 @@ Zur Seite wischen wechselt die Ansicht, das Radio läuft weiter. Die Balken folg
 
 In Home Assistant hat jeder AKUDIKO dafür den Player „Radio“ mit eigener Lautstärke. Bei 100 % ist das Radio so laut wie die Stimme von AKUDIKO.
 
-Ist unter **Ausgabe über** ein anderer Lautsprecher gewählt (Abschnitt 6), spielt das Radio dort. Das Display zeigt statt der Laufzeit seinen Namen, die Balken bleiben flach.
+Ist unter **Ausgabe über** ein anderer Lautsprecher gewählt (Abschnitt 6), spielt das Radio dort. Das Display zeigt statt der Laufzeit seinen Namen und daneben GESTOPPT, VERBINDE oder seine Lautstärke; die Balken bleiben flach.
 
 ### Was Vorrang hat
 
 - **Wecker, gelber und roter Alarm** beenden das Radio. Läuft auf „Lautsprecher“ etwas länger als 20 Sekunden, beenden sie auch das.
-- **Sprachdialog, Durchsagen, Erinnerungen, Signaltöne und Anrufe** schalten es nur kurz stumm, danach geht es weiter.
+- **Sprachdialog, Durchsagen, Erinnerungen, Signaltöne und Anrufe** schalten es nur kurz stumm, danach geht es weiter. Ein anderer Lautsprecher wird nur beim Sprachdialog leiser.
 - Das Aktivierungswort bleibt bei laufendem Radio aktiv. Je lauter das Radio ist, desto näher muss man am AKUDIKO sprechen.
-- **Haustürklingel:** Während das Radio läuft, erkennt dieser AKUDIKO den Klang der Klingel nicht. Andere AKUDIKOs erkennen ihn weiterhin.
+- **Haustürklingel:** Während das Radio läuft, erkennt dieser AKUDIKO den Klang der Klingel nicht. Andere AKUDIKOs erkennen ihn weiterhin. Spielt es auf einem anderen Lautsprecher, hört auch er weiter zu.
 
 ### Gut zu wissen
 

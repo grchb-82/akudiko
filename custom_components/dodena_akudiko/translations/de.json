@@ -429,7 +429,7 @@
         "data_description": {
           "listeners": "Sind alle ausgewählt, hören auch später hinzugefügte AKUDIKOs zu.",
           "pattern": "AKUDIKO, dessen Muster die anderen bekommen.",
-          "least": "Es zählen nur AKUDIKOs, die gerade zuhören können. Gibt es nur einen, genügt also immer dieser. Wer innerhalb einer Minute noch einmal klingelt, wird auf jeden Fall gemeldet.",
+          "least": "Es zählen nur AKUDIKOs, die gerade zuhören können. Gibt es nur einen, genügt also immer dieser. Wer innerhalb einer Minute noch einmal klingelt, wird auch dann gemeldet, wenn beide Male ein AKUDIKO sicher war.",
           "quiet_least": "„1 AKUDIKO“ meldet wie am Tag."
         },
         "sections": {

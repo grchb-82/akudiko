@@ -35,6 +35,11 @@ globals:
     type: uint32_t
     restore_value: false
     initial_value: "0"
+  # The other player has been told to become quieter for a dialogue.
+  - id: radio_talk
+    type: bool
+    restore_value: false
+    initial_value: "false"
   # Beginning of what the public player is playing
   - id: player_since
     type: uint32_t
@@ -104,7 +109,8 @@ event:
   - platform: template
     id: radio_key
     name: AKUDIKO Radio Taste
-    event_types: [play, stop, next, previous, ended, louder, quieter]
+    # "talk" and "talked" enclose a dialogue, so that another player is quieter meanwhile.
+    event_types: [play, stop, next, previous, ended, louder, quieter, talk, talked]
 
 script:
   - id: press_radio
@@ -130,6 +136,18 @@ script:
             id(radio_key).trigger(key == Key::toggle ? "play" : "next");
           }
       - component.update: screen
+
+  # Before the readiness tone, so that the microphone hears less of the radio on another player.
+  - id: begin_radio_talk
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: return akudiko_radio::remote.on() && !id(radio_talk);
+          then:
+            - lambda: |-
+                id(radio_talk) = true;
+                id(radio_key).trigger("talk");
 
   # By a key or by an alarm. The integration then does not start it again.
   - id: stop_radio
@@ -196,6 +214,10 @@ interval:
           // The end of an answer and the next question belong together.
           static uint32_t busy_at = 0;
           if (busy) busy_at = now;
+          if (id(radio_talk) && now - busy_at >= 1500U) {
+            id(radio_talk) = false;
+            id(radio_key).trigger("talked");
+          }
           sound->hush(busy || (sound->hushed() && now - busy_at < 700U));
           sound->tick();
           const bool was_on = session.on(), was_playing = session.playing();

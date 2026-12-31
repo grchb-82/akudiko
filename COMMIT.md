@@ -1,10 +1,11 @@
-# feat: locate through walls, doorbell per AKUDIKO, another loudspeaker for the voice
+# fix: play the radio on AV receivers, doorbell confirmed only by certain ringings
 
-- Fix: AKUDIKOs in private mode no longer count as listeners for the doorbell
-- Fix: the voice log names the reason why a spoken authorization code was refused
-- Count walls, doors, chimneys and tiled rooms when a beacon is located
-- Enter them as a list in the options or with the action `set_plan`
-- Choose picture, quiet and loud sound per AKUDIKO for the doorbell, by day and in the quiet time
-- Let AKUDIKOs in night mode report the doorbell as chosen for the quiet time
-- Give answers, briefing and radio to another media player, chosen per AKUDIKO
-- Show all decks in the rotating cube and zoom in on the beacon and its anchors with a tap
+- Fix: ringing twice within a minute confirms the doorbell only if one AKUDIKO was certain both times
+- Fix: pass radio stations on as MP3 for DLNA players such as AV receivers, which refuse addresses with https
+- Fix: play the radio on the AKUDIKO itself if the chosen player does not take the station or stays silent
+- Fix: keep the radio on for players that report "on" instead of "playing"
+- Fix: leave out the date in front of homework, on the display and in answers
+- Lower the volume of the other player while somebody talks to the AKUDIKO
+- Show "GESTOPPT", "VERBINDE" or "FEHLER" next to the name of the other player
+- Say who has heard the last ringings and why they were not reported
+- Name the time of the vocabulary and skip homework of subjects not taken, with MATHEMARCH 1.0.1

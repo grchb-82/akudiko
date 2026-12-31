@@ -2,7 +2,8 @@
 who has heard the last ones.
 
 One device alone may take another sound for the doorbell. Several devices, or somebody who rings
-a second time, make it more certain. A device tells itself whether there is any doubt.
+a second time, make it more certain. A device tells itself whether there is any doubt; a second ringing
+only confirms the first one if there was none about both of them.
 """
 from __future__ import annotations
 
@@ -29,8 +30,14 @@ class Ringing:
     at: float
     when: datetime
     heard: dict[str, bool] = field(default_factory=dict)       # device -> whether it had no doubt
+    needed: int = 1                                            # devices that had to hear it
+    again: bool = False                                        # confirmed by ringing a second time
     told: bool = False
     wrong: bool = False
+
+    @property
+    def certain(self) -> bool:
+        return any(self.heard.values())
 
 
 class Judge:
@@ -49,10 +56,10 @@ class Judge:
         ringing = self.last[0]
         ringing.heard[pod] = certain or ringing.heard.get(pod, False)
         before = self.last[1] if len(self.last) > 1 else None
-        needed = 2 if least == AUTOMATIC else int(least)
-        enough = (len(ringing.heard) >= max(1, min(needed, able))
-                  or least == AUTOMATIC and any(ringing.heard.values())
-                  or before is not None and not before.wrong and SAME <= ringing.at - before.at <= AGAIN)
+        ringing.needed = max(1, min(2 if least == AUTOMATIC else int(least), able))
+        ringing.again = (before is not None and not before.wrong and before.certain and ringing.certain
+                         and SAME <= ringing.at - before.at <= AGAIN)
+        enough = (len(ringing.heard) >= ringing.needed or least == AUTOMATIC and ringing.certain or ringing.again)
         ringing.told = ringing.told or enough
         return enough
 

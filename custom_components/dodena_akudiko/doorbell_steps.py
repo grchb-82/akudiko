@@ -135,13 +135,20 @@ class DoorbellSteps:
         return ", ".join(parts)
 
     def _doorbell_ringing(self, ringing, names: dict[str, str]) -> str:
-        """One of the last ringings with the devices that have heard it."""
-        german = self._german
+        """One of the last ringings: who has heard it, and why it was told or not."""
+        german, few = self._german, len(ringing.heard) < ringing.needed
         heard = ", ".join(names.get(pod, "?") + ("" if certain else " (unsicher)" if german else " (unsure)")
                           for pod, certain in ringing.heard.items())
-        result = (("war falsch", "gemeldet", "nicht gemeldet") if german else ("was wrong", "reported", "not reported"))[
-            0 if ringing.wrong else 1 if ringing.told else 2]
-        return f"- {ringing.when:%d.%m. %H:%M:%S}: {heard} – {result}"
+        if ringing.wrong:
+            result = "war falsch" if german else "was wrong"
+        elif ringing.told:
+            result = "gemeldet" if german else "reported"
+            if few and ringing.again:
+                result += ", zweimal geklingelt" if german else ", rung twice"
+        else:
+            result = (f"nicht gemeldet, {len(ringing.heard)} von {ringing.needed}" if german else
+                      f"not reported, {len(ringing.heard)} of {ringing.needed}")
+        return f"- {ringing.when:%d.%m. %H:%M:%S}: {'gehört von' if german else 'heard by'} {heard} – {result}"
 
     async def _doorbell_run(self, function, *arguments):
         return await self.config_entry.runtime_data.management.wake_word.run(function, *arguments)

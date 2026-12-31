@@ -429,7 +429,7 @@
         "data_description": {
           "listeners": "If all are chosen, AKUDIKOs added later listen as well.",
           "pattern": "AKUDIKO whose pattern the others get.",
-          "least": "Only AKUDIKOs that are able to listen at the moment count, so a single one is always enough if there is no other. Somebody who rings again within a minute is reported in any case.",
+          "least": "Only AKUDIKOs that are able to listen at the moment count, so a single one is always enough if there is no other. Somebody who rings again within a minute is reported as well if one AKUDIKO was certain both times.",
           "quiet_least": "Choose “1 AKUDIKO” to report as during the day."
         },
         "sections": {
