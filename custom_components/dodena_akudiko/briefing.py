@@ -25,6 +25,7 @@ from .policy import Denied
 from .refusal import Refusal
 from .school import MATHEMARCH, for_child, for_parents
 from .sentences import words
+from .spoken_times import spoken_times
 from .transit import HOME_ZONE, settings as transit_settings
 from .transit_sentences import Trip
 
@@ -172,7 +173,7 @@ class Briefing:
             # Whoever has left meanwhile takes the personal matters along.
             if self.c.active and self.m.codes.person_at(pod) == person and not await self.m.output.speak(pod, text):
                 await self.c.hass.services.async_call("assist_satellite", "announce", {
-                    "entity_id": satellite, "message": text}, blocking=True)
+                    "entity_id": satellite, "message": spoken_times(text)}, blocking=True)
         except Exception as err:  # nothing depends on it
             _LOGGER.warning("The briefing could not be played: %s", type(err).__name__)
         finally:

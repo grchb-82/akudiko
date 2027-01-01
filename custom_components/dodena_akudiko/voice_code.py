@@ -17,6 +17,8 @@ from . import voice_log
 from .const import DENIED, PERSONS_OPTION
 from .crew import NO_BEACON
 from .refusal import Refusal
+from .sentences import only_called
+from .talk import ends
 
 REQUIRED = "Autorisierung erforderlich."
 ACCEPTED = "Autorisierung akzeptiert."
@@ -25,6 +27,7 @@ NO_PERSON = Refusal("Zu diesem Beacon ist in Home Assistant keine Person hinterl
 FOREIGN = Refusal("Das ist ein fremdes Privatquartier.", "PRIVATQUARTIER")
 VALID = 300.0             # seconds
 QUESTION_KEPT = 60.0      # seconds in which the code answers the question before it
+AGAIN = 30.0              # seconds after a wrong code in which the next sentence is one again
 ATTEMPTS, LOCKED = 5, 120.0
 # Reasons for the voice log. They never contain anything that was said, because it may be a part of the code.
 OFTEN = "nach mehreren Fehlversuchen für kurze Zeit gesperrt"
@@ -45,12 +48,43 @@ DIGITS = {word: str(number) for number, words in enumerate((
 INTRODUCTION = {"computer", "akudiko", "bitte", "autorisierung", "autorisierungscode", "autorisiere", "code", "authorisierung"}
 
 
+def single(word: str) -> str:
+    """A word without double letters, which the speech recognition writes as it likes."""
+    return re.sub(r"(\w)\1+", r"\1", word)
+
+
+LONGEST = 50       # letters of words that were written together
+PARTS = {single(word): meaning for word, meaning in (ALPHABET | DIGITS).items()}
+
+
+def parts_of(word: str) -> list[list[str]]:
+    """All ways to read a word as spelling words and digits that were written together."""
+    if not word:
+        return [[]]
+    return [[meaning, *rest] for part, meaning in PARTS.items() if word.startswith(part) for rest in parts_of(word[len(part):])]
+
+
+def separated(word: str) -> list[str]:
+    """ "alphabravo" becomes two words, as long as there is only one way to read it."""
+    joined = word not in ALPHABET and word not in DIGITS and len(word) <= LONGEST
+    found = {tuple(parts) for parts in parts_of(single(word))} if joined else set()
+    return list(next(iter(found))) if len(found) == 1 else [word]
+
+
 def spoken_code(text: str) -> tuple[str, str] | None:
     """Name and code of a sentence. An empty code stands for something that only resembles one."""
-    tokens = []
     text = re.sub(r"\bx[ -]ray\b", "xray", text.casefold())
-    for word in re.findall(r"\w+", text):
-        tokens += list(word) if word.isdigit() else [DIGITS.get(word, word)]
+    apart, joined = ([token for word in re.findall(r"\w+", text) for token in
+                      (list(word) if word.isdigit() else [DIGITS[word]] if word in DIGITS else read(word))]
+                     for read in (separated, lambda word: [word]))
+    # "Golfhotel um 8" must not become a code, so words are only taken apart if there are enough of them.
+    letters = sum(token in ALPHABET for token in apart)
+    enough = letters >= 3 or letters == 2 and all(token.isdigit() for token in apart[-3:])
+    return resembled(apart if enough else joined)
+
+
+def resembled(tokens: list[str]) -> tuple[str, str] | None:
+    """Name and code of the words of a sentence, or None if they have nothing to do with one."""
     spelled = [i for i, token in enumerate(tokens) if token in ALPHABET]
     digits = [i for i, token in enumerate(tokens) if token.isdigit()]
     announced = any(token in INTRODUCTION - {"computer", "akudiko", "bitte"} for token in tokens)
@@ -93,11 +127,13 @@ class VoiceCodes:
         self.grants: dict[str, tuple[str, float]] = {}        # device -> person and end of the authorization
         self.questions: dict[str, tuple[str, float]] = {}     # device -> question that waits for the code
         self.requested: set[str] = set()                      # devices whose current answer needs a code
+        self.expected: dict[str, float] = {}                  # device -> until when the next sentence is a code
         self.attempts = defaultdict(list)                     # device or person -> times of wrong codes
 
     def clear(self) -> None:
         self.grants.clear()
         self.questions.clear()
+        self.expected.clear()
         self.requested.clear()
 
     @property
@@ -151,8 +187,24 @@ class VoiceCodes:
         self.requested.discard(pod)
 
     def keep(self, pod: str, question: str) -> None:
-        """Remember what shall be answered after the code."""
+        """Remember what shall be answered after the code. Whatever is said next counts as the code."""
         self.questions[pod] = question, self.clock() + QUESTION_KEPT
+        self.expected[pod] = self.clock() + QUESTION_KEPT
+
+    def heard(self, pod: str | None, text: str) -> tuple[str, str] | None:
+        """Name and code of a sentence. After "Autorisierung erforderlich" that is every sentence, also a
+        misheard one, because a part of the code may be in it. Only "Abbrechen" and the like end the waiting."""
+        until = self.expected.pop(pod, 0.0)
+        awaited = self.clock() < until
+        if awaited and only_called(text):
+            self.expected[pod] = until             # the code follows now
+            return None
+        if code := spoken_code(text):
+            return code
+        if awaited and ends(text):
+            self.questions.pop(pod, None)
+            return None
+        return ("", "") if awaited else None
 
     async def redeem(self, pod: str, spoken: tuple[str, str]) -> tuple[str, str | None]:
         """Answer to a spoken code, and the question that can be answered now."""
@@ -177,6 +229,8 @@ class VoiceCodes:
             voice_log.write(self.c, pod, f"Autorisierungscode abgelehnt: {reason}")
             for times in [] if locked else waiting:
                 times.append(now)
+            if now < self.questions.get(pod, (None, 0.0))[1]:
+                self.expected[pod] = now + AGAIN
             return DENIED, None
         for times in waiting:
             times.clear()

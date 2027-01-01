@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import ANNOUNCE_OPTION, DOMAIN, WARNING_BUTTON_NAME, WARNINGS_NAME
 from .location import clean
+from .warning_speech import SpokenWarnings
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORM, DETAILS = "nina", "get_details"
@@ -32,21 +33,33 @@ def printable(text) -> str:
 
 
 class Nina:
+    NO_SOURCE = NO_SOURCE
+
     def __init__(self, management):
         self.m = management
         self.c = management.c
         self.store = Store(self.c.hass, 1, f"{DOMAIN}.warnings")
         self.announced: set[str] | None = None    # None until read from the store
         self.details: dict[str, dict] = {}        # warning -> details
+        self.speech = SpokenWarnings(self)
 
     async def update(self):
         found = self.active()
         if isinstance(found, str):
             return await self.show(found)
-        self.details = {key: self.details.get(key) or await self.read(entity) for key, entity in found.items()}
-        order = sorted(self.details, key=lambda key: SEVERITIES.index(self.severity(key)))
+        await self.read_all(found)
+        order = self.by_severity()
         await self.show(self.text(order))
         await self.announce(set(order))
+        self.speech.deliver()
+
+    async def read_all(self, found: dict[str, str]) -> None:
+        """Details of the active warnings; those of the others are forgotten."""
+        self.details = {key: self.details.get(key) or await self.read(entity) for key, entity in found.items()}
+
+    def by_severity(self) -> list[str]:
+        """Active warnings, the most severe one first."""
+        return sorted(self.details, key=lambda key: SEVERITIES.index(self.severity(key)))
 
     def active(self) -> dict[str, str] | str:
         """Active warnings with their entity, or the reason why there is no information."""
@@ -108,7 +121,8 @@ class Nina:
         # Stored first: rather no announcement than one that is repeated forever.
         self.announced = active
         await self.store.async_save({"announced": sorted(active)})
-        if any(self.relevant(key) for key in new):
+        if relevant := [key for key in self.by_severity() if key in new and self.relevant(key)]:
+            self.speech.begin(relevant)
             await asyncio.gather(*(self.press(pod) for pod in self.c.options.get("pods", {})))
 
     def relevant(self, key) -> bool:

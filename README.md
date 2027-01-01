@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.7.13**
-- Home Assistant custom integration: **0.7.15**
+- Home Assistant custom integration: **0.7.16**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -137,6 +137,27 @@ Die Einstellungen des Sprachmodells, insbesondere die ausschließlich aktive AKU
 
 Lässt sich kein Licht des Raums schalten, zeigt der AKUDIKO ABGELEHNT mit dem Grund (Abschnitt 6). Die Entity-IDs stehen im Protokoll von Home Assistant.
 
+**Zahlen** versteht AKUDIKO in allen festen Sätzen als Ziffern und als Wörter, z. B. „achtzehn Uhr dreißig“, „fünfzig Prozent“ oder „am sechsten Januar“.
+
+**Wenn jemand weiterredet:** Folgt auf eine vollständige Frage oder einen Befehl nur noch ein Gespräch im Raum, zählt der erste Satz. Beginnt der nächste mit „Und“, „Nein“, einem Befehl oder ist er selbst eine Frage, zählt alles.
+
+**Nur „Hey Akudiko“:** Dann sagt AKUDIKO „Ja?“ und hört weiter zu. „Abbrechen“, „Nein“ oder „Keinen“ beendet eine Rückfrage.
+
+### Türen, Fenster und Bewegung
+
+| Satz | Antwort |
+|---|---|
+| „Ist die Haustür auf?“, „Ist der Kühlschrank zu?“ | Ja oder Nein mit dem Zustand und seit wann |
+| „Welche Türen sind offen?“, „Sind alle Fenster zu?“ | Namen aller offenen Türen oder Fenster |
+| „Wann war die Haustür zuletzt auf?“ | Zeitpunkt des letzten Öffnens |
+| „Wann war heute Bewegung im Flur?“ | Letzte Bewegung und wie oft es heute eine gab |
+
+Es zählen freigegebene Binärsensoren mit der Geräteklasse Tür, Fenster, Öffnung, Garagentor, Bewegung, Belegung oder Präsenz, dazu Garagentore und Tore. Fehlt die Klasse, genügt ein Name, der mit „Tür“, „Fenster“, „Door“ oder „Window“ beginnt. Gerufen wird ein Sensor bei seinem Namen, einem Alias oder seinem Raum. Für „Bewegung“ nimmt AKUDIKO nie einen Türkontakt.
+
+### Auto
+
+„Wie voll ist das Auto?“, „Wie ist die Reichweite?“ und „Hat das Auto einen Fehler?“ beantwortet AKUDIKO aus der Integration des Autos, z. B. Nissan Connect, Renault oder Tesla. Die Sensoren dafür freigeben. Bei einer anderen Integration das Gerät oder einen Alias der Sensoren „Auto“ nennen. Ein eigener Name wie „Leaf“ gilt ebenfalls.
+
 ### Sprachprotokoll
 
 In den AKUDIKO-Optionen „Sprachassistent und Sprachmodell“ lässt sich das **Sprachprotokoll** einschalten. Unter **Einstellungen → System → Protokolle** stehen dann Zeilen mit „Sprachprotokoll“: Raum, erkannter Satz, Antwort, Aktionen des Sprachmodells und der Grund einer Ablehnung.
@@ -190,11 +211,13 @@ Im Private Mode bleibt nur die Bedienung am Display.
 | „Erinnere mich an die Wäsche, wenn die Waschmaschine unter 5 Watt ist“ | Ansage, sobald der Wert eine Minute lang erreicht ist |
 | „Sag mir Bescheid, wenn Lukas nach Hause kommt“ | Ansage bei der Ankunft |
 | „Erinnere mich an das Paket, wenn ich nach Hause komme“ | Ansage, sobald du weg warst und wieder empfangen wirst |
+| „Erinnere Lukas am 6. Januar um 10 Uhr an die Korrektur“ | Ansage bei einer anderen Person, deren Beacon AKUDIKO kennt |
+| „Stelle einen Timer auf 40 Minuten“, „Timer 5 Minuten“ | Timer |
 | „Ist ein Timer aktiv?“, „Wie lange läuft der Timer noch?“ | Restzeit und Uhrzeit aller eigenen Timer |
 | „Lösche den Timer“, „Timer aus“, „Lösche alle Timer“ | Löschen; bei mehreren fragt AKUDIKO nach, welcher gemeint ist |
 | „Welche Erinnerungen habe ich?“, „Lösche die Erinnerung an die Pizza“, „Lösche alle Erinnerungen“ | Vorlesen und Löschen der eigenen Erinnerungen |
 
-Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Die Bestätigung nennt immer, worauf AKUDIKO wirklich wartet, z. B. „sobald Haustür auf Geöffnet wechselt“. Stimmt das nicht, die Erinnerung löschen und das Gerät genauer benennen.
+Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Fehlt der Anlass oder die Zeit, fragt er danach. Eine Erinnerung für jemand anderen löscht, wer sie gestellt hat, oder die Person selbst. Die Bestätigung nennt immer, worauf AKUDIKO wirklich wartet, z. B. „sobald Haustür auf Geöffnet wechselt“. Stimmt das nicht, die Erinnerung löschen und das Gerät genauer benennen.
 
 - **Ort:** Die Ansage kommt an dem AKUDIKO, der deinen Beacon am stärksten empfängt. Bist du zu Hause, wirst aber nicht empfangen, spricht nach einer Minute der AKUDIKO, an dem du gefragt hast. Ohne erkannte Person gehört die Erinnerung zu diesem Gerät.
 - **Unterwegs:** Die Ansage wartet bis zu 30 Tage, bis du wieder empfangen wirst, und nennt dann die ursprüngliche Zeit. Dafür braucht die Person einen Standort in Home Assistant, siehe Abschnitt 9.
@@ -332,14 +355,14 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.15
+### Auf 0.7.16
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
 2. **Firmware:** Aktuell ist 0.7.13. Ist sie auf einem AKUDIKO noch nicht installiert, danach installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
 5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
-6. **Lernen:** Damit AKUDIKO bei den Vokabeln „Stand 14:20 Uhr“ sagt und Hausaufgaben nicht belegter Fächer weglässt, DODENA MATHEMARCH auf 1.0.1 aktualisieren. DODENA phase6 0.1.5 fragt tagsüber alle 15 Minuten nach.
+6. **Lernen:** Damit AKUDIKO Vokabelfragen nach Fach und Buch beantwortet (Abschnitt 13), zuerst DODENA phase6 auf 0.1.6 und dann DODENA MATHEMARCH auf 1.0.2 aktualisieren.
 7. **Vorrat:** Damit AKUDIKO leicht verhörte Artikel erkennt, bei ähnlichen nachfragt und den Lagerort beim Namen nennt, Home Inventory mindestens auf 0.1.17 aktualisieren.
 8. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
 
@@ -750,8 +773,11 @@ Einrichten in den Optionen **Personen: Autorisierungscode, Privatquartier, Kalen
 
 Gesprochen wird erst der Vorname, dann der Code; „Autorisierung“ davor ist möglich. Fragt AKUDIKO „Autorisierung erforderlich.“, hört er gleich wieder zu und beantwortet nach dem Code die ursprüngliche Frage. Der Code lässt sich auch vorab nennen.
 
+Nach dieser Aufforderung gilt jeder Satz an diesem AKUDIKO als Versuch, auch ein falsch verstandener: bis zu eine Minute lang, nach einem falschen Code noch 30 Sekunden. So gelangt kein Teil des Codes ins Sprachprotokoll oder zum Sprachmodell. „Abbrechen“ beendet das Warten.
+
 - Er gilt nur zusammen mit dem Beacon der Person als nächstem Beacon, nur an diesem AKUDIKO und fünf Minuten lang. Verschwindet der Beacon, endet die Autorisierung früher.
 - Nach fünf falschen Codes ist die Eingabe zwei Minuten gesperrt. AKUDIKO sagt nie, was falsch war. Das eingeschaltete Sprachprotokoll (Abschnitt 4) nennt den Grund, z. B. dass der Vorname nicht zum nächsten Beacon gehört, aber nie etwas vom Gesagten.
+- Schreibt die Spracherkennung Buchstabierwörter zusammen, z. B. „Alphabravo Charlie“, erkennt AKUDIKO sie trotzdem, wenn sie eindeutig sind.
 - Der Code steht am Ende des Satzes, die drei Ziffern werden einzeln gesprochen. „Hundertdreiundzwanzig“ oder ein „bitte“ danach machen ihn ungültig.
 - Mit Code lässt sich im Privatquartier nur lesen, nicht schalten.
 - Gespeichert wird nur ein Prüfwert. Sprachprotokoll und Sprachmodell erhalten den Code nicht.
@@ -1043,7 +1069,9 @@ Die Töne für Alarm, Warnung, Bestätigung, Anruf, Wecker, Private Mode, Night 
 
 Die Integration [NINA](https://www.home-assistant.io/integrations/nina) in Home Assistant mit dem eigenen Landkreis oder der eigenen Stadt einrichten; AKUDIKO findet sie selbst. Jede neue Warnung öffnet einmalig die Ansicht „Warnungen“ auf allen AKUDIKOs und gibt einen Ton, auch im Night Mode und bei ausgeblendeter Ansicht. Ein Tippen schließt sie. War das Display dunkel, geht es nach einer Minute ohne Berührung wieder aus. Schwere und extreme Warnungen erscheinen in Rot, mittlere in Gelb.
 
-In den Optionen „Amtliche Warnungen (NINA)“ lässt sich festlegen, ab welcher Warnstufe gemeldet wird. Geringere Warnungen stehen dann nur in der Ansicht. NINA fragt alle fünf Minuten nach. Das ersetzt weder Sirene noch Warn-App: Ohne Internet, Home Assistant oder WLAN kommt nichts an.
+Danach liest jeder AKUDIKO die neue Warnung einmal vor: Stufe, Art und Gültigkeit. Im Night Mode werden nur schwere und extreme vorgelesen. Auf „Was sind die aktuellen Warnungen?“, „Gibt es Warnungen?“ oder „Lies mir die Warnungen vor“ liest AKUDIKO alle gültigen vor, die schwerste zuerst, und öffnet die Ansicht. „Zeige mir die Warnungen“ öffnet nur die Ansicht.
+
+In den Optionen „Amtliche Warnungen (NINA)“ lässt sich festlegen, ab welcher Warnstufe gemeldet wird. Geringere Warnungen stehen dann nur in der Ansicht und werden auf Nachfrage vorgelesen. NINA fragt alle fünf Minuten nach. Das ersetzt weder Sirene noch Warn-App: Ohne Internet, Home Assistant oder WLAN kommt nichts an.
 
 ## 13. Lernplan (MATHEMARCH)
 
@@ -1051,7 +1079,20 @@ Ist die Integration DODENA MATHEMARCH eingerichtet, zeigt die Ansicht „Mathema
 
 Noten und persönliche Rückmeldungen werden nicht gelesen, auch nicht die Beschreibungen der Aufgaben. Gezeigt werden aber die Titel **aller** offenen Aufgaben der Liste, auch selbst eingetragene. Was angezeigt wird, kann jeder im Raum sehen.
 
-**Vokabeln:** Ab MATHEMARCH 0.2.4 gehören die offenen Vokabeln dazu. Alle Zahlen kommen aus MATHEMARCH: Offen ist das Tagesziel einer Sammlung abzüglich der heute schon gelernten Karten. Hat Buch A das Limit 30 und in phase6 sind es 50 Karten, nennt AKUDIKO 30, nach zehn gelernten 20. Das Limit steht in den Optionen von DODENA phase6 unter „Maximale Vokabeln pro Tag“. Offene Karten erscheinen auch, wenn MATHEMARCH sie heute nicht eingeplant hat, etwa am Ruhetag; die geplante Lernzeit in der Übersicht enthält nur eingeplante. Im Lernplan hat jede Sammlung einen eigenen Block mit geschätzten Minuten und Kartenzahl. Ab MATHEMARCH 1.0.1 sagt AKUDIKO dazu, von wann die Zahlen sind, z. B. „Stand 14:20 Uhr“. DODENA phase6 fragt tagsüber alle 15 Minuten nach; wer gerade fertig geworden ist, kann so lange noch als offen gelten.
+**Vokabeln:** Ab MATHEMARCH 0.2.4 gehören die offenen Vokabeln dazu. Alle Zahlen kommen aus MATHEMARCH. Ab Version 1.0.2 ist offen, was MATHEMARCH für heute einteilt, abzüglich der schon gelernten Karten. Das sind nie mehr, als phase6 empfiehlt, als das Limit unter „Maximale Vokabeln pro Tag“ in DODENA phase6 erlaubt und als in die Lernzeit passen. Der Rest bleibt in phase6 und folgt an den nächsten Tagen. Vor dem ersten Tagesplan sagt AKUDIKO, dass er noch fehlt. Im Lernplan hat jede Sammlung einen eigenen Block mit geschätzten Minuten und Kartenzahl. Ab MATHEMARCH 1.0.1 sagt AKUDIKO dazu, von wann die Zahlen sind, z. B. „Stand 14:20 Uhr“. DODENA phase6 fragt tagsüber alle 15 Minuten nach; wer gerade fertig geworden ist, kann so lange noch als offen gelten.
+
+**Fragen der Kinder** beantwortet AKUDIKO ohne Sprachmodell:
+
+| Satz | Antwort |
+|---|---|
+| „Wie viele Vokabeln in Englisch 4 offen?“ | Anzahl und Minuten nur für dieses Buch |
+| „Wie viele Vokabeln habe ich noch?“, „Wie lange brauche ich noch?“ | Alle Bücher |
+| „Bin ich mit Französisch fertig?“, „Hat Lukas alle Aufgaben erledigt?“ | Ja oder Nein mit dem Rest |
+| „Wie viele Vokabeln habe ich heute gelernt?“, „Wann habe ich zuletzt gelernt?“ | Übung von heute, letzter Tag |
+| „Wie viele Sekunden braucht Lukas pro Vokabel?“ | Gemessen von phase6 in den letzten 14 Tagen, mit „heute“ nur von heute |
+| „Und in Latein?“, „Und Lukas?“ | Dieselbe Frage für ein anderes Buch oder Kind, eine Minute lang |
+
+Gefragt hat das Kind, dessen Beacon dem AKUDIKO am nächsten ist, sonst das Kind, dessen Name im Bereich des AKUDIKO vorkommt. Ist es nicht klar, fragt AKUDIKO „Für wen?“. Das Fach eines Buchs kommt aus der Zuordnung in den phase6-Optionen von MATHEMARCH, die Zahl aus dem Titel. Abfragen kann AKUDIKO Vokabeln nicht.
 
 **Hausaufgaben:** Das Datum, mit dem die Schule eine Aufgabe eingetragen hat, wird weder gezeigt noch vorgelesen. Hausaufgaben aus Fächern, die in MATHEMARCH beim Kind unter „Nicht belegte Fächer“ stehen, lässt AKUDIKO weg.
 
@@ -1079,8 +1120,8 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 | KATHARCH | „Wann wurde das Bad gewischt?“, „Reinige die Küche“, „Sauge das Bad“ | jeder |
 | Home Inventory ab 0.1.16 | „Wie viel Waschpulver ist noch da?“ | jeder |
 | ZIGARIA | „Wie viel Weichspüler ist noch da?“ | jeder |
-| MATHEMARCH | „Was muss Lukas heute lernen?“, „Was ist bei Lukas noch offen?“, „Welche Lernaufgaben sind noch offen?“, „Wie viele Vokabeln sind bei Lukas offen?“, „Führe die Lernplanung durch“ | jeder |
-| phase6 | Übungszeit und Übungstage, nur über das Sprachmodell; Kartenzahlen kommen aus MATHEMARCH | jeder |
+| MATHEMARCH | „Was muss Lukas heute lernen?“, „Was ist bei Lukas noch offen?“, „Welche Lernaufgaben sind noch offen?“, „Wie viele Vokabeln sind bei Lukas offen?“, weitere Fragen in Abschnitt 13, „Führe die Lernplanung durch“ | jeder |
+| phase6 | Übungszeit und Übungstage, nur über das Sprachmodell; alles zu den Vokabeln kommt aus MATHEMARCH | jeder |
 | Hot Water Heat Pump | „Ist noch genug warmes Wasser da?“ | jeder |
 | Zyxel | „Gibt es neue Geräte im WLAN?“ | Captain und Nummer 1, mit Code |
 | SOMA | „Wie habe ich geschlafen?“, „Was wiege ich?“ | nur der Captain, mit Code |
@@ -1425,7 +1466,7 @@ Auf Zuruf oder morgens von selbst erzählt AKUDIKO der Person neben ihm, was heu
 
 | Gesagt | Wirkung |
 |---|---|
-| „Tagesbriefing“, „Was steht heute an?“, „Gib mir einen Überblick über den Tag“ | Startet das Briefing |
+| „Tagesbriefing“, „Tagesbericht“, „Was steht heute an?“, „Gib mir einen Überblick über den Tag“ | Startet das Briefing, auch wenn der Anfang falsch verstanden wurde |
 | „Briefing für Lukas“ | Erzählt vom Tag dieser Person: ausgefallene Stunden, Termine, Lernzeit, offene Aufgaben, Vokabeln und Prüfungen |
 | „Fällt heute was aus?“, „Welche Stunden fallen morgen bei Lukas aus?“ | Nennt die ausgefallenen Schulstunden |
 

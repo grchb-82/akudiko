@@ -18,8 +18,13 @@ OFFER = re.compile(r"\b(?:kann|darf|soll|könnte) ich\b.*\b(?:helfen|behilflich|
                    r"\b(?:brauchst|möchtest|willst|hast|benötigst) du (?:sonst |noch )+(?:(?:et)?was|mehr|weitere|(?:eine )?fragen?|hilfe)\b|"
                    r"\bgibt es (?:sonst |noch )+(?:et)?was\b|^(?:sonst |noch )+(?:et)?was\b|"
                    r"\bmehr (?:darüber|dazu) (?:wissen|hören|erfahren|erzählen)\b")
-END = re.compile(r"(?:nein[, ]+)?(?:(?:vielen )?dank|danke(?: schön| dir| sehr)?|stopp?|ende|schluss|abbrechen|abbruch|nein|"
+END = re.compile(r"(?:nein[, ]+)?(?:(?:vielen )?dank|danke(?: schön| dir| sehr)?|stopp?|ende|schluss|abbrechen|abbruch|nein|keine[nrs]?|"
                  r"das (?:wars|war es|war s|ist alles)(?: schon)?|nichts(?: mehr| weiter)?|egal|vergiss es)(?: (?:akudiko|computer))?")
+
+
+def ends(text: str) -> bool:
+    """"Danke", "Abbrechen" and the like."""
+    return END.fullmatch(words(text)) is not None
 
 
 def asks(speech: str | None) -> bool:
@@ -67,4 +72,4 @@ class Talk:
 
     def ended(self, pod: str, text: str) -> bool:
         """"Danke" or "Stopp" instead of an answer."""
-        return self.answering(pod) and END.fullmatch(words(text)) is not None
+        return self.answering(pod) and ends(text)

@@ -20,6 +20,7 @@ from .family_calendar import Event, spoken_length
 from .location import clean
 from .nina import printable
 from .policy import Denied
+from .spoken_times import spoken_times
 
 _LOGGER = logging.getLogger(__name__)
 DEFAULT_LEAD, DEFAULT_EVENING = 15, True
@@ -153,7 +154,7 @@ class Reminders:
     async def speak(self, satellite: str, text: str) -> None:
         try:
             await self.c.hass.services.async_call(
-                "assist_satellite", "announce", {"entity_id": satellite, "message": text}, blocking=True)
+                "assist_satellite", "announce", {"entity_id": satellite, "message": spoken_times(text)}, blocking=True)
         except Exception as err:  # the next reminder must not be lost because of this one
             _LOGGER.warning("Reminder could not be played: %s", type(err).__name__)
 

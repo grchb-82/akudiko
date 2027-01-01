@@ -86,7 +86,10 @@ class Calls:
             area = areas.async_get_area(self.c.options["pods"][pod].get("area", ""))
             if area and area.name.strip().casefold() == wanted:
                 return area.name, pod
-        return None, None
+        # A surname is often misheard; the first name is enough if only one person has it.
+        first = wanted.split()[:1]
+        found = [person for person in self.persons() if person.casefold().split()[:1] == first]
+        return (found[0], self.pod_next_to(self.persons()[found[0]])) if len(found) == 1 else (None, None)
 
     def persons(self) -> dict[str, list[str]]:
         """Persons, or beacons without a person, with their consented beacons."""

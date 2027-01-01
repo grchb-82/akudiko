@@ -49,6 +49,9 @@ class Vocabulary:
     done: int = 0                # minutes practiced today
     complete: bool | None = None       # None if MATHEMARCH says nothing about it
     as_of: datetime | None = None      # when phase6 was asked; None for older versions of MATHEMARCH
+    ready: bool = True                 # whether the plan of today is made; before that nothing is open yet
+    recommended: int = 0               # what phase6 would like to have repeated today
+    books: tuple[dict, ...] = ()       # all books with subject, pace and what was learned today
 
     @property
     def cards(self) -> int:
@@ -75,6 +78,17 @@ def as_of(vocabularies: Iterable[Vocabulary]) -> str | None:
     return f"Stand {dt_util.as_local(min(times)):%H:%M} Uhr." if times else None
 
 
+def books(attributes) -> tuple[dict, ...]:
+    """Books that MATHEMARCH names, with harmless values only."""
+    rows, found = attributes.get("vocabulary_books"), []
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict):
+            learned, seconds, pace = (max(0.0, number(row.get(key)) or 0.0) for key in ("learned_today", "seconds_today", "seconds_per_card"))
+            found.append({"title": plain(row.get("title") or "Vokabeln"), "subject": plain(row.get("subject") or ""), "learned_today": round(learned),
+                          "seconds_today": round(seconds), "seconds_per_card": pace, "last_practiced": row.get("last_practiced")})
+    return tuple(found)
+
+
 def vocabulary(attributes) -> Vocabulary:
     """Read from the sensor of the planned study time; older versions of MATHEMARCH do not name the open cards."""
     def count(value) -> int:
@@ -88,7 +102,8 @@ def vocabulary(attributes) -> Vocabulary:
                       count(attributes.get("vocabulary_open_minutes", attributes.get("vocabulary_minutes"))),
                       count(attributes.get("vocabulary_minutes")), count(attributes.get("vocabulary_completed_minutes")),
                       attributes.get("vocabulary_complete"),
-                      dt_util.parse_datetime(str(attributes.get("vocabulary_as_of") or "")))
+                      dt_util.parse_datetime(str(attributes.get("vocabulary_as_of") or "")),
+                      attributes.get("vocabulary_planned") is not False, count(attributes.get("vocabulary_recommended")), books(attributes))
 
 
 class Children(Source):
@@ -180,6 +195,17 @@ class Mathemarch(Children):
 
     planning: asyncio.Task | None = None
 
+    as_of = staticmethod(as_of)
+
+    @staticmethod
+    def not_ready(first: str, cards: Vocabulary) -> str:
+        """Before the plan of the day is made."""
+        more = f" phase6 empfiehlt {cards.recommended} Vokabeln." if cards.recommended > 1 else ""
+        return f"Der Lernplan für {first} steht heute noch nicht fest.{more}"
+
+    def nothing_known(self, first: str) -> str:
+        return NO_CARDS if installed(self.hass, Phase6.domain) else f"Für {first} kennt MATHEMARCH keine Vokabeln."
+
     async def plan(self, pod: str, name: str | None) -> str:
         """Let MATHEMARCH plan the learning now, for one child or for all children."""
         self.c.verify_origin(pod)
@@ -221,15 +247,37 @@ class Mathemarch(Children):
                          + (f" {source} ist nicht erreichbar." if source else ""))
         return Refusal(" ".join(parts), "PLANUNG GESTÖRT")
 
-    async def about(self, pod: str, question: str, sentence: str) -> str | None:
-        """Answer a freely worded question; None if it is about somebody who is no child."""
+    async def finished(self, pod: str, child: str) -> str | None:
+        """ "Ist Anna fertig?" """
+        return await self.about(pod, "still_open", f"ist {child} fertig", "done") if self.children(pod, child) else None
+
+    async def about(self, pod: str, question: str, sentence: str, wanted: str | None = None) -> str | None:
+        """Answer a freely worded question; None if it is about somebody who is no child.
+
+        "wanted" is "open" or "done" if the answer has to begin with yes or no.
+        """
         spoken = set(words(sentence))
         named = [first for child in self.children(pod, None)
                  if {first := plain(child).split()[0].casefold(), f"{first}s"} & spoken]
         if not named and any(name not in NOBODY for name in NAMED.findall(sentence)):
             return None
         names = named or (["ich"] if MYSELF.search(sentence) else [None])
-        return " ".join([answer for name in names if (answer := await getattr(self, question)(pod, name))]) or None
+        answer = " ".join([answer for name in names if (answer := await getattr(self, question)(pod, name))]) or None
+        if answer is None or wanted is None:
+            return answer
+        children = [child for name in names for child in self.children(pod, name)]
+        found = [await self.has_open(child, question) for child in children]
+        if not children or None in found and True not in found:
+            return answer                   # nobody can say yes or no
+        return f"{'Ja' if (True in found) == (wanted == 'open') else 'Nein'}. {answer}"
+
+    async def has_open(self, child: str, question: str) -> bool | None:
+        """Whether a child still has something to do; None if that cannot be read."""
+        cards = self.vocabulary(child)
+        tasks = await self.m.learning.tasks.spoken(self.m.learning.tasks.lists().get(child)) if question == "still_open" else []
+        if tasks or cards.cards:
+            return True
+        return None if tasks is None or cards.complete is False or not cards.ready else False
 
     async def still_open(self, pod: str, name: str | None) -> str | None:
         """Tasks and vocabulary that one child or every child still has to do."""
@@ -260,6 +308,8 @@ class Mathemarch(Children):
             parts.append(cards.sentence("" if tasks else first))
         if cards.complete is False:
             parts.append(INCOMPLETE)
+        elif not cards.ready:
+            parts.append(self.not_ready(first, cards))
         return " ".join(parts) or f"Bei {first} ist nichts mehr offen."
 
     async def open_cards(self, pod: str, name: str | None) -> str | None:
@@ -269,6 +319,8 @@ class Mathemarch(Children):
             first, cards = plain(child).split()[0], self.vocabulary(child)
             if cards.cards:
                 parts.append(cards.sentence(first))
+            elif cards.complete and not cards.ready:
+                parts.append(self.not_ready(first, cards))
             elif cards.complete:
                 parts.append(f"Bei {first} sind heute keine Vokabeln mehr offen.")
             elif cards.complete is False:

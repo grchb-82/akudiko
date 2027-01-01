@@ -10,6 +10,7 @@ from homeassistant.util import dt as dt_util
 from .anchors import distance
 from .const import GREETING_NAME, GREETING_OPEN_NAME
 from .crew import CAPTAIN, FIRST_OFFICER
+from .spoken_times import spoken_times
 
 _LOGGER = logging.getLogger(__name__)
 NEARBY = 2.0     # metres
@@ -73,7 +74,7 @@ class Greeting:
             await self.m.set_pod_entity(pod, "button", GREETING_NAME, "press")
             await self.c.hass.services.async_call(
                 "assist_satellite", "announce",
-                {"entity_id": satellite, "message": text, "preannounce": False}, blocking=True)
+                {"entity_id": satellite, "message": spoken_times(text), "preannounce": False}, blocking=True)
         except Exception as err:
             _LOGGER.warning("Greeting could not be played: %s", type(err).__name__)
         finally:

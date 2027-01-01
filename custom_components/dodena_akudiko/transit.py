@@ -19,7 +19,7 @@ from .dodena.values import MISSING, plain
 from .journeys import Journey, cancellation, told, told_duration
 from .scope import akin
 from .timetable import TROUBLE, NoAnswer, Timetable, name_words
-from .transit_sentences import HOME, Trip, about_transit, goes_on, how_long, transit_question, with_place, without_place
+from .transit_sentences import HOME, Trip, about_transit, by_road, goes_on, how_long, transit_question, with_place, without_place
 
 _LOGGER = logging.getLogger(__name__)
 DB_INFO, START, DESTINATION = "db_info", "Startpunkt", "Ziel"     # as DB Info stores them
@@ -32,6 +32,7 @@ MOST_TOLD = 3              # persons in one answer
 NOT_SAVED = "Dafür ist in DB Info keine Verbindung angelegt."
 NOT_SEARCHED = "Dafür ist in DB Info keine Verbindung angelegt, und die Suche nach anderen Zielen ist ausgeschaltet."
 SWITCHED_OFF = "Die Fahrplansuche ist ausgeschaltet. Einschalten lässt sie sich in den AKUDIKO-Optionen unter Bus und Bahn."
+NO_ROADS = "Fahrzeiten mit dem Auto, mit dem Rad oder zu Fuß kenne ich nicht. Ich kenne nur Bus und Bahn."
 WHERE_TO = "Wohin möchtest du fahren?"
 NOTHING_NOW = "Dafür kenne ich gerade keine Verbindung."
 NO_FURTHER = "Weitere Verbindungen kenne ich gerade nicht."
@@ -98,6 +99,8 @@ class Transit:
     async def answer(self, pod: str, text: str) -> str | None:
         """Answer to a fixed question, or None if it is about something else."""
         wanted = self.wanted.pop(pod, None)
+        if by_road(text):
+            return NO_ROADS
         if not self.available():
             return None
         if (wanted and self.m.talk.answers.get(pod) == WHERE_TO and not self.m.talk.ended(pod, text)

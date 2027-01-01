@@ -28,23 +28,27 @@ from .light_sentences import light_setting, wrong_light
 from .light_settings import STEP, LightSetting
 from .message_sentences import MessageOrder, message_order
 from .named_lamps import lamp_command
+from .outcome import ASKED_AGAIN, without_internals
 from .own_volume import volume_command
 from .places import plain
 from .policy import Denied
 from .recent_actions import recent_question
 from .refusal import NEEDS_UPDATE, NO_DATA, NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
-from .reminder_sentences import Order, reminder_order
+from .reminder_sentences import Order
 from .room_temperature import temperature_question
-from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command,
-                        nearly_red_alert, page_command, ringing_command, shows_nothing, well_heard)
+from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, first_sentence, is_question, light_command,
+                        nearly_red_alert, only_called, only_question, page_command, ringing_command, shows_nothing, well_heard)
+from .spoken_times import spoken_times
 from .thermostat import known_preset
 from .thermostat_sentences import room_names, thermostat_command, warmth_command
-from .voice_code import REQUIRED, spoken_code
+from .voice_code import REQUIRED
 
 _LOGGER = logging.getLogger(__name__)
 UNIQUE_ID = "conversation"
 HIDDEN = "(persönliche Werte, nicht gespeichert)"
 SHOW_WHAT = "Was soll ich zeigen?"
+LISTENING = "Ja?"
+NOT_FOUND_AGAIN = "Das finde ich nicht. Nenne bitte den Raum oder das Gerät."
 LOOK_AGAIN = "Sieh jetzt mit akudiko_list nach und beantworte dann diese Frage: {}"
 
 
@@ -98,7 +102,7 @@ class AkudikoAgent(conversation.ConversationEntity):
         pod, management = user_input.device_id, self.coordinator.management
         if self.registered(pod):
             management.talk.begin(pod)
-        if code := spoken_code(user_input.text):
+        if code := management.codes.heard(pod, user_input.text):
             # Neither the model nor any log may ever get the code.
             voice_log.write(self.coordinator, pod, "Erkannt: (Autorisierungscode)")
             answer, question = await management.codes.redeem(pod, code) if self.registered(pod) else (DENIED, None)
@@ -108,7 +112,7 @@ class AkudikoAgent(conversation.ConversationEntity):
             user_input = replace(user_input, text=question)
         voice_log.write(self.coordinator, pod, f"Erkannt: {user_input.text!r}")
         if self.registered(pod):
-            if (text := well_heard(user_input.text)) != user_input.text:
+            if (text := only_question(well_heard(user_input.text))) != user_input.text:
                 voice_log.write(self.coordinator, pod, f"Verstanden als: {text!r}")
                 replace_question(chat_log, text)
                 user_input = replace(user_input, text=text)
@@ -116,6 +120,9 @@ class AkudikoAgent(conversation.ConversationEntity):
         management.private_talk.begin(pod)
         management.codes.begin(pod)
         answer = await self.own_answer(user_input)
+        if answer is None and (first := first_sentence(user_input.text)):
+            # A command, and then somebody in the room has gone on talking.
+            answer = await self.own_answer(replace(user_input, text=first))
         if answer is None:
             if self.model:
                 with HeldAnswer(chat_log, management.output.player(pod) is not None) as held:
@@ -149,7 +156,7 @@ class AkudikoAgent(conversation.ConversationEntity):
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=user_input.agent_id, content=note))
         response, expects = intent.IntentResponse(language=user_input.language), self.expects_answer(pod, answer)
-        response.async_set_speech(await management.output.instead(pod, answer, expects))
+        response.async_set_speech(await management.output.instead(pod, spoken_times(answer), expects))
         return conversation.ConversationResult(response=response, conversation_id=chat_log.conversation_id,
                                                continue_conversation=expects)
 
@@ -166,7 +173,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         try:
             result = await self.ask_model(user_input)
             speech = result.response.speech.get("plain", {}).get("speech")
-            if management.outcomes.unknown(pod, speech) and is_question(user_input.text) and management.scope.overlooked(pod):
+            if (pod not in management.codes.requested and management.outcomes.unknown(pod, speech)
+                    and is_question(user_input.text) and management.scope.overlooked(pod)):
                 # It has looked in the wrong place. Nothing is unknown before the released entities were seen.
                 voice_log.write(self.coordinator, pod, "Das Sprachmodell soll in den freigegebenen Entitäten nachsehen")
                 looked_again = True
@@ -190,12 +198,17 @@ class AkudikoAgent(conversation.ConversationEntity):
             elif answer in (NO_DATA, UNCLEAR) and (reason := management.named_sensors.problem(pod, user_input.text)):
                 answer, notice = reason, ""
             elif answer:
-                answer = without_keys(answer)
+                answer = without_internals(without_keys(answer), user_input.text)
+                if management.talk.answering(pod) and confirmed(user_input.text) and ASKED_AGAIN.match(answer):
+                    # The yes has led nowhere, and the next one would not either.
+                    answer = NOT_FOUND_AGAIN
             if answer == UNCLEAR:
                 notice = NOT_UNDERSTOOD_NOTICE
                 answer = DENIED if await self.show_reason(pod, notice) else NOT_UNDERSTOOD
             elif notice:
                 await self.show_reason(pod, notice)
+            if answer and answer != UNCLEAR:
+                answer = spoken_times(answer)
             if answer != speech:
                 speech = answer
                 result.response.async_set_speech(speech)
@@ -238,6 +251,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         if pod not in self.coordinator.options.get("pods", {}):
             return None
         try:
+            if only_called(user_input.text):
+                return LISTENING
             if (reply := await self.confirm_question(pod, user_input.text)) is not None:
                 return reply
             alarms = self.coordinator.management.alarms
@@ -263,6 +278,8 @@ class AkudikoAgent(conversation.ConversationEntity):
             if asked := recent_question(user_input.text):
                 return self.coordinator.management.recent.answer(pod, asked)
             if (reply := await self.coordinator.management.transit.answer(pod, user_input.text)) is not None:
+                return reply
+            if (reply := await self.coordinator.management.nina.speech.answer(pod, user_input.text)) is not None:
                 return reply
             if shows_nothing(user_input.text):
                 return SHOW_WHAT
@@ -298,7 +315,7 @@ class AkudikoAgent(conversation.ConversationEntity):
             if (asked := temperature_question(user_input.text)) and (asked[0] is None or self.is_room(asked[0])) and (
                     reply := self.coordinator.management.room_temperature.answer(pod, asked[0])) is not None:
                 return reply
-            if order := reminder_order(user_input.text, dt_util.now()):
+            if order := self.coordinator.management.personal_reminders.order(pod, user_input.text, dt_util.now()):
                 return await self.remind(pod, order)
             if command := alarm_command(user_input.text):
                 return await self.set_alarm(pod, *command)
@@ -307,6 +324,10 @@ class AkudikoAgent(conversation.ConversationEntity):
                 if self.model is None or self.coordinator.management.calls.known(name):
                     return self.call(pod, name)
             if (reply := await self.coordinator.management.meanings.answer(pod, user_input.text)) is not None:
+                return reply
+            if (reply := await self.coordinator.management.openings.answer(pod, user_input.text)) is not None:
+                return reply
+            if (reply := self.coordinator.management.car.answer(pod, user_input.text)) is not None:
                 return reply
             if (reply := self.coordinator.management.named_helpers.answer(pod, user_input.text)) is not None:
                 return reply
@@ -460,7 +481,11 @@ class AkudikoAgent(conversation.ConversationEntity):
             return await reminders.timers(pod)
         if order.operation == "stop timer":
             return await reminders.stop_timer(pod, order.everything)
-        return await reminders.add(pod, order.about, order.due)
+        if order.operation == "timer":
+            return await reminders.start_timer(pod, order.due)
+        if order.operation == "ask":
+            return order.question
+        return await reminders.add(pod, order.about, order.due, name=order.person)
 
     async def pass_on(self, pod: str, order: MessageOrder) -> str | None:
         """Message to a person; the language model words it if the sentence only reports what shall be said."""

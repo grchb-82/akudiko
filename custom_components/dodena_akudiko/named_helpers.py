@@ -11,9 +11,9 @@ import re
 from homeassistant.core import State
 from homeassistant.helpers import entity_registry as er
 
-from .dodena.values import MISSING, number, plain
+from .dodena.values import MISSING, listing, number, plain
 from .scope import akin
-from .sentences import is_question, words
+from .sentences import LONGEST, is_question, words
 
 # Dropdowns, and what somebody has made of them with a template; other sensors have states in English.
 PLATFORMS = {"input_select": frozenset({"input_select"}), "template": frozenset({"select", "sensor"})}
@@ -28,6 +28,19 @@ FILL = frozenset("wer wem wen was wie welche welcher welches welchen ist sind ha
 # ... and in one about the person who is in charge.
 TASK = frozenset("muss soll darf macht machen kümmert sich um bringt bringen leert leeren räumt räumen holt holen raus rein runter hoch weg aus "
                  "ein ab übernimmt gehört".split())
+
+
+# "Welchen Dienst hat Anna?", "Wofür ist Anna heute zuständig?"
+DUTY_OF = tuple(re.compile(pattern) for pattern in (
+    r"(?:welche[nrs]?|was für (?:einen |ein )?|hat) (?:dienste?|aufgaben?dienste?|zuständigkeit(?:en)?) (?:hat|haben|habe) (?P<person>\w+)(?: (?:heute|gerade|denn|eigentlich))*",
+    r"(?:wofür|für was) (?:ist|bin) (?P<person>\w+)(?: (?:heute|gerade|denn|eigentlich))* (?:zuständig|verantwortlich|eingeteilt)",
+    r"(?:hat|habe) (?P<person>\w+)(?: (?:heute|gerade|denn))*(?: (?:einen|irgendeinen))? dienst"))
+
+
+def duty_of(text: str) -> str | None:
+    """Person whose duties somebody asks for."""
+    sentence = words(text) if len(text) <= LONGEST else ""
+    return next((match["person"] for pattern in DUTY_OF if (match := pattern.fullmatch(sentence))), None)
 
 
 def topic(name: str) -> tuple[str, ...]:
@@ -85,11 +98,28 @@ class NamedHelpers:
                         best[entity_id] = max(best.get(entity_id, 0), 2 * len(subject))
         return [entity_id for entity_id, score in best.items() if score == max(best.values())]
 
+    def duties(self, pod: str, name: str) -> str | None:
+        """Everything a person is in charge of; None if there is no list of duties."""
+        if name in ("ich", "wir"):
+            label = self.m.crew.closest(pod)
+            name = (self.m.presence.person_name(label) or label).split()[0] if label else name
+        known = {entity_id: titles for entity_id, titles in self.titles().items()
+                 if any(DUTY.fullmatch(word) or JOINED.fullmatch(word) for title in titles for word in split(title))
+                 and self.m.personal_reminders.conditions.readable_at(pod, entity_id)}
+        if not known:
+            return None
+        shown = plain(name).title()
+        found = [plain(titles[0]) for entity_id, titles in known.items()
+                 if split(self.c.hass.states.get(entity_id).state)[:1] == [name.casefold()]]
+        return f"{shown}: {listing(sorted(found))}." if found else f"Für {shown} ist gerade kein Dienst eingetragen."
+
     def answer(self, pod: str, text: str) -> str | None:
         """Present value, or None if the sentence is about something else."""
         if not is_question(text):
             return None
         self.c.verify_origin(pod)
+        if name := duty_of(text):
+            return self.duties(pod, name)
         # What is not released is left to the language model, which does not get to know it either.
         found = [self.c.hass.states.get(entity_id) for entity_id in self.meant(text)
                  if self.m.personal_reminders.conditions.readable_at(pod, entity_id)]

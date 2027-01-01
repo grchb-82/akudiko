@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 import re
 
 from homeassistant.util import dt as dt_util
 
 from .dodena.values import WEEKDAYS
+from .number_words import MONTHS
 from .sentences import FILLERS
 
 NUMBERS = {name: number for number, names in enumerate((
@@ -24,6 +25,19 @@ DELAY = (rf"in (?:(?P<special>{'|'.join(SPECIAL)})|(?P<count>{COUNT}) (?P<unit>s
 CLOCK = (rf"(?:(?P<day>heute|morgen|übermorgen|am (?:{'|'.join(DAY_NAMES)})) ?(?P<part>früh|morgen|vormittag|mittag|nachmittag|abend)? )?"
          r"um (?P<hour>\d{1,2})(?:[:.](?P<minute>\d{2}))?(?: uhr(?: (?P<minute_after>\d{1,2}))?)?")
 WHEN = rf"(?:{DELAY}|{CLOCK})"
+# A date on its own, also without a time: "am 6. Januar", "heute Abend"
+DAY = (rf"(?:am (?P<date>\d{{1,2}}) (?P<month>{'|'.join(MONTHS)}|\d{{1,2}})(?: (?P<year>20\d\d))?|"
+       rf"(?:am )?(?P<name>heute|morgen|übermorgen|{'|'.join(DAY_NAMES)})(?: (?P<part>früh|morgen|vormittag|mittag|nachmittag|abend))?)")
+HOUR = r"(?:um )?(?P<hour>\d{1,2})(?:[:.](?P<minute>\d{2})(?: uhr)?| uhr(?: (?P<minute_after>\d{1,2}))?)|um (?P<bare>\d{1,2})"
+ANY_DELAY, ANY_DAY, ANY_HOUR = (re.compile(rf"(?<!\S)(?:{pattern})(?!\S)", re.IGNORECASE) for pattern in (DELAY, DAY, HOUR))
+REMIND = re.compile(r"erinner[en]? (?P<who>mich|[^\W\d_]+)(?:,? (?P<rest>.+))?", re.IGNORECASE)
+NOBODY = frozenset("uns alle jeden daran dran an am um in heute morgen übermorgen bitte die der das dich euch sie ihn".split())
+REMIND_ONLY = re.compile(r"(?:kannst du |könntest du )?(?:mich )?erinner[en]?(?: mich)?(?: (?:an|daran|etwas|an etwas))?", re.IGNORECASE)
+ABOUT_START = re.compile(r"(?:ans?|am|daran,?|dass) ", re.IGNORECASE)
+# "daran Zimmer aufräumen" is a keyword and no clause with "zu".
+KEYWORD = re.compile(r"^daran (?!.*(?:\bzu\b|\w+zu\w+en\b))", re.IGNORECASE)
+CONDITION = re.compile(r"\b(?:wenn|sobald|falls|bevor|jeden|jede|täglich|immer)\b", re.IGNORECASE)
+AGAIN = re.compile(r"^(?:noch ?mal|noch einmal|auch|wieder) ", re.IGNORECASE)
 ABOUT = r"(?P<about>(?:ans?|daran,?|dass) .+?)"
 SENTENCES = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     rf"erinner[en]? mich,? {WHEN}(?:,? {ABOUT})?",                    # Erinnere mich in 20 Minuten an die Pizza
@@ -52,12 +66,30 @@ STOP_TIMER = re.compile(
     r"(?P<short>alle )?timer (?:aus|ab|stopp?|stoppen|löschen|beenden|abbrechen|ausschalten|ausmachen|deaktivieren)", re.IGNORECASE)
 
 
+# "Stelle den Timer auf 40 Minuten", "Timer 5 Minuten", "10-minütiger Timer"
+LENGTHS = {"eine viertelstunde": 15, "eine halbe stunde": 30, "eine dreiviertelstunde": 45, "eineinhalb stunden": 90, "anderthalb stunden": 90,
+           "zweieinhalb stunden": 150} | {name: minutes for name, minutes in SPECIAL.items()}
+LENGTH = (rf"(?:(?P<special>{'|'.join(LENGTHS)})|(?P<count>{COUNT}) (?P<unit>sekunde|minute|stunde)(?:n|en)?"
+          rf"(?:(?: und)? (?P<more>{COUNT}) (?P<smaller>minute|sekunde)n?)?)")
+START = r"(?:(?:stelle?|starte?|setze?|mache?|beginne?) )?(?:mir )?(?:(?:den|einen|ein|meinen) )?(?:neuen )?"
+START_TIMER = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
+    rf"{START}timer (?:(?:auf|für|von|über|mit|in) )?{LENGTH}(?: (?:an|ein|stellen|starten|setzen|einstellen))?",
+    rf"{START}{LENGTH} timer(?: (?:an|ein|stellen|starten|setzen|einstellen))?",
+    rf"{START}(?P<count>\d{{1,3}})[ -]?(?P<unit>minute|stunde|sekunde)ntimer(?: (?:an|stellen|starten))?",
+    rf"{START}(?P<count>\d{{1,3}})[ -]?(?P<unit>minüt|stünd|sekünd)igen? timer(?: (?:an|stellen|starten))?"))
+TIMER_ONLY = re.compile(rf"{START}timer(?: (?:an|stellen|starten|setzen|einstellen))?", re.IGNORECASE)
+ROOTS = {"minüt": "minute", "stünd": "stunde", "sekünd": "sekunde"}
+HOW_LONG = "Wie lange soll der Timer laufen?"
+
+
 @dataclass(frozen=True)
 class Order:
-    operation: str                  # "add", "list", "delete", "timers" or "stop timer"
+    operation: str                  # "add", "ask", "list", "delete", "timer", "timers" or "stop timer"
     about: str = ""                 # as spoken, e.g. "an die Pizza"; for "delete" the words to look for
     due: datetime | None = None
     everything: bool = False
+    person: str = ""                # who shall be reminded, as spoken; empty for the one who is asking
+    question: str = ""              # what "ask" has to ask for
 
 
 def spoken(text: str) -> str:
@@ -68,6 +100,96 @@ def spoken(text: str) -> str:
 
 def amount(word: str) -> int:
     return NUMBERS.get(word.casefold()) or int(word)
+
+
+def length_of(parts: dict) -> timedelta:
+    """Duration of a timer."""
+    if special := parts.get("special"):
+        return timedelta(minutes=LENGTHS[special.casefold()])
+    unit = parts["unit"].casefold()
+    seconds = amount(parts["count"]) * UNITS[ROOTS.get(unit, unit)]
+    return timedelta(seconds=seconds + (amount(parts["more"]) * UNITS[parts["smaller"].casefold()] if parts.get("more") else 0))
+
+
+def timer_order(sentence: str, now: datetime) -> Order | None:
+    for pattern in START_TIMER:
+        if match := pattern.fullmatch(sentence):
+            return Order("timer", due=now + length_of(match.groupdict()))
+    return Order("ask", question=HOW_LONG) if TIMER_ONLY.fullmatch(sentence) else None
+
+
+def taken(pattern: re.Pattern, text: str) -> tuple[re.Match | None, str]:
+    """First match in a text, and the text without it."""
+    if (match := pattern.search(text)) is None:
+        return None, text
+    return match, " ".join(f"{text[:match.start()]} {text[match.end():]}".split()).strip(", ")
+
+
+def day_of(match: re.Match, now: datetime) -> date | None:
+    """Day of a match of DAY, None if it does not exist."""
+    if name := (match["name"] or "").casefold():
+        ahead = {"heute": 0, "morgen": 1, "übermorgen": 2}.get(name)
+        return now.date() + timedelta(days=(DAY_NAMES[name] - now.weekday()) % 7 if ahead is None else ahead)
+    month = match["month"].casefold()
+    number = int(month) if month.isdigit() else MONTHS.index(month) + 1
+    try:
+        found = date(int(match["year"] or now.year), number, int(match["date"]))
+        return found if match["year"] or found >= now.date() else found.replace(year=now.year + 1)
+    except ValueError:
+        return None
+
+
+def free_order(sentence: str, now: datetime) -> Order | None:
+    """Reminder whose parts may stand in any order, also for another person. What is missing is asked for."""
+    if REMIND_ONLY.fullmatch(sentence):
+        return Order("ask", question="Woran soll ich dich erinnern, und wann?")
+    match = REMIND.fullmatch(sentence)
+    if match is None or match["who"].casefold() in NOBODY:
+        return None
+    person = "" if match["who"].casefold() == "mich" else match["who"]
+    whom, rest = person or "dich", match["rest"] or ""
+    delay, rest = taken(ANY_DELAY, rest)
+    day, rest = (None, rest) if delay else taken(ANY_DAY, rest)
+    hour, rest = (None, rest) if delay else taken(ANY_HOUR, rest)
+    about = AGAIN.sub("", rest)
+    if about and not ABOUT_START.match(f"{about} "):
+        return None                         # the language model finds the words for it
+    about = "" if about.casefold() in ("an", "ans", "daran", "dass") else KEYWORD.sub("", about)
+    if not about:
+        when = ", und wann" if not (delay or hour) else ""
+        return Order("ask", person=person, question=f"Woran soll ich {whom} erinnern{when}?")
+    if delay:
+        return Order("add", about, due(delay.groupdict(), now), person=person)
+    when = day_of(day, now) if day else None
+    if day and when is None:
+        return None
+    if hour is None:
+        question = f"Um wie viel Uhr soll ich {whom} erinnern?" if day else f"Wann soll ich {whom} erinnern?"
+        return Order("ask", person=person, question=question)
+    number, minute = int(hour["hour"] or hour["bare"]), int(hour["minute"] or hour["minute_after"] or 0)
+    if day and (day["part"] or "").casefold() in ("nachmittag", "abend") and number < 12:
+        number += 12
+    if number > 23 or minute > 59:
+        return None
+    at = datetime.combine(when or now.date(), time(number, minute), dt_util.get_default_time_zone())
+    weekday = day is not None and (day["name"] or "").casefold() in DAY_NAMES
+    if at <= now and (day is None or weekday):
+        at = datetime.combine(at.date() + timedelta(days=7 if weekday else 1), at.time(), at.tzinfo)
+    return Order("add", about, at, person=person)
+
+
+def completed(before: str, answer: str) -> str:
+    """The sentence that lacked something, together with the answer to the question about it."""
+    said = spoken(answer)
+    if re.match(r"\d{1,2}(?:[:.]\d{2})?(?: uhr.*)?$", said, re.IGNORECASE):
+        said = f"um {said}"
+    elif REMIND_ONLY.fullmatch(before) or REMIND.fullmatch(before) and not ABOUT_START.search(before.partition(" ")[2].partition(" ")[2]):
+        # What somebody shall be reminded of is often said without "an".
+        rest = taken(ANY_HOUR, taken(ANY_DAY, taken(ANY_DELAY, said)[1])[1])[1]
+        if rest and not ABOUT_START.match(rest):
+            said = said.replace(rest, f"daran {rest}", 1)
+    start = "Erinnere mich" if REMIND_ONLY.fullmatch(before) else before
+    return f"{start} {said}"
 
 
 def due(parts: dict, now: datetime) -> datetime | None:
@@ -106,9 +228,11 @@ def reminder_order(text: str, now: datetime) -> Order | None:
         return Order("delete", everything=True)
     if match := DELETE.fullmatch(sentence):
         return Order("delete", match["about"] or "")
-    if re.search(r"\b(?:wenn|sobald|falls|bevor|jeden|täglich)\b", sentence, re.IGNORECASE):
+    if CONDITION.search(sentence):
         return None
+    if order := timer_order(sentence, now):
+        return order
     for pattern in SENTENCES:
         if (match := pattern.fullmatch(sentence)) and (at := due(match.groupdict(), now)):
-            return Order("add", match.groupdict().get("about") or "", at)
-    return None
+            return Order("add", KEYWORD.sub("", match.groupdict().get("about") or ""), at)
+    return free_order(sentence, now)

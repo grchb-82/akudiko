@@ -10,8 +10,22 @@ import re
 from .const import CONFIRMED, DENIED, UNCLEAR
 from .refusal import NO_DATA
 
+# What belongs to the tools of the model and not into a room: "Operation add oder list?", "media_player.tv"
+TOOL_WORD = r"(?:add|list|delete(?:_all)?|set_\w+|turn_o(?:n|ff)|status|comes_home|leaves_home)"
+INTERNAL = re.compile(rf"\boperation {TOOL_WORD}\b|\b{TOOL_WORD} (?:oder|und|or) (?:operation )?{TOOL_WORD}\b|\bakudiko_[a-z]+\b|"
+                      r"\bentity[_ ]id\b|\b[a-z]+(?:_[a-z]+)?\.[a-z0-9]+_[a-z0-9_]+\b", re.IGNORECASE)
+REMIND_WHAT = "Woran soll ich erinnern, und wann?"
+SAY_AGAIN = "Das habe ich nicht verstanden. Sage es bitte noch einmal anders."
+ASKED_AGAIN = re.compile(r"\s*meinst du\b.*\?\s*$", re.IGNORECASE | re.DOTALL)
 MARKERS = (DENIED, CONFIRMED, UNCLEAR)
 WRITTEN = re.compile(r"\bAKUDIKO_\w*")
+
+
+def without_internals(speech: str, text: str) -> str:
+    """The answer of the model, or a question in plain German if it contains words of its tools."""
+    if marker_of(speech) or not INTERNAL.search(speech):
+        return speech
+    return REMIND_WHAT if re.search(r"erinner", text, re.IGNORECASE) else SAY_AGAIN
 
 
 def marker_of(speech: str | None) -> str | None:

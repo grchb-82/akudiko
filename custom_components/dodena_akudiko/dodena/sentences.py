@@ -60,7 +60,7 @@ HOT_WATER = tuple(re.compile(pattern) for pattern in (
 ))
 NEW_DEVICES = re.compile(r"(?:gibt es|sind|haben wir)(?: heute| gerade)?(?: ein)? neue[sn]? geräte?(?: heute)? (?:im|in unserem) "
                          r"(?:wlan|netz|netzwerk)")
-SLEEP = re.compile(r"wie (?:habe?|hab) ich(?: heute(?: nacht)?| letzte nacht)?(?: denn)? geschlafen|"
+SLEEP = re.compile(r"wie (?:gut |lange? |viel )?(?:habe?|hab|hatte) ich(?: heute(?: nacht)?| (?:letzte|diese|die letzte) nacht)?(?: denn)?(?: gut)? geschlafen|"
                    r"wie war (?:mein schlaf|meine nacht)")
 OWN_VALUES = (
     (re.compile(r"wie ?viele? schritte (?:habe?|bin) ich(?: heute)?(?: schon)?(?: gemacht| gegangen| gelaufen)?"),
@@ -75,7 +75,7 @@ NO_ARTICLE = {"uhr", "grad", "zeit", "geld", "tage", "wochen", "monate", "stunde
 AGREED = r"(?:ja|jo|jep|jap|jawohl|genau|klar|richtig|korrekt|stimmt|passt|ok|okay|gerne|natürlich|auf jeden fall)"
 ORDER = r"(?:mache? (?:das|es)|buchen?(?: das| es)?)"
 YES = re.compile(rf"{AGREED}(?: (?:{AGREED}|{ORDER}|danke|das ist (?:richtig|gut)|das (?:stimmt|passt)))*|{ORDER}")
-NO = {"nein", "nein danke", "nein nicht buchen", "nicht buchen", "abbrechen", "stopp", "stop"}
+NO = {"keinen", "keine", "keiner", "keines", "nein", "nein danke", "nein nicht buchen", "nicht buchen", "abbrechen", "stopp", "stop"}
 
 
 def confirmed(text: str) -> bool:
@@ -87,11 +87,25 @@ def declined(text: str) -> bool:
     return words(text) in NO
 
 
+# "Hat Anna alle Aufgaben abgeschlossen?" and "Hat Anna noch Aufgaben?" want to hear yes or no.
+YES_NO = re.compile(r"(?:hat|habe?|haben|ist|sind|bin|muss|müssen|gibt|war|waren)\b")
+FINISHED = r"(?:abgeschlossen|erledigt|fertig|geschafft|gemacht|durch)"
+ALL_DONE = re.compile(rf"(?:hat|habe?|haben|ist|sind|bin)\b(?=.*\b{FINISHED}\b)(?!.*\b(?:gestern|wann|woche|wochenende)\b)")
+CHILD_DONE = re.compile(r"(?:ist|bin) (?P<child>\w+)(?: (?:schon|heute|denn|eigentlich|mit|allem|dem|lernen|für))* fertig(?: für heute)?")
+
+
+def yes_or_no(sentence: str) -> str | None:
+    """What a yes would mean: "done", "open", or None for a question that needs another answer."""
+    if ALL_DONE.match(sentence):
+        return "done"
+    return "open" if YES_NO.match(sentence) else None
+
+
 def open_topic(sentence: str) -> str | None:
     """Question about what the children still have to do today."""
     if not (topic := LEARNING_TOPIC.search(sentence)) or not (is_question(sentence) or LIST_THEM.match(sentence)):
         return None
-    if not STILL_TO_DO.search(sentence) or OTHER_MATTER.search(sentence):
+    if not ALL_DONE.match(sentence) and (not STILL_TO_DO.search(sentence) or OTHER_MATTER.search(sentence)):
         return None
     return "open_cards" if topic["cards"] else "still_open"
 
@@ -115,7 +129,9 @@ def command(text: str) -> tuple | None:
                 child = match.groupdict().get("child")
                 return "mathemarch", question, "ich" if child in ("mir", "mich") else child
     if topic := open_topic(sentence):
-        return "mathemarch", "about", topic, sentence
+        return "mathemarch", "about", topic, sentence, yes_or_no(sentence)
+    if match := CHILD_DONE.fullmatch(sentence):
+        return "mathemarch", "finished", match["child"]
     if NEW_DEVICES.fullmatch(sentence):
         return "network", "new_devices"
     if SLEEP.fullmatch(sentence):

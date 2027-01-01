@@ -47,6 +47,8 @@ LASTS = re.compile(rf"wie lange? (?:dauert|dauern|braucht|brauche|brauchen|fähr
 LASTS_THAT = re.compile(rf"(?:und )?wie lange? (?:dauert|ist|braucht)(?: denn)? (?:das|die|der|es|sie|er)(?: (?:{RIDE}|{VEHICLE}))?(?: denn)?(?: dann)?")
 CONNECTION = re.compile(r"\b(?:wann|nächste[nrs]?|schnellste[nrs]?|welche[nrs]?|gibt|lange?|bus|zug|bahn)\b")
 BY_CAR = re.compile(r"\b(?:auto|wagen|taxi|fahrrad|rad|fuß|laufen)\b")
+# Sentences are in lower case without "ß".
+ON_THE_ROAD = re.compile(r"\bmit (?:dem |unserem |meinem )?(?:auto|wagen|taxi|fahrrad|rad)\b|\bzu fu(?:ß|ss)\b")
 # "Wann kommt der nächste Bus?" does not say where to. Nothing else may be in such a sentence.
 NEXT = frozenset("wann um wie viel uhr und sag sage mir der die das ein eine fährt fahren geht gehen kommt kommen ist welcher welche als "
                  "nächste nächster nächstes nächsten heute noch denn eigentlich da ab los dann".split())
@@ -89,6 +91,14 @@ def place(text: str) -> str:
 def goes_on(text: str) -> bool:
     """"Und der danach?" is only understood after an answer about a connection."""
     return len(text) <= LONGEST and FOLLOWS.fullmatch(words(text).replace("-", " ")) is not None
+
+
+def by_road(text: str) -> bool:
+    """Question about a way by car, by bicycle or on foot, which no timetable can answer."""
+    sentence = words(text).replace("-", " ")
+    return (len(text) <= LONGEST and ON_THE_ROAD.search(sentence) is not None and VEHICLES.search(sentence) is None
+            and re.match(r"(?:wie (?:lange?|weit|komme?|viele kilometer)|wann|was ist der (?:schnellste|kürzeste))\b", sentence) is not None
+            and re.search(rf"\b{TO} \S", sentence) is not None)
 
 
 def how_long(text: str) -> bool:

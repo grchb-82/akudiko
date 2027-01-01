@@ -20,6 +20,7 @@ REFRESH = 60.0       # seconds between two requests to an unchanged list
 MAX_CHILDREN = 5
 MAX_TEXT = 250       # bytes; an ESPHome text accepts 255
 MAX_SUBJECT, MAX_ACTIVITY = 20, 30
+MAX_SPOKEN = 160     # letters
 MAX_COLLECTION = 19  # letters of a collection that fit on the display
 NO_LIST, NO_CARDS = "!Keine Aufgabenliste", "!Keine Vokabeldaten"
 NOTHING = "0"
@@ -120,15 +121,17 @@ class LearningTasks:
         today = dt_util.now().date()
         result = []
         for _, (kind, minutes, subject, activity) in sorted(
-                task for item in items if isinstance(item, dict) and (task := self.task(item, today))):
+                task for item in items if isinstance(item, dict) and (task := self.task(item, today, MAX_SPOKEN, MAX_SPOKEN))):
             name = activity if subject == NO_SUBJECT else f"{subject} {activity}"
             length = f" mit {minutes} Minuten" if minutes else ""
             result.append(f"{name}{length}{' (überfällig)' if kind == OVERDUE else ''}")
         return result
 
     @classmethod
-    def task(cls, item: dict, today) -> tuple | None:
-        """Sort key and fields of an open task; study sessions of later days are not part of the plan."""
+    def task(cls, item: dict, today, subject_length: int = MAX_SUBJECT, activity_length: int = MAX_ACTIVITY) -> tuple | None:
+        """Sort key and fields of an open task; study sessions of later days are not part of the plan.
+
+        The display has room for a few letters only, a voice has not."""
         title = cls.title(item)
         due = dt_util.parse_date(str(item.get("due") or "")[:10])
         study = STUDY.fullmatch(title)
@@ -141,7 +144,7 @@ class LearningTasks:
         kind = OVERDUE if overdue else LEARNING if study else HOMEWORK
         # A homework keeps its mark by the missing minutes, also if it is overdue.
         return ((not overdue, not study, due or today, title),
-                (kind, minutes, clean(subject, MAX_SUBJECT), clean(activity, MAX_ACTIVITY)))
+                (kind, minutes, clean(subject, subject_length), clean(activity, activity_length)))
 
     @staticmethod
     def collection(position: int, title: str, cards: int, minutes: int, today) -> tuple:

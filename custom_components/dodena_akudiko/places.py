@@ -13,7 +13,10 @@ HOUSE = re.compile(r"\b(?:überall|(?:im |das |in dem )?(?:ganzen?|gesamten?|kom
                    r"(?:in )?(?:allen? (?:räumen?|zimmern?)|jedem (?:raum|zimmer)))\b")
 LEVEL = re.compile(r"\b(?:(?P<here>hier) )?(?P<level>oben|unten)\b")
 OWN_FLOOR = re.compile(r"\b(?:auf |in )?diese[mnrs]? (?:etage|stockwerk|geschoss)\b")
-DECK = re.compile(r"\b(?:auf )?deck (?P<minus>minus |-)?(?P<deck>\d)\b")
+DECK = re.compile(r"\b(?:auf )?deck (?P<minus>minus |-)?(?P<deck>\d|null|eins|zwei|drei|vier|fünf|sechs)\b")
+# "Alle Lichter auf der 3 aus"; only counts if there is such a deck.
+ON_DECK = re.compile(r"\bauf (?:der|dem) (?P<minus>minus )?(?P<deck>\d|null|eins|zwei|drei|vier|fünf|sechs)\b(?! (?:uhr|prozent|grad|minuten|liste))")
+DIGITS = {name: number for number, name in enumerate(("null", "eins", "zwei", "drei", "vier", "fünf", "sechs"))}
 BEFORE = r"(?:(?:im|in|auf|der|dem|den|das|die|vom|ganzen?) )*"
 HERE = re.compile(r"\b(?:hier|diese[mnrs]? (?:raum|zimmer))\b")
 # Word after which a room is named, for example "im Schlavzimmer"
@@ -69,13 +72,11 @@ class Places:
         areas = list(ar.async_get(self.c.hass).async_list_areas())
         if HOUSE.search(sentence):
             return {area.id for area in areas}, self.without(HOUSE, sentence)
-        if match := DECK.search(sentence):
-            deck = int(match["deck"]) * (-1 if match["minus"] else 1)
-            options = self.c.options
-            found = {config["area"] for source in ("pods", "anchors") for config in options.get(source, {}).values()
-                     if config.get("deck") == deck and config.get("area")}
-            found |= {area for area, room in options.get("rooms", {}).items() if room["deck"] == deck}
-            return (found, self.without(DECK, sentence)) if found else None
+        for pattern in (DECK, ON_DECK):
+            if (match := pattern.search(sentence)) and (found := self.of_deck(match)):
+                return found, self.without(pattern, sentence)
+            if match and pattern is DECK:
+                return None
         floors = list(fr.async_get(self.c.hass).async_list_floors())
         for name, floor in sorted(((plain(name), floor) for floor in floors for name in {floor.name, *floor.aliases}),
                                   key=lambda pair: -len(pair[0])):
@@ -83,6 +84,15 @@ class Places:
             if pattern and pattern.search(sentence):
                 return self.on({floor.floor_id}, areas), self.without(pattern, sentence)
         return self.relative(pod, sentence, floors, areas)
+
+    def of_deck(self, match: re.Match) -> set[str]:
+        """Areas of the deck that was named; empty if there is none."""
+        number = DIGITS.get(match["deck"])
+        deck = (int(match["deck"]) if number is None else number) * (-1 if match["minus"] else 1)
+        options = self.c.options
+        found = {config["area"] for source in ("pods", "anchors") for config in options.get(source, {}).values()
+                 if config.get("deck") == deck and config.get("area")}
+        return found | {area for area, room in options.get("rooms", {}).items() if room["deck"] == deck}
 
     def relative(self, pod: str, sentence: str, floors: list, areas: list) -> tuple[set[str], str] | None:
         """ "oben" and "unten", as seen from the asked device."""

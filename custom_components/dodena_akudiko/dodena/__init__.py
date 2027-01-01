@@ -12,6 +12,7 @@ from .katharch import Katharch
 from .learning import Mathemarch, Phase6
 from .scalos import Scalos
 from .soma import Soma
+from .vocabulary_talk import VocabularyTalk
 
 _LOGGER = logging.getLogger(__name__)
 SOURCES = (Katharch, Inventory, Mathemarch, Phase6, Scalos, HotWater, Network, Soma)
@@ -23,6 +24,7 @@ class Dodena:
         self.m = management
         self.c = management.c
         self.sources = {source.key: source(management) for source in SOURCES}
+        self.vocabulary = VocabularyTalk(self.sources[Mathemarch.key])
 
     @property
     def inventory(self) -> Inventory:
@@ -53,6 +55,8 @@ class Dodena:
 
     async def answer(self, pod: str, text: str) -> str | None:
         """Answer to a fixed question, or None if the language model has to decide."""
+        if Mathemarch.key in self.available() and (reply := await self.vocabulary.answer(pod, text)) is not None:
+            return reply
         if (command := sentences.command(text)) is None:
             return None
         key, question, *arguments = command

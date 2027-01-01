@@ -2,6 +2,8 @@
 from difflib import SequenceMatcher
 import re
 
+from .number_words import digits
+
 FILLERS = {"akudiko", "bitte", "computer", "doch", "hier", "jetzt", "mal"}
 VERB = r"(?:(?:mache?|schalte?) )?"
 NUMBERS = {"1": 1, "eins": 1, "2": 2, "zwei": 2, "3": 3, "drei": 3}
@@ -74,8 +76,19 @@ REQUEST = re.compile(r"(?:kannst|könntest|würdest|machst|schaltest|stellst|tus
 
 
 # "Dann wird der Hausmüll abgeholt": nobody tells this to AKUDIKO, the question began with "Wann".
-MISHEARD_WHEN = re.compile(r"\A\s*dann(?=\s+(?:wird|werden|wurden?|ist|sind|war|waren|kommt|kommen|hat|habe|haben|hatten?|beginnt|beginnen|"
+MISHEARD_WHEN = re.compile(r"\A\s*(?:dann|man(?= (?:war|ist|wurde)\b))(?=\s+(?:wird|werden|wurden?|ist|sind|war|waren|kommt|kommen|hat|habe|haben|hatten?|beginnt|beginnen|"
                            r"endet|enden|startet|fährt)\b)", re.IGNORECASE)
+# "Die habe ich heute geschlafen?", "So ist der Ladestand?"
+MISHEARD_HOW = re.compile(r"\A\s*(?:die(?=\s+(?:viele?\b|lange\b|hab(?:e|en)?\s+(?:ich|wir)\b.*\bgeschlafen))|"
+                          r"so(?=\s+(?:ist|sind)\s+(?:der|die)\b.*\?))", re.IGNORECASE)
+# "Macht das Licht an?", "Krufe Anna an", "Ich erinnere mich morgen um 10 Uhr an ..."
+MISHEARD_ORDER = re.compile(r"\A\s*(mach|schalt|stell|dreh)e?t(?=\s.*\b(?:an|aus|auf|zu|ein|ab|hoch|runter|heller|dunkler|lauter|leiser|wärmer|"
+                            r"kälter|prozent|grad)\W*\Z)", re.IGNORECASE)
+MISHEARD_CALL = re.compile(r"\A\s*krufe?(?=\s)", re.IGNORECASE)
+MISHEARD_REMIND = re.compile(r"\A\s*ich erinnere mich(?=\s.*(?:\b(?:um|in) \d|\b(?:morgen|übermorgen|heute abend)\b))", re.IGNORECASE)
+LONGEST = 400      # letters of a sentence that is worth it
+CORRECTIONS = ((MISHEARD_WHEN, "Wann"), (MISHEARD_HOW, "Wie"), (MISHEARD_CALL, "Rufe"), (MISHEARD_REMIND, "Erinnere mich"),
+               (MISHEARD_ORDER, lambda match: f"{match[1].capitalize()}{'e' if match[1].casefold() != 'mach' else ''}"))
 # There is no such machine in the house; the dishwasher is meant.
 MISHEARD_DISHWASHER = re.compile(r"\b(s)piel(?=[- ]?maschine)", re.IGNORECASE)
 # What somebody wants to see -> page of the display, see SCREENS in const.py
@@ -90,9 +103,51 @@ SHOW_WHAT = re.compile(r"(?:kannst du |könntest du )?(?:zeige?|zeigen)(?: (?:mi
 
 
 def well_heard(text: str) -> str:
-    """The sentence with what the speech recognition typically mishears put right."""
-    return MISHEARD_DISHWASHER.sub(r"\1pül", MISHEARD_WHEN.sub("Wann", text, count=1))
+    """The sentence with what the speech recognition typically mishears put right, and with numbers as digits."""
+    if len(text) > LONGEST:
+        return text
+    text = digits(text)
+    for pattern, right in CORRECTIONS:
+        text = pattern.sub(right, text, count=1)
+    return MISHEARD_DISHWASHER.sub(r"\1pül", text)
 
+
+# The end of a sentence, but not "6. Januar" or "z. B."
+SENTENCE_END = re.compile(r"(?<![\s.]\w)(?<!\d)[.!?](?=\s+\S)|\?(?=\s+\S)")
+# What follows is a request of its own and no chatter in the background.
+GOES_ON = re.compile(r"(?:und|oder|dann|danach|ausserdem|bitte|nein|ne|nee|ich meine?|quatsch|doch|sonst|"
+                     r"(?:mach|schalt|stell|dreh|fahr|öffne|schlie(?:ß|ss)|spiel|ruf|erinner|zeig|sag|lies|les|setz|trag|nenn|starte?|stopp|dimm)\w*)\b")
+REMIND = re.compile(r"erinner", re.IGNORECASE)
+# What is told to somebody else may have several sentences.
+DICTATED = re.compile(r"(?:sag|frag|richte|nenn|bestell|schreib|trag|setz)\w*\b")
+
+
+def first_sentence(text: str) -> str | None:
+    """The first sentence if only chatter follows it, for example what other people in the room were saying."""
+    if len(text) > LONGEST or (end := SENTENCE_END.search(text)) is None:
+        return None
+    first, rest = text[:end.end()].strip(), text[end.end():].strip()
+    follows = words(rest)
+    if len(words(first).split()) < 2 or DICTATED.match(words(first)) or GOES_ON.match(follows) or rest.endswith("?") and is_question(rest):
+        return None
+    if REMIND.match(first) and re.search(r"\d", rest):
+        return None                       # "Erinnere mich heute Abend an die Pizza. 18 Uhr."
+    return first
+
+
+def only_question(text: str) -> str:
+    """A complete question without the chatter after it; any other text stays as it is."""
+    first = first_sentence(text)
+    return first if first and first.endswith("?") and is_question(first) else text
+
+
+CALLED = "heyakudiko"
+
+
+def only_called(text: str) -> bool:
+    """Whether nothing but the wake word was said, also if it was misheard, for example "Hey, Erku Dico"."""
+    letters = "".join(re.findall(r"\w+", text.casefold()))
+    return letters in ("hey", "akudiko") or len(text) <= 2 * len(CALLED) and SequenceMatcher(None, letters, CALLED).ratio() >= 0.75
 
 def shows_nothing(text: str) -> bool:
     """Whether somebody wants to see something without saying what."""

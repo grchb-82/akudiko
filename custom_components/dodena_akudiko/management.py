@@ -15,6 +15,7 @@ from .beacons import IBEACON, IPHONE, decode_measurements, encode_list, ibeacon_
 from .building import coordinates_of
 from .briefing import Briefing
 from .calls import Calls
+from .car import Car
 from .cameras import Cameras
 from .const import BEACON_LIST_NAME, MEASUREMENT_NAME
 from .crew import Crew
@@ -38,6 +39,7 @@ from .named_helpers import NamedHelpers
 from .named_lamps import NamedLamps
 from .named_sensors import NamedSensors
 from .nina import Nina
+from .openings import Openings
 from .outcome import Outcomes
 from .output import Output
 from .own_volume import OwnVolume
@@ -97,6 +99,8 @@ class Management:
         self.named_helpers = NamedHelpers(self)
         self.named_lamps = NamedLamps(self)
         self.named_sensors = NamedSensors(self)
+        self.openings = Openings(self)
+        self.car = Car(self)
         self.heard_names = HeardNames(self)
         self.reachability = Reachability(self)
         self.room_temperature = RoomTemperature(self)
