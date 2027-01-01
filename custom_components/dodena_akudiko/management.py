@@ -38,6 +38,7 @@ from .movement import Movement
 from .named_helpers import NamedHelpers
 from .named_lamps import NamedLamps
 from .named_sensors import NamedSensors
+from .nearest import Nearest
 from .nina import Nina
 from .openings import Openings
 from .outcome import Outcomes
@@ -117,6 +118,7 @@ class Management:
         self.messages = Messages(self)
         self.daylight = Daylight(self)
         self.wake_word = WakeWord(self)
+        self.nearest = Nearest(self)
         self.filter_comparison = FilterComparison(self)
         self.phones = Phones(self)
         self.doorbell = Doorbell(self)
@@ -140,6 +142,7 @@ class Management:
         self.auth.clear()
         self.codes.clear()
         self.wake_word.clear()
+        self.nearest.clear()
         self.doorbell.clear()
         self.cameras.clear()
         self.battles.clear()
@@ -350,6 +353,7 @@ class Management:
         await self.daylight.update()
         await self.phones.update()
         await self.wake_word.update()
+        await self.nearest.update()
         await self.doorbell.update()
         await self.cameras.update()
         await self.radio.update()

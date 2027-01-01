@@ -1,4 +1,4 @@
-"""Official warnings as spoken sentences: on request, and once by themselves when a warning is new."""
+"""Official warnings as spoken sentences: on request, and once by themselves in every room when a warning is new."""
 from __future__ import annotations
 
 import asyncio
@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import NIGHT_NAME
 from .dodena.values import moment, plain
-from .policy import Denied
+from .policy import Denied, roommates
 from .refusal import Refusal
 from .sentences import LONGEST, words
 from .spoken_times import spoken_times
@@ -86,15 +86,19 @@ class SpokenWarnings:
     # By itself
 
     def begin(self, keys: list[str]) -> None:
-        """New warnings that every device shall read aloud once."""
+        """New warnings that shall be read aloud once in every room."""
         for pod in self.c.options.get("pods", {}):
             before, _ = self.waiting.get(pod, ([], 0.0))
             self.waiting[pod] = [*before, *(key for key in keys if key not in before)], self.clock() + PATIENCE
 
     def deliver(self) -> None:
-        """Speak what is waiting; a busy device gets it as soon as it is free."""
-        for pod, (keys, until) in list(self.waiting.items()):
-            night = self.m.state(pod, "switch", NIGHT_NAME) == "on"
+        """Speak what is waiting; a busy device gets it as soon as it is free. Of two in a room one speaks."""
+        for pod in list(self.waiting):
+            if pod not in self.waiting:
+                continue
+            keys, until = self.waiting[pod]
+            others = roommates(self.c.options, pod)
+            night = any(self.m.state(device, "switch", NIGHT_NAME) == "on" for device in (pod, *others))
             # A warning that is over meanwhile is left out.
             keys = [key for key in keys if key in self.nina.details and (not night or self.nina.severity(key) in AT_NIGHT)]
             if not keys or self.clock() > until or pod not in self.c.options.get("pods", {}):
@@ -103,7 +107,8 @@ class SpokenWarnings:
             satellite = self.m.greeting.satellite(pod)
             if satellite is None or not self.m.quiet(pod):
                 continue
-            del self.waiting[pod]
+            for device in (pod, *others):
+                self.waiting.pop(device, None)
             self.c.hass.async_create_task(self.speak(satellite, f"Neue amtliche Warnung. {self.told(keys)}"))
 
     async def speak(self, satellite: str, text: str) -> None:

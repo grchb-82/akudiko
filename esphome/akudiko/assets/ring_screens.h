@@ -33,7 +33,10 @@ class RingScreen : public PlainScreen {
     date_or_status(59);
     two_parts(136, digits, s_.time_valid ? format("%02d", s_.hour) : "--", s_.time_valid ? format("%02d", s_.minute) : "--", 9);
     next_alarm(167);
-    akudiko_ring::sign(it_, size / 2, 196, 32, 4, signal_color);
+    if (!on_battery()) return akudiko_ring::sign(it_, size / 2, 196, 32, 4, signal_color);
+    // The four circles of the sign show the charge in quarters, clockwise from the top.
+    akudiko_ring::sign(it_, 103, 196, 32, (1 << akudiko_battery::lit_quarters(s_.charge)) - 1, signal_color);
+    text(127, 202, font_.value, low_charge() ? signal_color : color_->value, TextAlign::BASELINE_LEFT, charge());
   }
   void date_or_status(int y) {
     centred(y, font_.label, attention() ? signal_color : color_->value,

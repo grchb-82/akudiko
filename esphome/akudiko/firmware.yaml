@@ -71,6 +71,7 @@ packages:
   battle: !include battle.yaml
   radio: !include radio.yaml
   device_status: !include device_status.yaml
+  nearest: !include nearest.yaml
 
 esphome:
   name: ${device_name}
@@ -166,6 +167,7 @@ esphome:
     - assets/okay_akudiko.h
     - assets/battery.h
     - assets/wake_source.h
+    - assets/nearest.h
   on_boot:
     # Template text preferences are restored at hardware priority (800).
     # Subscribe once before Wi-Fi/API clients can connect. The selected ID
@@ -957,6 +959,7 @@ display:
       state.profile = "${pod_profile}";
       state.status = alarm.snoozed ? "PAUSE" : alarm.pending >= 0 ? "WECKER" :
                      !online ? "OFFLINE" : !state.assist ? "WARTEN" : "BEREIT";
+      state.charge = akudiko_battery::monitor.shown();
       const auto now = id(ha_time).now();
       state.time_valid = now.is_valid();
       if (state.time_valid) {
@@ -1501,6 +1504,7 @@ microphone:
           akudiko_training::session.recorder.append(x.data(), x.size());
           akudiko_comparison::session.recorder.append(x.data(), x.size());
           akudiko_mic_level::controller.meter.append(x.data(), x.size());
+          akudiko_nearest::loudness.append(x.data(), x.size());
           if (akudiko_doorbell::hearing != nullptr) akudiko_doorbell::hearing->ear.append(x.data(), x.size());
           akudiko_doorbell::captured.append(x.data(), x.size());
           akudiko_call::speech.captured(x.data(), x.size());
@@ -1794,7 +1798,7 @@ micro_wake_word:
                           detected_word: !lambda return wake_word;
                     else:
                       - script.execute:
-                          id: start_assist_with_cue
+                          id: answer_wake_word
                           detected_word: !lambda return wake_word;
 
 # Start/re-arm only when Assist is connected and every audio owner is idle.
@@ -1871,6 +1875,8 @@ interval:
               - not:
                   voice_assistant.is_running:
               - not:
+                  script.is_running: answer_wake_word
+              - not:
                   script.is_running: start_assist_with_cue
               - not:
                   script.is_running: diagnostic_audio
@@ -1929,6 +1935,7 @@ interval:
                                         akudiko_call::session.active());
           if (result == akudiko_mic_level::Result::applied) {
             id(mic_actual_gain).publish_state(gain.gain_db());
+            akudiko_nearest::loudness.clear();
             ESP_LOGI("akudiko_mic_level", "Mikrofon: %d dB (%s)", gain.gain_db(),
                      id(mic_auto_gain).state ? "Auto" : "Manuell");
           } else if (result == akudiko_mic_level::Result::failed) {
@@ -2833,6 +2840,8 @@ sensor:
     update_interval: 60s
     filters:
       - multiply: 2.0
+    on_value:
+      - lambda: akudiko_battery::monitor.add(x);
 
 button:
   - platform: template

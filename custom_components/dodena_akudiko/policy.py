@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from .const import BLOCKED_PLATFORMS, INDIRECT_PLATFORMS, READ_DOMAINS, SECURED_COVERS, WRITE_DOMAINS
 
 ENTITY_PATTERN = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+\Z")
+MOST_IN_AREA = 2          # AKUDIKOs in one area
 
 
 class Denied(ValueError):
@@ -48,6 +49,13 @@ def finite_number(value: object) -> float:
     return number
 
 
+def roommates(options: Mapping, device_id: str | None) -> list[str]:
+    """The other AKUDIKOs in the area of a device."""
+    pods = options.get("pods", {})
+    area = pods.get(device_id, {}).get("area")
+    return [pod for pod, config in pods.items() if area and pod != device_id and config.get("area") == area]
+
+
 def origin_area(options: Mapping, device_id: str | None) -> str:
     """A missing, ambiguous or unclassified origin receives no permissions."""
     pods = options.get("pods", {})
@@ -57,7 +65,7 @@ def origin_area(options: Mapping, device_id: str | None) -> str:
     shared, private = set(options.get("shared_areas", [])), set(options.get("private_areas", []))
     if not area or area not in shared | private or area in shared & private:
         raise Denied("unclassified origin")
-    if sum(p.get("area") == area for p in pods.values()) != 1:
+    if len(roommates(options, device_id)) >= MOST_IN_AREA:
         raise Denied("ambiguous origin")
     return area
 

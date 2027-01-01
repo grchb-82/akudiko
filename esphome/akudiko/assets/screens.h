@@ -9,6 +9,7 @@
 #include "esphome/components/font/font.h"
 #include "alarm_schedule.h"
 #include "alarm_editor.h"
+#include "battery.h"
 #include "skin.h"
 #include "spelling.h"
 #include "twin_angles.h"
@@ -33,6 +34,7 @@ struct State {
   int hour{0}, minute{0}, second{0}, weekday{0}, day{0}, month{0};  // weekday: Monday = 0
   std::string profile;
   std::string status;              // short text in the lower right segment
+  int charge{-1};                  // percent, -1 while the device is supplied by USB
 
   int next_alarm{-1};              // minute of the day, -1 = none
   int next_slot{0}, alarm_index{0}, alarm_count{0};  // shown one of the active alarms
@@ -388,11 +390,34 @@ class Screen {
     if (plus) it_.filled_rectangle(x - thickness / 2, y - length / 2, thickness, length, label_on(color));
   }
 
+  // ---- Charge of the cell ------------------------------------------------------------
+  bool on_battery() const { return s_.charge >= 0; }
+  bool low_charge() const { return s_.charge <= akudiko_battery::low_percent; }
+  std::string charge() const { return format("%d%%", s_.charge); }
+  // Four cells and the percentage; x is the right edge.
+  void gauge(int x, int baseline, Color lit, Color unlit, Color back) {
+    constexpr int cell = 6, space = 2, height = 12;
+    text(x, baseline, font_.label, lit, TextAlign::BASELINE_RIGHT, charge(), back);
+    const int start = x - width(font_.label, charge()) - 5 - akudiko_battery::quarters * (cell + space) + space;
+    for (int i = 0; i < akudiko_battery::quarters; ++i)
+      it_.filled_rectangle(start + i * (cell + space), baseline - height, cell, height,
+                           i < akudiko_battery::lit_quarters(s_.charge) ? lit : unlit);
+  }
+  // Own segment of the frame, only while the cell supplies the device.
+  void charge_segment(const Box &box, Color usual, int x, int baseline) {
+    if (!on_battery()) return;
+    const Color color = low_charge() ? offline : usual;
+    Box{box.x, box.y - gap, box.width, box.height + gap}.draw(it_, ground);
+    box.draw(it_, color);
+    gauge(x, baseline, ground, akudiko_smooth::mix(ground, color, 0.28f), color);
+  }
+
   void home() {
     frame(standard_palette, "AKUDIKO", s_.time_valid ? format("%02d.%02d.", s_.day, s_.month) : "--.--.", s_.status);
     heading(upper(s_.profile));
     big(clock());
     draw_bar(it_, *color_, s_.time_valid ? s_.second / 6 + 1 : 0);
+    charge_segment({0, 199, 118, 41}, color_->accent, 112, 214);
     row(s_.time_valid ? weekday_name(s_.weekday) : "--",
         s_.next_alarm < 0 ? "KEIN WECKER"
                           : format("WECKER %d %02d:%02d", s_.next_slot + 1, s_.next_alarm / 60, s_.next_alarm % 60));

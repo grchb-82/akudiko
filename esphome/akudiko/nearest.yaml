@@ -1,0 +1,62 @@
+# Two AKUDIKOs in one room, loaded by firmware.yaml: the nearer one answers the wake word.
+# The integration switches the measurement on, compares both devices and tells each of them
+# whether it answers. The other one stays silent.
+
+switch:
+  # Set by the integration as long as another device in the room listens as well.
+  - platform: template
+    id: shared_room
+    name: AKUDIKO Zwei im Raum
+    icon: mdi:account-voice
+    entity_category: config
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - lambda: akudiko_nearest::loudness.listen(true);
+    on_turn_off:
+      - lambda: akudiko_nearest::loudness.listen(false);
+
+api:
+  actions:
+    - action: akudiko_nearest
+      variables:
+        here: bool
+      then:
+        - lambda: akudiko_nearest::choice.tell(here);
+
+script:
+  - id: answer_wake_word
+    mode: single
+    parameters:
+      detected_word: string
+    then:
+      - if:
+          condition:
+            and:
+              - switch.is_on: shared_room
+              - lambda: return id(ha_api).is_connected_with_state_subscription();
+          then:
+            - lambda: akudiko_nearest::choice.ask();
+            - homeassistant.event:
+                event: esphome.akudiko_wake_word
+                data:
+                  level: !lambda |-
+                    const float level = akudiko_nearest::loudness.level(akudiko_mic_level::controller.gain_db());
+                    return std::isfinite(level) ? akudiko_screens::format("%.1f", level) : std::string();
+            - wait_until:
+                condition:
+                  lambda: return akudiko_nearest::choice.decided();
+                timeout: 600ms
+          else:
+            - lambda: |-
+                akudiko_nearest::choice.ask();
+                akudiko_nearest::choice.tell(true);
+      - if:
+          condition:
+            lambda: return akudiko_nearest::choice.here();
+          then:
+            - script.execute:
+                id: start_assist_with_cue
+                detected_word: !lambda return detected_word;
+          else:
+            - logger.log: "The other AKUDIKO in this room is nearer and answers"

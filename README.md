@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.13**
-- Home Assistant custom integration: **0.7.16**
+- ESPHome desktop firmware: **0.7.17**
+- Home Assistant custom integration: **0.7.17**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -45,7 +45,7 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 
 1. **Raumfreigaben und Privatquartiere:** Alle Räume, die von AKUDIKO gesteuert werden dürfen, explizit als gemeinschaftlich oder privat klassifizieren. Alle übrigen Räume bleiben gesperrt. Markiere auch Privatquartiere, die noch keinen AKUDIKO haben.
 2. **Entitäten freigeben:** Optional können die gewünschten direkten Gerätedomänen automatisch freigegeben werden. Einzelne Entitäten lassen sich zusätzlich freigeben oder explizit sperren; Sperren haben immer Vorrang. Möglich sind Lampen, Schalter, Thermostate, Rollos, Ventilatoren, Fernseher und Musikspieler, Sensoren, Auswahllisten (Dropdowns), Zahlenwerte, Szenen und Listen. Entitäten ohne Gerät, z. B. Helfer, Template-Entitäten und virtuelle Thermostate, sind ebenfalls möglich, siehe unten. Lichtgruppen sind mit Einzelfreigabe möglich (Abschnitt 4). Andere Gruppen, Skripte, Automationen, Schlösser, Alarmanlagen, Konfigurationsentitäten und Administratoraktionen sind nicht Teil dieser API. Kontrolliere, dass ausgewählte Schalter keine raumübergreifenden Automationen auslösen.
-3. **AKUDIKO hinzufügen oder bearbeiten:** Wähle das ESPHome-Gerät „AKUDIKO Wohnzimmer“. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. Maximal ein AKUDIKO pro Raum. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
+3. **AKUDIKO hinzufügen oder bearbeiten:** Wähle das ESPHome-Gerät „AKUDIKO Wohnzimmer“. Der gewählte Raum muss mit der Gerätezuordnung in Home Assistant übereinstimmen. In einem Raum sind zwei AKUDIKOs möglich, siehe „Zwei AKUDIKOs in einem Raum“ in Abschnitt 6. Die Ankerkoordinaten zunächst deaktiviert lassen, bis sie vermessen sind.
 4. **Temperaturfühler und Thermostat** werden am AKUDIKO eingestellt: In den Geräteeinstellungen des ESPHome-AKUDIKOs „Raum Temperaturfuehler Entity-ID“ (`sensor.…`) und „Raum Thermostat Entity-ID“ (`climate.…`) eintragen und „Raumzuordnung uebernehmen“ drücken; der AKUDIKO startet neu. Beide Felder sind optional. Damit Minus/Plus am Display wirken, muss das Thermostat im selben Bereich wie der AKUDIKO liegen und unter „Entitäten freigeben“ freigegeben sein.
 
 ### Rollos, Medien, Ventilatoren, Szenen und Listen
@@ -355,10 +355,10 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.16
+### Auf 0.7.17
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
-2. **Firmware:** Aktuell ist 0.7.13. Ist sie auf einem AKUDIKO noch nicht installiert, danach installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+2. **Firmware:** Danach 0.7.17 auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
 5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
@@ -486,7 +486,20 @@ Nach „Hey Akudiko“ oder einem Tippen auf die Uhr spielt AKUDIKO den Bereitsc
 | NICHT VERSTANDEN | Es wurde keine Sprache erkannt, oder der erkannte Satz ergibt keinen Sinn |
 | SPRACHDIENST GESTÖRT | Spracherkennung, Sprachmodell, Sprachausgabe oder die Verbindung zu Home Assistant ist ausgefallen. Der Grund steht in den Protokollen von Home Assistant |
 
-Hören zwei AKUDIKOs dasselbe Aktivierungswort, antwortet nur der erste.
+Hören zwei AKUDIKOs in verschiedenen Räumen dasselbe Aktivierungswort, antwortet nur der erste.
+
+### Zwei AKUDIKOs in einem Raum
+
+Beide Geräte in Home Assistant demselben Bereich zuweisen und in den AKUDIKO-Optionen hinzufügen. „Licht an“ gilt bei beiden für diesen Raum.
+
+- **Der nähere antwortet:** Hören beide das Aktivierungswort, vergleichen sie, wie laut es war. Das Geräusch davor, z. B. ein Fernseher, und die Verstärkung des Mikrofons sind herausgerechnet. Nur einer spielt den Bereitschaftston und hört zu, der andere bleibt auf der Uhr.
+- **Fast gleich laut:** Dann antwortet der AKUDIKO, der den nächsten Beacon am stärksten empfängt, ohne Beacon der schnellere.
+- **Radio:** Spielt es auf einem der beiden, antwortet dieser, weil er es dafür stumm schaltet. „Radio aus“ und „Radio leiser“ gelten auch am anderen für das laufende Radio.
+- **Bereitschaftston:** Er kommt bei zwei Geräten etwa 0,2 Sekunden später. Hört das zweite gerade nicht zu, z. B. im Private Mode, entfällt das Warten nach spätestens zehn Sekunden.
+- **Nachsehen:** Das Sprachprotokoll nennt beide Werte in Dezibel. Der größere gewinnt ab einem Unterschied von 2 dB.
+- **Amtliche Warnungen** liest nur einer der beiden vor.
+
+Nötig ist auf beiden die Firmware ab 0.7.17. Den Schalter „AKUDIKO Zwei im Raum“ stellt die Integration selbst.
 
 ### Rückfragen
 
@@ -513,6 +526,15 @@ Jeder AKUDIKO kann einen Player aus Home Assistant nutzen, z. B. einen WLAN-Laut
 - Die Lautstärke der Antworten ist die des Players. LAUTER und LEISER auf der Seite „Radio“ ändern sie, ebenso „Radio lauter“.
 - Wer mit dem AKUDIKO spricht, macht das Radio dort leiser. Ein bis zwei Sekunden nach der Antwort ist es wieder so laut wie vorher. Das betrifft nur das Radio, das dieser AKUDIKO gestartet hat, keinen Film.
 - Nach einem Neustart von Home Assistant kennt AKUDIKO das Radio dort nicht mehr, auch wenn es noch läuft. Dann noch einmal „Radio an“ sagen.
+
+### Stimme mit Stimmung
+
+Mit der Stimme `de_DE-thorsten_emotional-medium` von Piper wählt AKUDIKO die Stimmung selbst: schläfrig, wenn der vorgelesene Schlafwert unter 50 liegt, sonst neutral.
+
+1. Piper in Home Assistant einrichten.
+2. Unter **Einstellungen → Sprachassistenten** beim Assistenten der AKUDIKOs als Text-zu-Sprache **AKUDIKO** wählen, als Sprache Deutsch und als Stimme `thorsten_emotional`.
+
+„AKUDIKO“ reicht jeden Text an Piper weiter. Gibt es mehrere Sprachausgaben, die gewünschte in den AKUDIKO-Optionen unter **Sprachassistent und Sprachmodell** wählen. Andere Stimmen funktionieren auch, dann ohne Stimmung.
 
 ### Raumklima
 
@@ -665,6 +687,8 @@ Nach oben oder unten wischen wechselt auf der Uhr zwischen vier Ansichten. Jeder
 | Volle Breite | Doppelt so hoch, eine Zeile | Weckzeit antippen |
 | Stunden über Minuten | Doppelt so hoch und breiter, am weitesten lesbar | Weckzeit antippen |
 
+**Akku:** Läuft der AKUDIKO ohne Netzteil, erscheint unten ein eigenes Feld mit vier Zellen und dem Ladestand in Prozent, in „Stunden über Minuten“ nur die Prozentzahl. Ab 20 % ist es rot. In den anderen Designs steht eine kleine Batterie beim Datum; in der Digitaluhr von Vierkreis zeigen die vier Kreise den Ladestand in Vierteln. Wann die Anzeige kommt und geht, steht unter „Akku“.
+
 Der Profilname steht nur in der Standard-Ansicht von `LCARS`. Fehlt die Verbindung zu Home Assistant, wird ein sonst blaues Feld rot, und es erscheint OFFLINE.
 
 ### Lautstärke der Sprache
@@ -719,6 +743,8 @@ Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens et
 ### Akku
 
 „Akku Ladestand“ schätzt den Ladestand aus der Spannung. Am Netzteil ist die Spannung höher, der Wert zeigt dann meist 100 %. Verlässlich ist er etwa zehn Minuten nach dem Abziehen.
+
+Das Gerät merkt nicht, ob ein Netzteil angeschlossen ist, und schließt es aus der Spannung. Die Uhr zeigt den Akku deshalb erst, wenn die Spannung unter 4,08 V gefallen ist. Beim Laden bleibt die Anzeige, bis der Akku fast voll ist, und der Wert ist etwas zu hoch.
 
 ### Aktivierungswort
 
@@ -1069,7 +1095,7 @@ Die Töne für Alarm, Warnung, Bestätigung, Anruf, Wecker, Private Mode, Night 
 
 Die Integration [NINA](https://www.home-assistant.io/integrations/nina) in Home Assistant mit dem eigenen Landkreis oder der eigenen Stadt einrichten; AKUDIKO findet sie selbst. Jede neue Warnung öffnet einmalig die Ansicht „Warnungen“ auf allen AKUDIKOs und gibt einen Ton, auch im Night Mode und bei ausgeblendeter Ansicht. Ein Tippen schließt sie. War das Display dunkel, geht es nach einer Minute ohne Berührung wieder aus. Schwere und extreme Warnungen erscheinen in Rot, mittlere in Gelb.
 
-Danach liest jeder AKUDIKO die neue Warnung einmal vor: Stufe, Art und Gültigkeit. Im Night Mode werden nur schwere und extreme vorgelesen. Auf „Was sind die aktuellen Warnungen?“, „Gibt es Warnungen?“ oder „Lies mir die Warnungen vor“ liest AKUDIKO alle gültigen vor, die schwerste zuerst, und öffnet die Ansicht. „Zeige mir die Warnungen“ öffnet nur die Ansicht.
+Danach wird die neue Warnung in jedem Raum mit AKUDIKO einmal vorgelesen: Stufe, Art und Gültigkeit. Im Night Mode werden nur schwere und extreme vorgelesen; bei zwei Geräten im Raum genügt es, wenn eines im Night Mode ist. Auf „Was sind die aktuellen Warnungen?“, „Gibt es Warnungen?“ oder „Lies mir die Warnungen vor“ liest AKUDIKO alle gültigen vor, die schwerste zuerst, und öffnet die Ansicht. „Zeige mir die Warnungen“ öffnet nur die Ansicht.
 
 In den Optionen „Amtliche Warnungen (NINA)“ lässt sich festlegen, ab welcher Warnstufe gemeldet wird. Geringere Warnungen stehen dann nur in der Ansicht und werden auf Nachfrage vorgelesen. NINA fragt alle fünf Minuten nach. Das ersetzt weder Sirene noch Warn-App: Ohne Internet, Home Assistant oder WLAN kommt nichts an.
 

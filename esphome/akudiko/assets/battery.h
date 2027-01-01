@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 
@@ -29,4 +30,38 @@ inline float percent(float volts) {
   }
   return 100.0f;
 }
+
+// Charge for the clock, which shows it only while the cell supplies the device.
+constexpr int low_percent = 20;    // from here on it is shown in red
+constexpr int quarters = 4;        // cells of the display
+inline int lit_quarters(int percent) {
+  return percent <= 0 ? 0 : std::max(1, std::min(quarters, (percent + 12) / 25));
+}
+
+class Monitor {
+ public:
+  // Called with each measurement. The middle one of three hides short drops under load.
+  void add(float volts) {
+    if (!std::isfinite(volts) || volts < no_cell) {
+      count_ = 0;
+      shown_ = -1;
+      return;
+    }
+    recent_[count_++ % 3] = volts;
+    const float middle = count_ < 3 ? volts : std::max(std::min(recent_[0], recent_[1]),
+                                                       std::min(std::max(recent_[0], recent_[1]), recent_[2]));
+    // Between both limits nothing changes, so that the display does not come and go.
+    if (middle >= powered) shown_ = -1;
+    else if (shown_ >= 0 || middle < powered - margin) shown_ = int(percent(middle));
+  }
+  // Percent, or -1 while the device is supplied by USB or nothing is known.
+  int shown() const { return shown_; }
+
+ private:
+  static constexpr float margin = 0.02f;
+  float recent_[3]{};
+  unsigned count_{0};
+  int shown_{-1};
+};
+inline Monitor monitor;
 }  // namespace akudiko_battery

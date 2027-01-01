@@ -248,9 +248,10 @@
       },
       "voice": {
         "title": "Sprachassistent",
-        "description": "Die AKUDIKO-Unterhaltung führt „Licht an“ und „Licht aus“ sofort selbst aus. Alle anderen Sätze beantwortet das hier gewählte Sprachmodell, z. B. Mistral. Danach unter Einstellungen → Sprachassistenten beim Assistenten der AKUDIKOs „AKUDIKO“ als Konversationsagent wählen. Das Sprachprotokoll schreibt erkannte Sätze, Aktionen und Ablehnungsgründe in das Protokoll von Home Assistant.",
+        "description": "Die AKUDIKO-Unterhaltung führt „Licht an“ und „Licht aus“ sofort selbst aus. Alle anderen Sätze beantwortet das hier gewählte Sprachmodell, z. B. Mistral. Danach unter Einstellungen → Sprachassistenten beim Assistenten der AKUDIKOs „AKUDIKO“ als Konversationsagent wählen. Das Sprachprotokoll schreibt erkannte Sätze, Aktionen und Ablehnungsgründe in das Protokoll von Home Assistant. Für eine Stimme mit Stimmung hier Piper wählen und beim Assistenten der AKUDIKOs unter Text-zu-Sprache „AKUDIKO“ mit der Stimme `thorsten_emotional` einstellen.",
         "data": {
           "conversation_agent": "Sprachmodell",
+          "speech_output": "Sprachausgabe mit Stimmung",
           "voice_log": "Sprachprotokoll"
         }
       },
@@ -264,7 +265,7 @@
       },
       "warnings": {
         "title": "Amtliche Warnungen",
-        "description": "Neue Warnungen der NINA-Integration öffnen einmalig die Ansicht „Warnungen“ und geben einen Ton. Warnungen mit geringerer Stufe werden ohne Ton angezeigt. Das ersetzt weder Sirene noch Warn-App.",
+        "description": "Neue Warnungen der NINA-Integration öffnen einmalig die Ansicht „Warnungen“ und geben einen Ton. Danach werden sie vorgelesen, in jedem Raum nur einmal. Warnungen mit geringerer Stufe werden ohne Ton angezeigt. Das ersetzt weder Sirene noch Warn-App.",
         "data": {
           "announce_from": "Melden ab Warnstufe"
         }
@@ -516,7 +517,7 @@
       "area_overlap": "Räume dürfen nicht gleichzeitig privat und gemeinschaftlich sein.",
       "invalid_entity": "Nicht freigebbar: {entities}. Nur Entitäten mit eindeutiger ID und unterstütztem Typ sind möglich.",
       "area": "Der ausgewählte Raum stimmt nicht mit der Gerätezuordnung überein.",
-      "duplicate_area": "Für diesen Raum ist bereits ein AKUDIKO registriert.",
+      "area_full": "Für diesen Raum sind bereits zwei AKUDIKOs registriert.",
       "coordinates": "Ungültige Koordinaten oder Kalibrierung.",
       "beacon_label": "Beacon-ID ungültig oder bereits vergeben. Erlaubt sind Kleinbuchstaben, Zahlen, Bindestrich und Unterstrich.",
       "beacon_address": "BLE-MAC ungültig oder bereits registriert (Format AA:BB:CC:DD:EE:FF).",

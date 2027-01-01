@@ -13,7 +13,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 
 from .beacons import IBEACON, IPHONE, MAX_BEACONS, identity
 from .const import (AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, ENERGY_OPTION, LIGHT_SWITCHES_OPTION, LOCATION_USERS_OPTION, OUTPUT_OPTION,
-                    READ_DOMAINS, SOURCES_OPTION, VOICE_LOG_OPTION)
+                    READ_DOMAINS, SOURCES_OPTION, SPEECH_OPTION, VOICE_LOG_OPTION)
 from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
 from .crew import CAPTAIN, FIRST_OFFICER
@@ -25,8 +25,9 @@ from .doorbell_steps import DoorbellSteps
 from .floor_plan_steps import FloorPlanSteps, decibels, share
 from .forecast import suitable
 from .meaning_steps import MeaningSteps
+from .moods import own_voices
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
-from .policy import Denied, valid_coordinates, valid_deck, valid_rectangle
+from .policy import MOST_IN_AREA, Denied, valid_coordinates, valid_deck, valid_rectangle
 from .positioning import loss_entry
 from .walls import tiles_entry
 from .management import LABEL, MAC
@@ -191,8 +192,8 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             try:
                 if area not in classified or device.area_id != area or area not in {v for v, _ in available}:
                     raise Denied("area")
-                if any(k != pod_id and p.get("area") == area for k, p in options.get("pods", {}).items()):
-                    raise Denied("duplicate_area")
+                if sum(k != pod_id and p.get("area") == area for k, p in options.get("pods", {}).items()) >= MOST_IN_AREA:
+                    raise Denied("area_full")
                 geometry = valid_coordinates(user_input["coordinates_known"], user_input["x"],
                                              user_input["y"], user_input["z"], user_input["rssi_offset"])
                 options.setdefault("pods", {})[pod_id] = {
@@ -204,7 +205,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                 }
                 return self.async_create_entry(title="", data=options)
             except Denied as err:
-                errors["base"] = str(err) if str(err) in {"area", "duplicate_area"} else "coordinates"
+                errors["base"] = str(err) if str(err) in {"area", "area_full"} else "coordinates"
         coord = existing.get("coordinates") or [0.0, 0.0, 0.0]
         area_default = existing.get("area") or device.area_id
         area_field = vol.Required("area", default=area_default) if area_default in {v for v, _ in available} else vol.Required("area")
@@ -631,13 +632,17 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             else:
                 options[AGENT_OPTION] = agent or ""
                 options[VOICE_LOG_OPTION] = user_input.get(VOICE_LOG_OPTION, False)
+                options[SPEECH_OPTION] = user_input.get(SPEECH_OPTION) or ""
                 return self.async_create_entry(title="", data=options)
         suggested = user_input if user_input is not None else {AGENT_OPTION: options.get(AGENT_OPTION) or None,
+                                                              SPEECH_OPTION: options.get(SPEECH_OPTION) or None,
                                                               VOICE_LOG_OPTION: options.get(VOICE_LOG_OPTION, False)}
         excluded = [agent for agent in (own_agent(self.hass), "conversation.home_assistant") if agent]
         return self.async_show_form(step_id="voice", errors=errors, data_schema=self.add_suggested_values_to_schema(
             vol.Schema({vol.Optional(AGENT_OPTION): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="conversation", exclude_entities=excluded)),
+                        vol.Optional(SPEECH_OPTION): selector.EntitySelector(
+                            selector.EntitySelectorConfig(domain="tts", exclude_entities=own_voices(self.hass))),
                         vol.Optional(VOICE_LOG_OPTION, default=False): bool}), suggested))
 
     async def async_step_alarm(self,user_input=None):

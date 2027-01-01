@@ -1,16 +1,7 @@
-# feat: answer children, doors, car and warnings without the language model, protect misheard codes
+# feat: charge on the clock, two devices in one room, voice with moods
 
-- Security: count every sentence after "Autorisierung erforderlich" as the code, so that no part of a misheard one reaches the log or the language model
-- Security: recognize spelling words that were written together
-- Fix: say times as "17 Uhr 32", which every voice reads correctly
-- Fix: never read words of the tools aloud, and end a question that leads nowhere
-- Fix: start a timer with "Stelle Timer auf 40 Minuten" instead of a reminder
-- Fix: read the tasks of the children in full, and answer yes-or-no questions with yes or no
-- Fix: ignore chatter in the room after a complete question or command
-- Fix: answer "Welchen Dienst hat Anna?" with the duty, understand "auf der drei" as deck 3, and do not look for trains when somebody asks for the way by car
-- Answer questions of the children about their vocabulary by subject and book, with MATHEMARCH 1.0.2 and phase6 0.1.6
-- Answer questions about doors, windows, motion and the car
-- Understand numbers as words in all fixed sentences
-- Remind other persons, also on a date, and ask for what is missing
-- Read official warnings aloud on request, and new ones once by themselves
-- Understand more misheard sentences for the briefing, calls, light and sleep
+- Show the charge on the clock while the device runs on its battery, in all designs, in red from 20 percent on
+- Allow two AKUDIKOs in one area
+- Let the nearer one of two devices in a room answer the wake word; the other one stays silent
+- Read new official warnings aloud once in every room
+- Add the speech output "AKUDIKO", which chooses the mood of the Piper voice "thorsten_emotional": sleepy after a bad night, otherwise neutral

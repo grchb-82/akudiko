@@ -20,13 +20,14 @@ from .doorbell_patterns import store as doorbell_store
 from .floor_plan import fill
 from .messages import store as message_store
 from .movement import store as movement_store
+from .nearest import EVENT as WAKE_WORD_EVENT
 from .personal_reminders import store as reminder_store
 from .policy import Denied
 from .positioning import FLOOR_LOSS_RANGE
 from .walls import MAX_WALLS
 
 
-PLATFORMS = [Platform.CONVERSATION, Platform.DEVICE_TRACKER, Platform.UPDATE]
+PLATFORMS = [Platform.CONVERSATION, Platform.DEVICE_TRACKER, Platform.TTS, Platform.UPDATE]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -36,6 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(llm.async_register_api(hass, DodenaAPI(hass, coordinator)))
     entry.async_on_unload(hass.bus.async_listen(EVENT_STATE_CHANGED, coordinator.state_changed))
     entry.async_on_unload(hass.bus.async_listen(EVENT_CALL_SERVICE, management.radio.service_called))
+    entry.async_on_unload(hass.bus.async_listen(WAKE_WORD_EVENT, management.nearest.heard))
     entry.async_on_unload(async_track_time_interval(hass,management.update_summaries,timedelta(seconds=10)))
     management.start_bluetooth()
     entry.async_on_unload(management.clear)

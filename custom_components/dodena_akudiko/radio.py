@@ -21,7 +21,7 @@ from .const import CONFIRMED, RADIO_CHOICE_NAME, RADIO_NAME, RADIO_OPTION, RADIO
 from .dodena.values import plain
 from .location import clean
 from .output import PLAYING
-from .policy import Denied
+from .policy import Denied, roommates
 from .radio_courtesy import Courtesy
 from .radio_relay import close, needs_relay, relay
 from .radio_sentences import RadioOrder, key, meant, radio_order
@@ -484,6 +484,8 @@ class Radio:
         if not self.offered(pod):
             return None
         on = pod in self.on or self.playing(pod)
+        if not on and (other := next((other for other in roommates(self.c.options, pod) if self.playing(other)), None)):
+            pod, on = other, True                       # the second device of the room plays it
         order = radio_order(text, on)
         if order.operation != "station":
             # "Radio" can also be a plug or another player that is released in this room.

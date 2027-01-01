@@ -66,6 +66,7 @@ class ClockScreen : public Screen {
     if (s_.alarm_count > 1) segment_labels(format("%d/%d", s_.alarm_index + 1, s_.alarm_count).c_str(), "");
     text(58, 146, digits_.angle, color_->value, TextAlign::BASELINE_LEFT, clock());
     seconds({58, 153, 160, 6}, 20, false);
+    if (on_battery()) gauge(116, 211, low_charge() ? offline : color_->label, color_->bar_off, ground);
     if (!alarm()) return;
     akudiko_smooth::disc(it_, 62, 175, 3, color_->label, ground);
     text(70, 182, font_.value, color_->label, TextAlign::BASELINE_LEFT, alarm_name());
@@ -97,6 +98,7 @@ class ClockScreen : public Screen {
       text(right, 187, font_.title, color_->detail, TextAlign::BASELINE_RIGHT, next_time());
     }
     label(126, 215, font_.label, TextAlign::BASELINE_LEFT, s_.status, color_->primary);
+    charge_segment({0, 201, 112, 39}, color_->accent, 106, 215);
   }
 
   // The time takes the whole width.
@@ -118,17 +120,19 @@ class ClockScreen : public Screen {
     text(start + colon, baseline, digits_.wide, color_->value, TextAlign::BASELINE_LEFT, minutes());
     seconds({22, 176, 196, 10}, 10, false);
 
+    const int line = on_battery() ? 211 : 214;     // the charge needs the space below
     if (alarm()) {
       const Box &time = alarm_field(int(ClockView::wide));
       field({0, 190, 132, 50}, color_->secondary);
       field(time, color_->accent);
-      label(126, 214, font_.value, TextAlign::BASELINE_RIGHT, s_.status == ready ? alarm_name() : s_.status,
+      label(126, line, font_.value, TextAlign::BASELINE_RIGHT, s_.status == ready ? alarm_name() : s_.status,
             color_->secondary);
-      label(142, 214, font_.value, TextAlign::BASELINE_LEFT, next_time(), color_->accent);
+      label(142, line, font_.value, TextAlign::BASELINE_LEFT, next_time(), color_->accent);
     } else {
       field({0, 190, size, 50}, color_->secondary);
-      label(size / 2, 214, font_.value, TextAlign::BASELINE_CENTER, s_.status, color_->secondary);
+      label(size / 2, line, font_.value, TextAlign::BASELINE_CENTER, s_.status, color_->secondary);
     }
+    charge_segment({0, 219, size, 21}, color_->primary, 150, 233);
   }
 
   // Hours above minutes between two columns.
@@ -140,6 +144,11 @@ class ClockScreen : public Screen {
     field({0, 166, column, 74}, color_->secondary);
     label(column - 6, 101, font_.label, TextAlign::BASELINE_RIGHT, weekday(), connection_);
     label(column - 6, 147, font_.label, TextAlign::BASELINE_RIGHT, date(), color_->highlight);
+    if (on_battery()) {
+      const Color color = low_charge() ? offline : color_->secondary;
+      field({0, 166, column, 74}, color);
+      label(column - 4, 184, font_.label, TextAlign::BASELINE_RIGHT, charge(), color);
+    }
 
     text(size / 2, 114, digits_.stacked, color_->value, TextAlign::BASELINE_CENTER, hours());
     text(size / 2, 214, digits_.stacked, clock_minutes, TextAlign::BASELINE_CENTER, minutes());

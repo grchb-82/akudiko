@@ -248,9 +248,10 @@
       },
       "voice": {
         "title": "Voice assistant",
-        "description": "The AKUDIKO conversation switches lights on and off at once. All other sentences are answered by the language model selected here, e.g. Mistral. Afterwards select “AKUDIKO” as conversation agent of the assistant used by the AKUDIKOs under Settings → Voice assistants. The voice log writes recognised sentences, actions and reasons for rejections to the Home Assistant log.",
+        "description": "The AKUDIKO conversation switches lights on and off at once. All other sentences are answered by the language model selected here, e.g. Mistral. Afterwards select “AKUDIKO” as conversation agent of the assistant used by the AKUDIKOs under Settings → Voice assistants. The voice log writes recognised sentences, actions and reasons for rejections to the Home Assistant log. For a voice with moods select Piper here, and choose “AKUDIKO” with the voice `thorsten_emotional` as text-to-speech of the assistant of the AKUDIKOs.",
         "data": {
           "conversation_agent": "Language model",
+          "speech_output": "Speech output with moods",
           "voice_log": "Voice log"
         }
       },
@@ -264,7 +265,7 @@
       },
       "warnings": {
         "title": "Official warnings",
-        "description": "New warnings of the NINA integration open the warnings page once and play a tone. Warnings of a lower severity are shown without a tone. This does not replace sirens or a warning app.",
+        "description": "New warnings of the NINA integration open the warnings page once and play a tone. Then they are read aloud, once in each room. Warnings of a lower severity are shown without a tone. This does not replace sirens or a warning app.",
         "data": {
           "announce_from": "Announce from severity"
         }
@@ -516,7 +517,7 @@
       "area_overlap": "Areas cannot be both private and shared.",
       "invalid_entity": "Cannot be released: {entities}. Only entities with a unique ID and a supported type are possible.",
       "area": "Selected area does not match the device assignment.",
-      "duplicate_area": "An AKUDIKO is already registered for this area.",
+      "area_full": "Two AKUDIKOs are already registered for this area.",
       "coordinates": "Invalid coordinates or calibration.",
       "beacon_label": "Beacon ID is invalid or already in use. Lower-case letters, digits, hyphen and underscore are allowed.",
       "beacon_address": "BLE MAC is invalid or already registered (format AA:BB:CC:DD:EE:FF).",

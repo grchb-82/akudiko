@@ -56,6 +56,18 @@ class PlainScreen : public Screen {
     return s_.climate_ready && std::isfinite(s_.actual) ? decimal(s_.actual) + "°" : "";
   }
   void head(int y) { middle(y, font_.label, attention() ? signal_color : color_->detail, attention() ? s_.status : date()); }
+  Color charge_colour() const { return low_charge() ? signal_color : color_->detail; }
+  // A small cell with its level, and the percentage.
+  void cell(int x, int baseline) {
+    constexpr int length = 20, height = 10;
+    const Color color = charge_colour();
+    const int start = x - (length + 8 + width(font_.label, charge())) / 2, top = baseline - height;
+    akudiko_smooth::box(it_, start, top, length, height, 3, color, ground);
+    akudiko_smooth::box(it_, start + 1, top + 1, length - 2, height - 2, 2, ground, color);
+    it_.filled_rectangle(start + length + 1, top + 3, 2, height - 6, color);
+    it_.filled_rectangle(start + 3, top + 3, std::max(1, (length - 6) * s_.charge / 100), height - 6, color);
+    text(start + length + 8, baseline, font_.label, color, TextAlign::BASELINE_LEFT, charge());
+  }
   void next_alarm(int y) {
     if (s_.next_alarm < 0) return;
     plain_alarm_field = {centre - 50, y - 24, 100, 40};
@@ -90,6 +102,7 @@ class PlainScreen : public Screen {
     for (int i = 0; i < 4; ++i) if (i != best && space[i] > space[second] + 1) second = i;
     const std::string warmth = temperature();
     lines(best, attention() ? s_.status : date(), warmth, attention());
+    if (on_battery()) cell(place(best).x, place(best).y + (warmth.empty() ? 24 : 33));
     if (s_.next_alarm < 0) return;
     const Point at = place(second);
     plain_alarm_field = {at.x - 40, at.y - 25, 80, 50};
@@ -113,6 +126,7 @@ class PlainScreen : public Screen {
   // Readable from a distance.
   void large(Font *digits) {
     head(56);
+    if (on_battery()) cell(centre, 35);
     middle(143, digits, color_->value, Screen::clock());
     constexpr int dots = 10, step = 16;
     for (int i = 0; i < dots; ++i) {

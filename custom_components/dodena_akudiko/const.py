@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.16"  # as in manifest.json
+VERSION = "0.7.17"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -47,6 +47,7 @@ UNCLEAR = "AKUDIKO_UNCLEAR"                 # only from the language model, neve
 CONFIRMED = "AKUDIKO_OK"
 ELSEWHERE = "AKUDIKO_ELSEWHERE"             # another player gives the answer, see output.py
 AGENT_OPTION = "conversation_agent"
+SPEECH_OPTION = "speech_output"             # engine behind the own voice, see tts.py
 VOICE_LOG_OPTION = "voice_log"
 ANNOUNCE_OPTION = "announce_from"
 LOCATION_USERS_OPTION = "location_users"
@@ -64,6 +65,9 @@ MAX_EVENT_AGE = 5
 IP_NAME = "AKUDIKO IP Adresse"
 CALL_ACTION = "akudiko_call"
 RINGING_ACTION = "akudiko_ringing"
+NEAREST_ACTION = "akudiko_nearest"
+TOGETHER_NAME = "AKUDIKO Zwei im Raum"      # another device in the room listens as well, see nearest.py
+WAKE_SWITCH_NAME = "Computer Aktivierungswort"
 TRANSFER_ACTION = "akudiko_transfer"
 TRAINING_NAME = "AKUDIKO Anlernen"
 MODEL_NAME = "AKUDIKO Aktivierungswort Modell"

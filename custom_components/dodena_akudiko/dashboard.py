@@ -75,6 +75,12 @@ class Overview:
         options = self.c.options
         result = [self.device(device_id, config, True) for device_id, config in options.get("pods", {}).items()]
         result += [self.device(device_id, config, False) for device_id, config in options.get("anchors", {}).items()]
+        known = set()
+        for device in result:
+            # The second device of a room, as in the list of the anchors.
+            if device["akudiko"] and device["name"] in known:
+                device["name"] += " 2"
+            known.add(device["name"])
         newest = max((number(d["version"]) for d in result if d["akudiko"]), default=())
         for device in result:
             device["update"] = bool(device["akudiko"] and number(device["version"]) and number(device["version"]) < newest)

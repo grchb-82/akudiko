@@ -82,7 +82,8 @@ class Calls:
             return person, self.pod_next_to(self.persons()[person])
         wanted = name.strip().casefold()
         areas = ar.async_get(self.c.hass)
-        for pod in sorted(self.c.options.get("pods", {})):
+        # Of two devices in a room one that can be reached rings.
+        for pod in sorted(self.c.options.get("pods", {}), key=lambda pod: (self.address(pod) is None, pod)):
             area = areas.async_get_area(self.c.options["pods"][pod].get("area", ""))
             if area and area.name.strip().casefold() == wanted:
                 return area.name, pod
