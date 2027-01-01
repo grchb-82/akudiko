@@ -1,20 +1,17 @@
-# DODENA AKUDIKO 0.7.14
+# DODENA AKUDIKO 0.7.15
 
 ## Fixed
-- **Internal keys read aloud.** When a booking was to be confirmed, AKUDIKO read a long key such as `dhi:…` instead of the storage location. Such keys are never spoken any more. With DODENA Home Inventory 0.1.17 the name of the location is told, and it can also be named by voice.
-- **"AKUDIKO_DENIKO".** The language model sometimes misspells one of the internal markers. AKUDIKO now recognizes what was meant instead of reading it aloud.
-- **Color temperature.** "Licht an, 3000 Kelvin, 100 Prozent" sets exactly 3000 kelvin. Before, a similar white was chosen and confirmed as done.
-- **Briefing for somebody else.** "Briefing für Lukas" tells about the day of this person: cancelled lessons, appointments, study time, open tasks, vocabulary and exams. Only those who are informed about the person in the briefing options can hear it.
-- **Opening pages.** "Zeige mir das Radio", "Öffne den Kalender" and the same for all other pages work at once, without a further question.
-- **Shopping list.** AKUDIKO no longer offers to put something on a list if none is released.
-- **"Spielmaschine"** is understood as "Spülmaschine", for example in "Wer hat Spielmaschinendienst?".
+- **Heating presets.** "Schlafmodus" and "Nachtmodus" are understood as the preset "Schlaf". Before, the language model could choose "Abwesend" instead, and this was confirmed. Now only a preset that was named is set; if the thermostat does not offer it, AKUDIKO says so.
+- **More sentences for the heating.** "Heizung an, Schlafmodus", "Voreinstellung Schlaf" and "Thermostat, Modus Schlaf" work at once, without the language model.
+- **Radio with a volume.** "Radio an, 15 Prozent" starts the radio and sets its volume, also with a number in words. Before, the previous station could start at the old volume.
+- **Questions.** A question is no longer answered with the confirmation tone alone. If there is no answer, AKUDIKO says so.
+- **Daily briefing.** The misheard "Tag is briefing" starts the briefing as well.
 
 ## New
-- **Similar articles.** If no article in Home Inventory has the wanted name, AKUDIKO names the most similar one, for example "Klarspieler finde ich nicht. Meinst du Klarspüler?". Nothing is booked before a clear "Ja". This needs DODENA Home Inventory 0.1.17.
-- **Installed version.** "Welche Version ist installiert?" is answered with the versions of firmware and integration, and the page "Über" opens.
-- **Automations and beacons.** The README shows how to find out whether somebody is at home. The state of a person with a beacon is the room, so a comparison with `home` takes this person for absent.
+- **Temperature.** "Welche Temperatur?" and "Wie warm ist es in der Küche?" are answered at once, with the sensor set at the device, the thermostat or the only temperature sensor of the room.
+- **Can it be reached?** "Ist die Stehlampe erreichbar?" and "Welche Geräte sind nicht erreichbar?" are answered for all released devices, also for a kind of device or a room.
+- **Misheard names.** If the name of a device was misheard, AKUDIKO takes the released one that sounds most alike. A smaller resemblance is enough in the own room and for names that exist once in the house. Questions are answered with the right name; before switching, AKUDIKO asks "Meinst du …?" and waits for a "Ja".
 
 ## Upgrade notes
 1. Update the integration and restart Home Assistant.
-2. Update DODENA Home Inventory to 0.1.17 for misheard and similar articles and for the names of the storage locations.
-3. This release only concerns the integration. The current firmware is 0.7.13.
+2. This release only concerns the integration. The current firmware is 0.7.13.

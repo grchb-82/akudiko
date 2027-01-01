@@ -74,6 +74,7 @@ HINTS = {
     "unknown option": "Read the possible options with akudiko_read and choose the one that is meant, or ask.",
     "unsupported operation": "This operation does not fit the device; see the description of the tool.",
     "unexpected tool arguments": "Use only the argument that belongs to the operation.",
+    "preset not named": "The user did not name this preset. Ask which one is meant.",
     "value missing": "A value is missing. Ask the user for it if he did not name one.",
     "invalid number": "The value has to be a number.",
     "number outside limits": "The value is outside of the limits of the device; see akudiko_read, or say so.",
@@ -169,6 +170,9 @@ class ListTool(PodTool):
                 data["other_rooms"] = others
             if hint := self.coordinator.management.scope.hint(llm_context.device_id):
                 data["note"] = hint
+            if name := self.coordinator.management.heard_names.hint(llm_context.device_id):
+                data["perhaps_misheard"] = (f"Something in the sentence sounds like {name!r}. Answer a question about it with this name; "
+                                            f"before switching it ask exactly: Meinst du {name}?")
             return llm.ToolResult(data=data)
         except Denied as err:
             return await self.rejected(llm_context, err)

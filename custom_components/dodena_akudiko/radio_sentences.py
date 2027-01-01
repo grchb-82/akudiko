@@ -10,6 +10,9 @@ from .places import most_alike
 from .sentences import words
 
 NUMBERS = {word: str(number) for number, word in enumerate(("null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"))}
+TENS = {word: str(number) for number, word in zip(range(10, 101, 5), (
+    "zehn", "fünfzehn", "zwanzig", "fünfundzwanzig", "dreissig", "fünfunddreissig", "vierzig", "fünfundvierzig", "fünfzig", "fünfundfünfzig",
+    "sechzig", "fünfundsechzig", "siebzig", "fünfundsiebzig", "achtzig", "fünfundachtzig", "neunzig", "fünfundneunzig", "hundert"))}
 RADIO = r"(?:(?:das|dein) )?(?:web|internet)?radio"
 SWITCH = r"(?:(?:mache?|schalte?|stelle?|drehe?) )?"
 DONE = r"(?: ?(?:machen|schalten|stellen))?"
@@ -31,7 +34,12 @@ SENTENCES = {operation: tuple(re.compile(pattern) for pattern in patterns) for o
 # Only while the radio of this device is on
 ENOUGH = re.compile(r"(?:stopp?|aus|ausmachen|ausschalten|ruhe|(?:mache?|schalte?) (?:es|das|sie|die musik) aus|(?:die )?musik (?:aus|stopp?|ausmachen))")
 OWN_VOICE = re.compile(r"\b(?:stimme|sprache|ansagen?|dich|sprich|sprechen|rede|reden|du)\b")
-LEVEL = re.compile(rf"{SWITCH}{RADIO} (?:auf )?(?P<percent>\d{{1,3}})(?: prozent)?{DONE}")
+PERCENT = rf"(?P<percent>\d{{1,3}}|{'|'.join(TENS)})(?: prozent)?(?: lautstärke)?"
+LEVEL = re.compile(rf"{SWITCH}{RADIO} (?:auf )?{PERCENT}{DONE}")
+# "Radio an, 15 Prozent"
+ON_AT_LEVEL = tuple(re.compile(pattern) for pattern in (
+    rf"{SWITCH}{RADIO} (?:an|ein){DONE} (?:(?:und|mit|auf|bei) )*(?:lautstärke )?(?:auf )?{PERCENT}",
+    rf"(?:spiele?|starte?) {RADIO} (?:(?:mit|auf|bei) )?(?:lautstärke )?{PERCENT}"))
 LOUDER = re.compile(rf"{SWITCH}{RADIO} (?:(?:etwas|ein bisschen|ein wenig|viel|noch) )*(?P<change>lauter|leiser){DONE}")
 NAMED = tuple(re.compile(pattern) for pattern in (
     r"(?:spiele?|starte?|nimm) (?P<name>.+?)(?: ab)?",
@@ -46,7 +54,7 @@ class RadioOrder:
     operation: str
     names: tuple[str, ...] = ()        # possible names of a station
     whole: str = ""                    # sentence that is perhaps nothing but a name
-    value: int | None = None           # percent, or the direction 1 and -1
+    value: int | None = None           # percent, also for "play", or the direction 1 and -1
 
 
 def parts(name: str) -> list[str]:
@@ -65,8 +73,10 @@ def radio_order(text: str, on: bool) -> RadioOrder:
     for operation, patterns in SENTENCES.items():
         if any(pattern.fullmatch(sentence) for pattern in patterns):
             return RadioOrder(operation)
-    if (match := LEVEL.fullmatch(sentence)) and int(match["percent"]) <= 100:
-        return RadioOrder("set volume", value=int(match["percent"]))
+    for operation, patterns in (("set volume", (LEVEL,)), ("play", ON_AT_LEVEL)):
+        match = next((found for pattern in patterns if (found := pattern.fullmatch(sentence))), None)
+        if match and (percent := int(TENS.get(match["percent"], match["percent"]))) <= 100:
+            return RadioOrder(operation, value=percent)
     if match := LOUDER.fullmatch(sentence):
         return RadioOrder("change volume", value=1 if match["change"] == "lauter" else -1)
     if on and ENOUGH.fullmatch(sentence):

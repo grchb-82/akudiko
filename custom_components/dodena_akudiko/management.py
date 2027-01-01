@@ -26,6 +26,7 @@ from .forecast import WeatherReport
 from .family_calendar import FamilyCalendar
 from .filter_comparison import FilterComparison
 from .greeting import Greeting
+from .heard_names import HeardNames
 from .history import History
 from .learning import LearningPlan
 from .lists import Lists
@@ -46,8 +47,10 @@ from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
 from .radio import Radio
+from .reachability import Reachability
 from .recent_actions import RecentActions
 from .reminders import Reminders
+from .room_temperature import RoomTemperature
 from .school import School
 from .scope import Scope
 from .thermostat import Thermostats
@@ -94,6 +97,9 @@ class Management:
         self.named_helpers = NamedHelpers(self)
         self.named_lamps = NamedLamps(self)
         self.named_sensors = NamedSensors(self)
+        self.heard_names = HeardNames(self)
+        self.reachability = Reachability(self)
+        self.room_temperature = RoomTemperature(self)
         self.recent = RecentActions(self)
         self.own_volume = OwnVolume(self)
         self.dodena = Dodena(self)

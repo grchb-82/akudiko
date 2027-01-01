@@ -32,6 +32,14 @@ SETTING = (*patterns((*DEVICES, FRONT, *WARMTHS), rf"{TO} {NUMBER}{UNIT}{END}"),
 SHORT_SETTING = patterns((*DEVICES, FRONT), rf"{TO} {NUMBER}{END}")
 SWITCH = (*patterns((*DEVICES, FRONT), STATE),
           *patterns((HEATING, rf"(?:das|die|den) {HEATING}"), rf"(?P<state>an|ein|aus|raus|ab) {IN} (?P<room>.+)"))
+IN_MODE = r"(?:(?:in den|in|im|mit|auf|of|off) )?"
+MODE = r"(?:(?:den|die|das) )?(?:modus|voreinstellung|betriebsart)"
+# "Heizung an, Schlafmodus"
+ON_WITH_PRESET = patterns((*DEVICES, FRONT), rf"(?:an|ein) {IN_MODE}(?P<preset>.+?)")
+# "Thermostat, Modus Schlaf", "Heizung im Bad in den Nachtmodus", "Voreinstellung Schlaf"
+NAMED_PRESET = (*patterns((*DEVICES, FRONT), rf"{IN_MODE}{MODE} (?P<preset>.+?){END}",
+                          rf"{IN_MODE}(?P<preset>[\w-]+modus){END}"),
+                re.compile(rf"{VERB}(?:(?:die|eine) )?voreinstellung (?:{IN} (?P<room>.+?) )?(?:{TO} )?(?P<preset>.+?){END}"))
 PRESET = patterns((*DEVICES, FRONT), rf"{TO} (?P<preset>.+?){END}")
 
 
@@ -78,7 +86,10 @@ def room_names(spoken: str) -> list[str]:
 
 
 def thermostat_command(text: str) -> tuple[str, object, str | None] | None:
-    """Operation, value and named room; an unknown room or preset is left to the caller."""
+    """Operation, value and named room; an unknown room or preset is left to the caller.
+
+    "turn_on" with a value means that this preset is chosen as well.
+    """
     sentence = " ".join(word for word in POLITE.sub("", words(text)).split() if word not in FILLERS)
 
     def match(choices):
@@ -89,6 +100,8 @@ def thermostat_command(text: str) -> tuple[str, object, str | None] | None:
         return ("set_temperature", degrees, room) if degrees >= MIN_SPOKEN or " grad" in sentence else None
     if found := match(SWITCH):
         return "turn_on" if found["state"] in {"an", "ein"} else "turn_off", None, found.groupdict().get("room")
-    if found := match(PRESET):
+    if found := match(ON_WITH_PRESET):
+        return "turn_on", found["preset"], found.groupdict().get("room")
+    if found := match(NAMED_PRESET) or match(PRESET):
         return "set_preset_mode", found["preset"], found.groupdict().get("room")
     return None

@@ -1,7 +1,8 @@
 """Sentences that ask for the briefing of the day."""
 import re
 
-NAME = (r"(?:tages[ -]?brief\w*|(?:daily|dailey|deli|täglich\w*)[ -]?brief\w*|(?:morgen[ -]?)?briefing|tages(?:überblick|übersicht|zusammenfassung)"
+# "Tag is briefing" is a misheard "Tagesbriefing".
+NAME = (r"(?:tag(?:es| es| is| ist)?[ -]?brief\w*|(?:daily|dailey|deli|täglich\w*)[ -]?brief\w*|(?:morgen[ -]?)?briefing|tages(?:überblick|übersicht|zusammenfassung)"
         r"|lagebericht)")
 TODAY = r"(?: (?:für |von )?heute)?"
 # "Briefing für Lukas"; a day is no person

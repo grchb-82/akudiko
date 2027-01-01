@@ -1,11 +1,10 @@
-# fix: ask for similar articles, never read internal keys aloud
+# fix: set only the named heating preset, understand misheard device names
 
-- Fix: leave out internal keys such as those of storage locations, and treat misspelled markers of the language model as what they mean
-- Fix: set a color temperature that is named in kelvin instead of the nearest white
-- Fix: answer "Briefing für Lukas" with the day of this person instead of asking SOMA
-- Fix: open a page that is named, for example "Zeige mir das Radio", without the language model
-- Fix: offer the shopping list only if one is released
-- Fix: understand "Spielmaschine" as "Spülmaschine"
-- Ask "Meinst du …?" if no article has the wanted name, with Home Inventory 0.1.17
-- Say which version is installed
-- Describe how automations recognize whether somebody with a beacon is at home
+- Fix: understand "Schlafmodus" and "Nachtmodus", and never set another preset than the one that was named
+- Fix: carry out "Heizung an, Schlafmodus", "Voreinstellung Schlaf" and "Thermostat, Modus Schlaf" without the language model
+- Fix: start the radio at the named volume with "Radio an, 15 Prozent", and reject operations that the language model invents
+- Fix: never answer a question with the confirmation tone alone
+- Fix: understand "Tag is briefing" as "Tagesbriefing"
+- Answer "Welche Temperatur?" for the room without the language model
+- Answer whether a device can be reached, and which devices cannot
+- Recognize misheard device names, more generously in the own room and for names that exist once; ask before switching

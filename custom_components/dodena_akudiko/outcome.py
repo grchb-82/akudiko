@@ -50,10 +50,10 @@ class Outcomes:
             steps.done = True
 
     def unknown(self, pod: str | None, speech: str | None) -> bool:
-        """Whether the model has found nothing, without a refusal by the rules."""
+        """Whether the model has found nothing for a question, without a refusal by the rules."""
         steps = self.open.get(pod)
         return (steps is not None and not steps.refused and not steps.done
-                and ((speech or "").strip() == NO_DATA or marker_of(speech) == DENIED))
+                and ((speech or "").strip() == NO_DATA or marker_of(speech) in (DENIED, CONFIRMED)))
 
     def end(self, pod: str | None, speech: str | None, question: bool = False) -> tuple[str | None, str]:
         """Answer for the device and the reason of a refusal.
@@ -64,7 +64,8 @@ class Outcomes:
         """
         steps = self.open.pop(pod, Steps())
         marker = marker_of(speech)
-        if marker == CONFIRMED and steps.failed and not steps.done:
+        # A tone is no answer to a question, unless something was carried out.
+        if marker == CONFIRMED and (steps.failed or question) and not steps.done:
             marker = DENIED
         if not question and not steps.done and (speech or "").strip() == NO_DATA:
             marker = UNCLEAR

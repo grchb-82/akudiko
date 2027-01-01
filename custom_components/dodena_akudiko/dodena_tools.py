@@ -52,8 +52,8 @@ class ThermostatTool(AnswerTool):
     name = "akudiko_thermostat"
     description = (
         "Thermostat of the room of the user, or of another room if the user named one: set_temperature with value in "
-        "Celsius, set_preset_mode with the preset as the user said it (for example Eco, Komfort, Abwesend), turn_on, "
-        "turn_off, or status to read temperature, setpoint and presets. turn_on and turn_off also work for a heater on "
+        "Celsius, set_preset_mode with the preset in exactly the words of the user (for example Schlaf, Eco, Komfort), never another one, "
+        "turn_on, turn_off, or status to read temperature, setpoint and presets. turn_on and turn_off also work for a heater on "
         "a plug in a room without a thermostat. Omit room if the user named none."
     )
     parameters = vol.Schema({

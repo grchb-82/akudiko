@@ -34,6 +34,7 @@ from .policy import Denied
 from .recent_actions import recent_question
 from .refusal import NEEDS_UPDATE, NO_DATA, NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
 from .reminder_sentences import Order, reminder_order
+from .room_temperature import temperature_question
 from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, is_question, light_command,
                         nearly_red_alert, page_command, ringing_command, shows_nothing, well_heard)
 from .thermostat import known_preset
@@ -267,6 +268,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return SHOW_WHAT
             if page := page_command(user_input.text):
                 return await self.show_page(pod, page)
+            if (reply := self.coordinator.management.reachability.answer(pod, user_input.text)) is not None:
+                return reply
             # Several rooms at once, or the room of the sentence before
             areas, text = self.reach(pod, user_input.text)
             if command := light_command(text):
@@ -292,6 +295,9 @@ class AkudikoAgent(conversation.ConversationEntity):
             if (command := thermostat_command(user_input.text)) and (
                     reply := await self.set_thermostat(pod, *command, user_input.context)) is not None:
                 return reply
+            if (asked := temperature_question(user_input.text)) and (asked[0] is None or self.is_room(asked[0])) and (
+                    reply := self.coordinator.management.room_temperature.answer(pod, asked[0])) is not None:
+                return reply
             if order := reminder_order(user_input.text, dt_util.now()):
                 return await self.remind(pod, order)
             if command := alarm_command(user_input.text):
@@ -315,6 +321,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return reply
             if question := calendar_question(user_input.text, dt_util.now().date()):
                 return await self.coordinator.management.calendar.answer(pod, question)
+            if (reply := self.coordinator.management.heard_names.answer(pod, user_input.text)) is not None:
+                return reply
             if self.coordinator.management.talk.ended(pod, user_input.text):
                 return self.done(pod)
             if nearly_red_alert(user_input.text):
@@ -330,7 +338,7 @@ class AkudikoAgent(conversation.ConversationEntity):
     def confirmations(self) -> tuple:
         """Everything that is carried out only after a spoken yes."""
         management = self.coordinator.management
-        return management.dodena.inventory, management.calendar, management.alert_question, management.meanings
+        return management.dodena.inventory, management.calendar, management.alert_question, management.meanings, management.heard_names
 
     async def confirm_question(self, pod: str, text: str) -> str | None:
         """Yes carries out what was asked last. Every other sentence cancels it and is answered as usual."""
@@ -435,9 +443,11 @@ class AkudikoAgent(conversation.ConversationEntity):
             room = next((name for name in room_names(room) if self.is_room(name)), None)
             if room is None:
                 return None
-        if operation == "set_preset_mode" and not known_preset(str(value)):
+        if (operation == "set_preset_mode" or operation == "turn_on" and value) and not known_preset(str(value)):
             return None
-        reply = await self.coordinator.management.thermostats.control(pod, operation, value, room, context)
+        thermostats = self.coordinator.management.thermostats
+        reply = (await thermostats.start(pod, str(value), room, context) if operation == "turn_on" and value else
+                 await thermostats.control(pod, operation, value, room, context))
         return self.done(pod) if reply == CONFIRMED else reply
 
     async def remind(self, pod: str, order: Order) -> str:

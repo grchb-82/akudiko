@@ -200,6 +200,11 @@ class Scope:
         """Words in the name and the aliases of an entity."""
         return name_words(" ".join(self.titles(entity)))
 
+    def sentence(self, pod: str) -> str | None:
+        """What the language model works on, together with the question before; None without a request."""
+        request = self.requests.get(pod)
+        return request.sentence if request else None
+
     def titles(self, entity) -> list[str]:
         """Name of an entity and its aliases."""
         state = self.c.hass.states.get(entity.entity_id)

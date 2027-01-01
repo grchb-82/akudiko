@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.7.13**
-- Home Assistant custom integration: **0.7.14**
+- Home Assistant custom integration: **0.7.15**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -224,11 +224,14 @@ Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Die 
 |---|---|
 | „Stelle das Thermostat auf 21 Grad“, „Heizung auf 21,5 Grad“ | Stellt den Sollwert |
 | „Thermostat auf Eco“, „Heizung auf Komfort“ | Wählt eine Voreinstellung, die das Thermostat anbietet |
+| „Thermostat, Modus Schlaf“, „Voreinstellung Schlaf“, „Heizung auf Schlafmodus“ | Dasselbe; „Schlafmodus“, „Nachtmodus“ und „Schlaf“ meinen dieselbe Voreinstellung |
+| „Heizung an, Schlafmodus“ | Schaltet ein und wählt die Voreinstellung |
+| „Welche Temperatur?“, „Wie warm ist es in der Küche?“ | Sagt die Temperatur des Raums: vom eingetragenen Temperaturfühler, sonst vom Thermostat oder vom einzigen Temperatursensor |
 | „Thermostat aus“, „Schalte die Heizung ein“ | Schaltet das Thermostat |
 | „Heizung im Büro auf 20 Grad“, „Heizung Büro aus“, „Büroheizung an“ | Dasselbe für einen genannten Raum |
 | „Mir ist kalt“, „Es ist zu warm“, „Heizung zwei Grad höher“ | Ändert den Sollwert um ein Grad oder den genannten Wert und sagt den neuen an |
 
-Diese Sätze führt der Gesprächsagent „AKUDIKO“ selbst aus, andere Formulierungen versteht das Sprachmodell. Gemeint ist das am AKUDIKO eingetragene Thermostat, sonst das einzige freigegebene des Raums. Geht etwas nicht, zeigt AKUDIKO ABGELEHNT mit dem Grund (Abschnitt 6).
+Diese Sätze führt der Gesprächsagent „AKUDIKO“ selbst aus, andere Formulierungen versteht das Sprachmodell. Gesetzt wird nur eine Voreinstellung, die auch genannt wurde; bietet das Thermostat sie nicht an, sagt AKUDIKO das. Gemeint ist das am AKUDIKO eingetragene Thermostat, sonst das einzige freigegebene des Raums. Geht etwas nicht, zeigt AKUDIKO ABGELEHNT mit dem Grund (Abschnitt 6).
 
 Hat ein Raum kein Thermostat, schalten „Heizung an“ und „Heizung aus“ die freigegebene Steckdose, die nach einer Heizung benannt ist, z. B. „Steckdose Heizung“ oder „Heizlüfter“. Gibt es mehrere, nennt AKUDIKO ihre Namen. **Achtung:** Ein Heizgerät an der Steckdose läuft auch dann an, wenn niemand im Raum ist. Nur Geräte freigeben, die dafür geeignet sind.
 
@@ -243,6 +246,17 @@ Hat ein Raum kein Thermostat, schalten „Heizung an“ und „Heizung aus“ di
 | „Mach den Fernseher aus“, „Pause“, „Schalte auf ARD“ | Freigegebenes Gerät, über das Sprachmodell |
 | „Setz Milch auf die Einkaufsliste“, „Was steht auf der Einkaufsliste?“ | Freigegebene Liste, über das Sprachmodell. Ist keine freigegeben, bietet AKUDIKO sie auch nicht an |
 | „Wie wird das Wetter morgen?“, „Brauche ich einen Schirm?“ | Antwort aus der Wetterquelle (Abschnitt 10), über das Sprachmodell |
+
+### Erreichbarkeit und verhörte Namen
+
+| Satz | Antwort |
+|---|---|
+| „Ist die Stehlampe erreichbar?“, „Ist die Stehlampe offline?“ | „Stehlampe ist erreichbar und aus.“ oder „Stehlampe ist nicht erreichbar.“ |
+| „Welche Geräte sind nicht erreichbar?“, „Welche Lampen in der Küche sind offline?“ | Namen der Geräte, von denen kein Wert mehr kommt, höchstens sechs und die Anzahl der weiteren |
+
+Die Antworten gelten für freigegebene Geräte. Ein Gerät mit mehreren Werten zählt erst als nicht erreichbar, wenn alle fehlen.
+
+**Verhörte Namen:** Versteht die Spracherkennung den Namen eines Geräts falsch, z. B. „Steh Lampen Büro“ statt „Stehlampe Büro“, nimmt AKUDIKO das freigegebene Gerät mit dem ähnlichsten Namen. Im eigenen Raum und bei einem Namen, den es nur einmal im Haus gibt, genügt eine geringere Ähnlichkeit. Fragen beantwortet er mit dem richtigen Namen. Vor dem Schalten fragt er „Meinst du Stehlampe Büro?“ und schaltet erst nach „Ja“. Kommen zwei Geräte ähnlich gut in Frage oder ist die Nummer im Namen eine andere, rät er nicht.
 
 ### Räume, ganzes Haus und Anschlusssätze
 
@@ -318,7 +332,7 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.14
+### Auf 0.7.15
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
 2. **Firmware:** Aktuell ist 0.7.13. Ist sie auf einem AKUDIKO noch nicht installiert, danach installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
@@ -326,7 +340,7 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
 5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
 6. **Lernen:** Damit AKUDIKO bei den Vokabeln „Stand 14:20 Uhr“ sagt und Hausaufgaben nicht belegter Fächer weglässt, DODENA MATHEMARCH auf 1.0.1 aktualisieren. DODENA phase6 0.1.5 fragt tagsüber alle 15 Minuten nach.
-7. **Vorrat:** Damit AKUDIKO leicht verhörte Artikel erkennt, bei ähnlichen nachfragt und den Lagerort beim Namen nennt, Home Inventory auf 0.1.17 aktualisieren.
+7. **Vorrat:** Damit AKUDIKO leicht verhörte Artikel erkennt, bei ähnlichen nachfragt und den Lagerort beim Namen nennt, Home Inventory mindestens auf 0.1.17 aktualisieren.
 8. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
 
 AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu (Abschnitt 6, „Rückfragen“). Der Schalter „AKUDIKO Unterhaltung“ entfällt.
@@ -1349,6 +1363,7 @@ Groß- und Kleinschreibung und Leerzeichen spielen keine Rolle. Vor dem Speicher
 | Am Display | Gesagt | Wirkung |
 |---|---|---|
 | START, STOPP oder Tippen auf die Mitte | „Radio an“, „Radio aus“ | Zuletzt gewählter Sender |
+| | „Radio an, 15 Prozent“ | Zuletzt gewählter Sender in dieser Lautstärke |
 | | „Spiele SWR3“, „SWR Kultur“ | Bestimmter Sender |
 | WEITER, nach oben oder unten wischen | „Nächster Sender“, „Vorheriger Sender“ | Sender wechseln |
 | LAUTER, LEISER | „Lauter“, „Radio auf 30 Prozent“ | Nur die Lautstärke des Radios |

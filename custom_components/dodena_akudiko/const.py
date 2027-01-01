@@ -1,13 +1,14 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.14"  # as in manifest.json
+VERSION = "0.7.15"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
 REQUEST_NAME = "AKUDIKO Temperaturanforderung"
 DENIAL_NAME = "AKUDIKO Sprachsteuerung abgelehnt"
 THERMOSTAT_CONFIG_NAME = "Raum Thermostat Entity-ID"
+TEMPERATURE_CONFIG_NAME = "Raum Temperaturfuehler Entity-ID"
 CLIMATE_NOTICE_NAME = "AKUDIKO Raumklima Hinweis"
 REASON_NAME = "AKUDIKO Ablehnungsgrund"
 # Events of the display; a preset is named by its place in the list of the thermostat.

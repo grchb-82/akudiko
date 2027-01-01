@@ -47,6 +47,8 @@ SOUNDING = PLAYING | {"on"}                 # some receivers never tell that the
 ALL = "ALLE SENDER"
 MISSING, DISTURBED, OTHER = "RADIO BROWSER FEHLT", "KEINE VERBINDUNG", "ANDERE QUELLE"
 NOTHING = Refusal("Ich habe keine Radiosender gefunden.", "KEINE SENDER")
+STEPS = {"next": 1, "previous": -1}
+LEVEL_KEPT = Refusal("Das Radio läuft, aber die Lautstärke ließ sich nicht einstellen.", "LAUTSTÄRKE BLEIBT")
 UNREACHABLE = Refusal("Der Sender ist gerade nicht erreichbar.", "NICHT ERREICHBAR")
 
 
@@ -530,9 +532,20 @@ class Radio:
                 return f"{', '.join(names)} und {more} weitere."
             return f"{', '.join(names[:-1])} und {names[-1]}." if len(names) > 1 else f"Nur {names[0]}."
         station = self.current(pod)
-        if order.operation != "play":
-            station = stations[(stations.index(station) + (1 if order.operation == "next" else -1)) % len(stations)]
-        return await self.start(pod, station)
+        if order.operation in STEPS:
+            station = stations[(stations.index(station) + STEPS[order.operation]) % len(stations)]
+        elif order.operation != "play":
+            raise Denied("unsupported operation")
+        reply = await self.start(pod, station)
+        return await self.at_level(pod, order.value) if reply == CONFIRMED and order.value is not None else reply
+
+    async def at_level(self, pod: str, percent: int) -> str:
+        """Volume of a station that was just started."""
+        try:
+            return await self.volume(pod, RadioOrder("set volume", value=percent))
+        except (Denied, HomeAssistantError, TimeoutError) as err:
+            _LOGGER.warning("The volume of the radio could not be changed: %s", err or type(err).__name__)
+            return LEVEL_KEPT
 
     async def start(self, pod: str, station: Station) -> str:
         self.forget(pod)

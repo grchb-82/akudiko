@@ -18,30 +18,52 @@ PLUGS = ("switch", "input_boolean")
 PRESETS = {
     "eco": ("eco", "eko", "echo", "öko", "sparen", "sparmodus", "energiesparen", "energiesparmodus"),
     "comfort": ("komfort", "comfort", "behaglich"), "away": ("abwesend", "abwesenheit", "weg", "away", "unterwegs"),
-    "boost": ("boost", "bust", "schnellheizen"), "sleep": ("schlaf", "schlafen", "nacht", "sleep"),
+    "boost": ("boost", "bust", "schnellheizen"), "sleep": ("schlaf", "schlafen", "nacht", "nachtabsenkung", "sleep"),
     "home": ("zuhause", "zu hause", "anwesend", "home"), "activity": ("aktivität", "aktiv", "activity"),
     "none": ("ohne", "keine", "normal", "manuell", "ohne voreinstellung", "keine voreinstellung"),
     "frost": ("frost", "frostschutz"), "frost_protection": ("frost", "frostschutz"),
 }
 
 
+# "Schlafmodus", "Modus Schlaf" and "Schlaf" are the same.
+KIND_BEFORE = re.compile(r"^(?:(?:den|die|das) )?(?:modus|voreinstellung|betriebsart|programm) ")
+KIND_AFTER = re.compile(r"s?[- ]?(?:modus|betrieb|programm)$")
+
+
 def spoken(value: float) -> str:
     return f"{value:.1f}".removesuffix(".0").replace(".", ",")
 
 
+def own_names(preset: str) -> set[str]:
+    """How the thermostat itself calls a preset."""
+    return {preset.casefold(), preset.casefold().replace("_", " ")}
+
+
+def preset_names(wanted: str) -> set[str]:
+    """A spoken name, also without the word that only says that it is a preset."""
+    wanted = KIND_BEFORE.sub("", " ".join(wanted.casefold().split()))
+    return {wanted, KIND_AFTER.sub("", wanted)}
+
+
 def find_preset(offered, wanted: str) -> str | None:
     """Preset of the thermostat for a spoken name."""
-    wanted = " ".join(wanted.casefold().split())
+    names = preset_names(wanted)
     offered = [preset for preset in offered or () if isinstance(preset, str)]
-    for preset in offered:
-        if wanted in (preset.casefold(), preset.casefold().replace("_", " ")):
-            return preset
-    return next((preset for preset in offered if wanted in PRESETS.get(preset.casefold(), ())), None)
+    return (next((preset for preset in offered if names & own_names(preset)), None)
+            or next((preset for preset in offered if names & set(PRESETS.get(preset.casefold(), ()))), None))
+
+
+def presets_in(sentence: str, presets) -> list[str]:
+    """Those presets that a sentence names."""
+    def named(preset: str) -> bool:
+        names = "|".join(map(re.escape, own_names(preset) | set(PRESETS.get(preset.casefold(), ()))))
+        return re.search(rf"(?<![\w-])(?:{names})(?:s?[- ]?(?:modus|betrieb|programm))?(?![\w-])", sentence) is not None
+    return [preset for preset in presets or () if isinstance(preset, str) and named(preset)]
 
 
 def known_preset(wanted: str) -> bool:
     """Whether a word is one of the usual presets, so no language model is needed to understand it."""
-    return any(wanted.casefold() in names for names in PRESETS.values())
+    return any(not preset_names(wanted).isdisjoint(names) for names in PRESETS.values())
 
 
 class Thermostats:
@@ -115,9 +137,10 @@ class Thermostats:
         entity_id, problem = self.of_room(pod, room, switching=operation in {"turn_on", "turn_off"})
         if entity_id is None:
             return problem
+        if operation == "set_preset_mode":
+            value = self.meant_preset(pod, entity_id, str(value))
         try:
             if operation == "set_preset_mode":
-                value = find_preset(self.c.hass.states.get(entity_id).attributes.get("preset_modes"), str(value))
                 if value is None:
                     raise Denied("unknown preset")
             await self.c.command(pod, entity_id, operation, value=value, context=context)
@@ -126,6 +149,28 @@ class Thermostats:
         except (HomeAssistantError, TimeoutError):
             return self.explain(entity_id, "")
         return CONFIRMED
+
+    def meant_preset(self, pod: str, entity_id: str, wanted: str) -> str | None:
+        """Offered preset for a name. What the language model names instead of the words of the user does not count."""
+        offered = self.c.hass.states.get(entity_id).attributes.get("preset_modes")
+        found, sentence = find_preset(offered, wanted), self.m.scope.sentence(pod)
+        if sentence is None or found in (said := presets_in(sentence, offered)):
+            return found
+        if len(said) == 1:
+            return said[0]
+        if found and not said and not presets_in(sentence, PRESETS):
+            raise Denied("preset not named")
+        return None
+
+    async def start(self, pod: str, preset: str, room: str | None = None, context: Context | None = None) -> str:
+        """Switch a thermostat on and choose a preset; neither happens if it does not offer this preset."""
+        entity_id, problem = self.of_room(pod, room)
+        if entity_id is None:
+            return problem
+        if find_preset(self.c.hass.states.get(entity_id).attributes.get("preset_modes"), preset) is None:
+            return self.explain(entity_id, "unknown preset")
+        reply = await self.control(pod, "turn_on", None, room, context)
+        return await self.control(pod, "set_preset_mode", preset, room, context) if reply == CONFIRMED else reply
 
     async def change(self, pod: str, degrees: float, room: str | None = None, context: Context | None = None) -> str | None:
         """Raise or lower the setpoint; the new one is told, because nobody has named it. None if the heating is off."""
