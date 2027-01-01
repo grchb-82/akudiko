@@ -1,4 +1,4 @@
-"""Captain and Number One: the only persons who may control the red alert by voice.
+"""Captain and Number One: the only persons who may control the red alert and the quiet mode by voice.
 
 A beacon shows that somebody is close to the device, not who is speaking.
 """
@@ -54,16 +54,22 @@ class Crew:
         """Whether the person closest to the device holds one of the ranks."""
         return self.closest(pod) in self.members(ranks)
 
+    def forbidden(self, pod) -> Refusal | None:
+        """Why the person closest to the device may give no orders of this kind, or None."""
+        if not self.members():
+            return NOT_CONFIGURED
+        closest = self.closest(pod)
+        if closest in self.members():
+            return None
+        return NOT_ALLOWED if closest else NO_BEACON
+
     async def red_alert(self, pod, on: bool) -> str | None:
         """Start the red alert or end any alert; a text is returned if that is not possible."""
         self.c.verify_origin(pod)
         if not on and not self.m.alert_active():
             return NO_ALERT
-        if not self.members():
-            return NOT_CONFIGURED
-        closest = self.closest(pod)
-        if closest not in self.members():
-            return NOT_ALLOWED if closest else NO_BEACON
+        if problem := self.forbidden(pod):
+            return problem
         if not on and self.m.smoke_active():
             return SMOKE
         result = await self.m.broadcast("Rot" if on else "Normal")

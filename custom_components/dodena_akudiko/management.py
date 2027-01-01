@@ -49,6 +49,7 @@ from .phones import Phones
 from .policy import Denied
 from .presence import Presence
 from .private_talk import PrivateTalk
+from .quiet_time import QuietTime
 from .radio import Radio
 from .reachability import Reachability
 from .recent_actions import RecentActions
@@ -89,6 +90,7 @@ class Management:
         self.crew = Crew(self)
         self.alert_question = AlertQuestion(self)
         self.codes = VoiceCodes(self)
+        self.quiet_time = QuietTime(self)
         self.nina = Nina(self)
         self.learning = LearningPlan(self)
         self.private_talk = PrivateTalk(self)
@@ -343,6 +345,7 @@ class Management:
         self.presence.update()
         await self.location.update()
         await self.weather.update()
+        self.quiet_time.update()
         await self.nina.update()
         await self.learning.update()
         self.codes.update()

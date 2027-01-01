@@ -1,14 +1,20 @@
-# DODENA AKUDIKO 0.7.17
+# DODENA AKUDIKO 0.7.18
+
+## Fixed
+- **Appointments on the wrong day.** If the spoken day of the week does not match the date, AKUDIKO asks for the right day before anything is entered.
+- **Confirmation tone.** It is played only if something was carried out. Otherwise the sentence counts as not understood.
+- **Time of day.** "Wie viel Uhr ist es?" and "Sag mir, wie spät es ist" are answered at once by voice.
+- **Authorization.** Repeating the same question after "Autorisierung erforderlich" no longer counts as a wrong code; AKUDIKO asks for the code again.
+- **Dates.** "7.1." is spoken as "siebter Januar", in the right case.
+- **Volume in decibels.** "Lautstärke auf 0 dB" sets 80 %, "minus 27 dB" sets 35 %, as in the settings of the device. Below the quietest level AKUDIKO says so. The voice log names the new value.
 
 ## New
-- **Charge on the clock.** While a device runs on its battery, the LCARS clocks show an own segment with four cells and the percentage; the clock with hours above minutes shows the percentage only. From 20 % on it is red. "Reduktion" has a small battery next to the date, and in the digital clock of "Vierkreis" the four circles show the charge in quarters. With a power supply nothing is shown.
-- **Two AKUDIKOs in one room.** An area can now have two devices. "Licht an" applies to this room on both of them.
-- **The nearer one answers.** If both hear "Hey Akudiko", they compare how loud it was. The noise before the word and the gain of the microphones are taken out. Only the nearer device plays its tone and listens. If both have heard it alike, the one that receives the nearest beacon best answers. A device that plays the radio always answers, because it mutes the radio for that, and "Radio aus" works on both.
-- **Official warnings** are read aloud once in every room, not by each device.
-- **Voice with moods.** The new speech output "AKUDIKO" passes every text on to Piper and chooses the speaker of the voice `de_DE-thorsten_emotional-medium`: sleepy if the sleep score is below 50, otherwise neutral.
+- **Quiet mode.** On chosen AKUDIKOs, for example in the rooms of the children, new official warnings play no tone, are not read aloud and open no page. It lasts for some hours of the day, as long as an entity is on, or both. Extreme warnings and every alert still get through. The captain and Number One can change it for all chosen devices with "Ruhemodus aus" and "Ruhemodus an".
+- **Red alert for extreme warnings.** A new official warning of the highest severity is read aloud first, then the red alert starts on all devices. After the alert the warning is read once more.
+- **Night mode.** Only extreme warnings are read aloud.
+- **Cleaning robot.** "Welchen Auftrag hat ...?", "Was macht ... gerade?", "Wo ist ...?" and "Welche Räume müssen noch gereinigt werden?" are answered from the plan of DODENA KATHARCH, without the language model.
 
 ## Upgrade notes
-1. Update the integration and restart Home Assistant.
-2. Install the firmware 0.7.17 on every AKUDIKO.
-3. For the voice with moods choose "AKUDIKO" as text-to-speech of the assistant of the AKUDIKOs, and the voice `thorsten_emotional`.
-4. The board does not tell whether a power supply is connected. The charge appears as soon as the voltage has dropped below 4.08 V, and while charging it stays until the battery is almost full.
+1. Update the integration and restart Home Assistant. The firmware 0.7.17 stays valid.
+2. For the quiet mode open the options of AKUDIKO, choose "Quiet mode", then the devices and the hours or an entity.
+3. A test warning, for example on the national warning day, starts the red alert as well if it is classified as extreme.

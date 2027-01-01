@@ -5,6 +5,7 @@ from homeassistant.helpers import llm
 from .const import CONFIRMED
 from .dodena.soma import Soma
 from .dodena_tools import AnswerTool
+from .own_volume import HIGHEST_DB, LOWEST_DB, percent_of
 from .periods import InvalidPeriod, PastDay
 from .policy import Denied
 
@@ -142,16 +143,20 @@ class ListsTool(AnswerTool):
 
 class VolumeTool(AnswerTool):
     name = "akudiko_volume"
-    description = ("How loud AKUDIKO itself speaks: louder, quieter, or a level in percent. For music and television use "
+    description = ("How loud AKUDIKO itself speaks: louder, quieter, or a level in percent or in decibel, whichever the user "
+                   "said; 0 dB is no silence but 80 percent. For music and television use "
                    "akudiko_control with the media_player.")
     parameters = vol.Schema({
         vol.Required("operation"): vol.In(["louder", "quieter", "set"]),
         vol.Optional("percent"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("decibel"): vol.All(vol.Coerce(float), vol.Range(min=LOWEST_DB, max=HIGHEST_DB)),
     })
     annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=False, open_world=False)
 
     async def ask(self, pod, args):
         percent = args.get("percent") if args["operation"] == "set" else None
+        if args["operation"] == "set" and "decibel" in args:
+            percent = percent_of(args["decibel"])
         if args["operation"] == "set" and percent is None:
             raise Denied("value missing")
         reply = await self.coordinator.management.own_volume.change(pod, 1 if args["operation"] == "louder" else -1, percent)

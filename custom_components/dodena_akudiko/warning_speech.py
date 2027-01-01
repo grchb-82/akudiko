@@ -19,7 +19,7 @@ from .spoken_times import spoken_times
 _LOGGER = logging.getLogger(__name__)
 PAGE = "Warnungen"
 LEVELS = {"extreme": "Extreme Warnung", "severe": "Schwere Warnung", "moderate": "Mittlere Warnung", "minor": "Geringe Warnung"}
-AT_NIGHT = ("extreme", "severe")     # these are read aloud during the night mode as well
+AT_NIGHT = ("extreme",)              # these are read aloud during the night mode as well
 MOST = 3                             # warnings in one answer
 AFTER_TONE = 4.0                     # seconds; the device first plays its tone and opens the page
 PATIENCE = 1800.0                    # seconds in which a busy device still gets to say it
@@ -100,16 +100,22 @@ class SpokenWarnings:
             others = roommates(self.c.options, pod)
             night = any(self.m.state(device, "switch", NIGHT_NAME) == "on" for device in (pod, *others))
             # A warning that is over meanwhile is left out.
-            keys = [key for key in keys if key in self.nina.details and (not night or self.nina.severity(key) in AT_NIGHT)]
+            keys = [key for key in keys if key in self.nina.details and self.nina.allowed(pod, key)
+                    and (not night or self.nina.severity(key) in AT_NIGHT)]
             if not keys or self.clock() > until or pod not in self.c.options.get("pods", {}):
                 del self.waiting[pod]
                 continue
-            satellite = self.m.greeting.satellite(pod)
-            if satellite is None or not self.m.quiet(pod):
+            if not self.can_speak(pod):
                 continue
             for device in (pod, *others):
                 self.waiting.pop(device, None)
-            self.c.hass.async_create_task(self.speak(satellite, f"Neue amtliche Warnung. {self.told(keys)}"))
+            self.c.hass.async_create_task(self.tell(pod, keys))
+
+    def can_speak(self, pod: str) -> bool:
+        return self.m.greeting.satellite(pod) is not None and self.m.quiet(pod)
+
+    async def tell(self, pod: str, keys: list[str]) -> None:
+        await self.speak(self.m.greeting.satellite(pod), f"Neue amtliche Warnung. {self.told(keys)}")
 
     async def speak(self, satellite: str, text: str) -> None:
         try:

@@ -41,6 +41,7 @@ class Steps:
     refused: bool = False     # and that by the rules of AKUDIKO, not only by the model
     done: bool = False
     notice: str = ""          # reason of the last refusal
+    told: str = ""            # sentence of a tool that the model should have passed on
 
 
 class Outcomes:
@@ -63,6 +64,10 @@ class Outcomes:
         if (steps := self.open.get(pod)) is not None:
             steps.done = True
 
+    def told(self, pod: str | None, sentence: str | None) -> None:
+        if sentence and (steps := self.open.get(pod)) is not None:
+            steps.told = sentence
+
     def unknown(self, pod: str | None, speech: str | None) -> bool:
         """Whether the model has found nothing for a question, without a refusal by the rules."""
         steps = self.open.get(pod)
@@ -72,15 +77,17 @@ class Outcomes:
     def end(self, pod: str | None, speech: str | None, question: bool = False) -> tuple[str | None, str]:
         """Answer for the device and the reason of a refusal.
 
-        A refused request is never confirmed, a marker is never read aloud, and a
-        question without data is no refusal. Without data and without a question
-        the sentence was probably misheard.
+        A refused request is never confirmed, and neither is one for which nothing was
+        carried out. A marker is never read aloud, and a question without data is no
+        refusal. Without data and without a question the sentence was probably misheard.
         """
         steps = self.open.pop(pod, Steps())
         marker = marker_of(speech)
         # A tone is no answer to a question, unless something was carried out.
-        if marker == CONFIRMED and (steps.failed or question) and not steps.done:
-            marker = DENIED
+        if marker == CONFIRMED and steps.told and not steps.done and not steps.failed:
+            return steps.told, ""
+        if marker == CONFIRMED and not steps.done:
+            marker = DENIED if steps.failed or question else UNCLEAR
         if not question and not steps.done and (speech or "").strip() == NO_DATA:
             marker = UNCLEAR
         if marker == UNCLEAR and steps.refused:

@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.17"  # as in manifest.json
+VERSION = "0.7.18"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -50,6 +50,7 @@ AGENT_OPTION = "conversation_agent"
 SPEECH_OPTION = "speech_output"             # engine behind the own voice, see tts.py
 VOICE_LOG_OPTION = "voice_log"
 ANNOUNCE_OPTION = "announce_from"
+QUIET_OPTION = "quiet_mode"                # devices, hours and entity of the quiet mode
 LOCATION_USERS_OPTION = "location_users"
 SOURCES_OPTION = "dodena_sources"
 PERSONS_OPTION = "persons"                  # person -> code, private quarters and calendars

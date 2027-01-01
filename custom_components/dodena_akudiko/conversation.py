@@ -39,7 +39,9 @@ from .room_temperature import temperature_question
 from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, first_sentence, is_question, light_command,
                         nearly_red_alert, only_called, only_question, page_command, ringing_command, shows_nothing, well_heard)
 from .spoken_times import spoken_times
+from .talk import only_polite
 from .thermostat import known_preset
+from .time_of_day import asks_for_time, told_time
 from .thermostat_sentences import room_names, thermostat_command, warmth_command
 from .voice_code import REQUIRED
 
@@ -169,6 +171,7 @@ class AkudikoAgent(conversation.ConversationEntity):
             self.coordinator.light_requests.add(pod)
         if registered:
             management.scope.begin(pod, user_input.text, confirmed(user_input.text))
+            management.calendar.heard(pod, user_input.text)
             management.outcomes.begin(pod)
         try:
             result = await self.ask_model(user_input)
@@ -182,6 +185,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 speech = result.response.speech.get("plain", {}).get("speech")
         finally:
             management.scope.end(pod, speech)
+            if only_polite(user_input.text):
+                management.outcomes.done(pod)
             answer, notice = management.outcomes.end(pod, speech, is_question(user_input.text))
             if about_light:
                 self.coordinator.light_requests.discard(pod)
@@ -261,6 +266,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return self.done(pod)
             if (start := alert_command(user_input.text)) is not None:
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
+            if (reply := await self.coordinator.management.quiet_time.answer(pod, user_input.text)) is not None:
+                return reply
             if (reply := await self.coordinator.management.battles.answer(pod, user_input.text)) is not None:
                 return reply
             if order := message_order(user_input.text, self.coordinator.management.messages.recipient):
@@ -269,6 +276,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return reply
             if (reply := about_itself(user_input.text)) is not None:
                 return reply
+            if asks_for_time(user_input.text):
+                return told_time(dt_util.now())
             if asks_for_version(user_input.text):
                 return await self.tell_version(pod)
             if (reply := await self.coordinator.management.briefing.answer(pod, user_input.text)) is not None:
@@ -441,7 +450,7 @@ class AkudikoAgent(conversation.ConversationEntity):
             return problem
         return self.done(pod) if await self.coordinator.room_covers(pod, operation, position, room, context, areas) else None
 
-    async def set_volume(self, pod: str, direction: int, percent: int | None, context) -> str:
+    async def set_volume(self, pod: str, direction: int, percent: float | None, context) -> str:
         """Louder is about the music if some is playing here, otherwise about the voice of AKUDIKO."""
         volume = self.coordinator.management.own_volume
         if percent is None and (player := volume.player(pod)):

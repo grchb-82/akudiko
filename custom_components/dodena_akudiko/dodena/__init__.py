@@ -57,6 +57,8 @@ class Dodena:
         """Answer to a fixed question, or None if the language model has to decide."""
         if Mathemarch.key in self.available() and (reply := await self.vocabulary.answer(pod, text)) is not None:
             return reply
+        if Katharch.key in self.available() and (reply := self.sources[Katharch.key].robots.answer(text)) is not None:
+            return self.refusal(pod, Katharch.key) or reply
         if (command := sentences.command(text)) is None:
             return None
         key, question, *arguments = command

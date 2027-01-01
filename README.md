@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.7.17**
-- Home Assistant custom integration: **0.7.17**
+- Home Assistant custom integration: **0.7.18**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -302,11 +302,11 @@ Licht, Thermostate, Temperaturen, Steckdosen und Schalter zählen nie als einmal
 
 ### Bestätigung mit einem Signalton
 
-Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und Befehle mit einer zusätzlichen Frage werden gesprochen beantwortet. Das Modell antwortet dafür genau mit `AKUDIKO_OK`. Enthält der System-Prompt des Konversationsagenten eine eigene Anweisung zur Bestätigung, z. B. „briefly confirm the action taken“, diese entfernen. AKUDIKOs mit älterer Firmware bestätigen weiterhin gesprochen.
+Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und Befehle mit einer zusätzlichen Frage werden gesprochen beantwortet. Das Modell antwortet dafür genau mit `AKUDIKO_OK`. Wurde nichts ausgeführt, gilt der Satz stattdessen als nicht verstanden. Enthält der System-Prompt des Konversationsagenten eine eigene Anweisung zur Bestätigung, z. B. „briefly confirm the action taken“, diese entfernen. AKUDIKOs mit älterer Firmware bestätigen weiterhin gesprochen.
 
 ### Ansichten per Sprache öffnen
 
-„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Radio, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
+„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Radio, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet, die Uhrzeit ohne Sprachmodell. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
 
 Fehlt nach „Zeige mir“ das Ziel, fragt AKUDIKO „Was soll ich zeigen?“. Kennt die Firmware eines AKUDIKO eine Ansicht noch nicht, sagt er, dass er dafür eine neuere Firmware braucht.
 
@@ -355,10 +355,10 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.17
+### Auf 0.7.18
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
-2. **Firmware:** Danach 0.7.17 auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+2. **Firmware:** Die Firmware 0.7.17 gilt weiter. Wer eine ältere hat, installiert sie danach auf jedem AKUDIKO, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
 5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
@@ -703,6 +703,8 @@ Der Regler gilt für Antworten, Durchsagen, Medien und Anrufe. 0 dB ist die Vorg
 | −6 dB | 70 % |
 | −27 dB | 35 % |
 
+Per Sprache geht beides: „Lautstärke auf 0 dB“, „Lautstärke auf minus 12 Dezibel“ oder „Lautstärke auf 50 Prozent“. Leiser als −27 dB wird AKUDIKO nicht und sagt das dazu. Das Sprachprotokoll nennt den eingestellten Wert.
+
 ### Lautstärke der Signaltöne
 
 Jeder Ton hat in den Geräteeinstellungen einen eigenen Regler. Halber Wert klingt etwa halb so laut.
@@ -799,7 +801,7 @@ Einrichten in den Optionen **Personen: Autorisierungscode, Privatquartier, Kalen
 
 Gesprochen wird erst der Vorname, dann der Code; „Autorisierung“ davor ist möglich. Fragt AKUDIKO „Autorisierung erforderlich.“, hört er gleich wieder zu und beantwortet nach dem Code die ursprüngliche Frage. Der Code lässt sich auch vorab nennen.
 
-Nach dieser Aufforderung gilt jeder Satz an diesem AKUDIKO als Versuch, auch ein falsch verstandener: bis zu eine Minute lang, nach einem falschen Code noch 30 Sekunden. So gelangt kein Teil des Codes ins Sprachprotokoll oder zum Sprachmodell. „Abbrechen“ beendet das Warten.
+Nach dieser Aufforderung gilt jeder Satz an diesem AKUDIKO als Versuch, auch ein falsch verstandener: bis zu eine Minute lang, nach einem falschen Code noch 30 Sekunden. So gelangt kein Teil des Codes ins Sprachprotokoll oder zum Sprachmodell. „Abbrechen“ beendet das Warten. Wird nur die vorige Frage wortgleich wiederholt, zählt das nicht als Versuch, und AKUDIKO fragt erneut nach dem Code.
 
 - Er gilt nur zusammen mit dem Beacon der Person als nächstem Beacon, nur an diesem AKUDIKO und fünf Minuten lang. Verschwindet der Beacon, endet die Autorisierung früher.
 - Nach fünf falschen Codes ist die Eingabe zwei Minuten gesperrt. AKUDIKO sagt nie, was falsch war. Das eingeschaltete Sprachprotokoll (Abschnitt 4) nennt den Grund, z. B. dass der Vorname nicht zum nächsten Beacon gehört, aber nie etwas vom Gesagten.
@@ -1077,7 +1079,7 @@ Hoch oder runter wischen oder das Feld unten links antippen wechselt die Ansicht
 
 ## 11. Hausalarm und Flurlicht
 
-In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren AKUDIKOs Rot aus. Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. AKUDIKOs, die sich wieder verbinden, übernehmen den aktiven Alarm.
+In AKUDIKO-Optionen „Hausalarm und Flurlicht“ die vorhandenen HA-Rauchmelder (binary_sensor mit device_class smoke) und die Flur-Lichtbänder (light) auswählen. Rauch löst auf allen korrekt registrierten und erreichbaren AKUDIKOs Rot aus, ebenso eine extreme amtliche Warnung (Abschnitt 12). Das Flurlicht wird mit 100 % Helligkeit eingeschaltet. Als gelben Alarm oder zum manuellen Rücksetzen die Admin-Aktion `dodena_akudiko.set_alert` mit Gelb bzw. Normal verwenden. Solange ein konfigurierter Melder „on“ ist, bleibt Rot gesperrt gegen Herabstufung. Beim Rücksetzen bleibt Flurlicht absichtlich an; separat ausschalten. AKUDIKOs, die sich wieder verbinden, übernehmen den aktiven Alarm.
 
 ### Roter Alarm per Sprache
 
@@ -1095,9 +1097,38 @@ Die Töne für Alarm, Warnung, Bestätigung, Anruf, Wecker, Private Mode, Night 
 
 Die Integration [NINA](https://www.home-assistant.io/integrations/nina) in Home Assistant mit dem eigenen Landkreis oder der eigenen Stadt einrichten; AKUDIKO findet sie selbst. Jede neue Warnung öffnet einmalig die Ansicht „Warnungen“ auf allen AKUDIKOs und gibt einen Ton, auch im Night Mode und bei ausgeblendeter Ansicht. Ein Tippen schließt sie. War das Display dunkel, geht es nach einer Minute ohne Berührung wieder aus. Schwere und extreme Warnungen erscheinen in Rot, mittlere in Gelb.
 
-Danach wird die neue Warnung in jedem Raum mit AKUDIKO einmal vorgelesen: Stufe, Art und Gültigkeit. Im Night Mode werden nur schwere und extreme vorgelesen; bei zwei Geräten im Raum genügt es, wenn eines im Night Mode ist. Auf „Was sind die aktuellen Warnungen?“, „Gibt es Warnungen?“ oder „Lies mir die Warnungen vor“ liest AKUDIKO alle gültigen vor, die schwerste zuerst, und öffnet die Ansicht. „Zeige mir die Warnungen“ öffnet nur die Ansicht.
+Danach wird die neue Warnung in jedem Raum mit AKUDIKO einmal vorgelesen: Stufe, Art und Gültigkeit. Im Night Mode werden nur extreme vorgelesen; bei zwei Geräten im Raum genügt es, wenn eines im Night Mode ist. Auf „Was sind die aktuellen Warnungen?“, „Gibt es Warnungen?“ oder „Lies mir die Warnungen vor“ liest AKUDIKO alle gültigen vor, die schwerste zuerst, und öffnet die Ansicht. „Zeige mir die Warnungen“ öffnet nur die Ansicht.
 
 In den Optionen „Amtliche Warnungen (NINA)“ lässt sich festlegen, ab welcher Warnstufe gemeldet wird. Geringere Warnungen stehen dann nur in der Ansicht und werden auf Nachfrage vorgelesen. NINA fragt alle fünf Minuten nach. Das ersetzt weder Sirene noch Warn-App: Ohne Internet, Home Assistant oder WLAN kommt nichts an.
+
+### Extreme Warnungen
+
+Eine neue Warnung der höchsten Stufe „extrem“ löst den roten Alarm aus, auch im Night Mode und im Ruhemodus:
+
+1. Warnton und Ansicht erscheinen auf allen AKUDIKOs, und die Warnung wird in jedem Raum vorgelesen.
+2. Danach beginnt der rote Alarm, spätestens nach 45 Sekunden. Er läuft, bis ihn jemand beendet, siehe Abschnitt 11.
+3. Nach dem Alarm wird die Warnung noch einmal vorgelesen, zusammen mit anderen neuen.
+
+Kommt zu einer laufenden extremen Warnung nur eine Aktualisierung mit demselben Titel, wird sie vorgelesen, löst aber keinen neuen Alarm aus. Auch eine Probewarnung, z. B. am Warntag, löst den Alarm aus, wenn sie als extrem eingestuft ist.
+
+### Ruhemodus
+
+In den Optionen **Ruhemodus** die AKUDIKOs auswählen, auf denen es zu bestimmten Zeiten still bleiben soll, z. B. in Kinderzimmern. Dort geben neue Warnungen dann keinen Ton, werden nicht vorgelesen und öffnen keine Ansicht. Extreme Warnungen, der Feueralarm und jeder von Hand ausgelöste Alarm kommen trotzdem an. Nach der Ruhezeit werden die Warnungen nicht nachgeholt; sie stehen in der Ansicht „Warnungen“.
+
+| Einstellung | Wirkung |
+|---|---|
+| Ruhe von, Ruhe bis | Gilt jeden Tag, auch über Mitternacht |
+| Entität | Ruhe, solange sie an ist. Fällt sie aus, gilt ihr letzter Zustand |
+
+Eines von beiden genügt. Der **Captain und Nummer 1** können den Ruhemodus an jedem AKUDIKO für alle gewählten ändern:
+
+| Gesagt | Wirkung |
+|---|---|
+| „Ruhemodus aus“ | Hebt ihn bis zum Ende der laufenden Ruhezeit auf |
+| „Ruhemodus an“ | Gilt sofort, und zwar bis zum Ende der nächsten Ruhezeit oder bis „Ruhemodus aus“ |
+| „Ist der Ruhemodus an?“ | Darf jeder fragen |
+
+Nach einem Neustart von Home Assistant gelten wieder die Einstellungen.
 
 ## 13. Lernplan (MATHEMARCH)
 
@@ -1143,7 +1174,7 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 
 | Integration | Beispiel | Wer darf fragen |
 |---|---|---|
-| KATHARCH | „Wann wurde das Bad gewischt?“, „Reinige die Küche“, „Sauge das Bad“ | jeder |
+| KATHARCH | „Wann wurde das Bad gewischt?“, „Reinige die Küche“, „Sauge das Bad“, „Was macht der Saugroboter?“, „Welche Räume müssen noch gereinigt werden?“ | jeder |
 | Home Inventory ab 0.1.16 | „Wie viel Waschpulver ist noch da?“ | jeder |
 | ZIGARIA | „Wie viel Weichspüler ist noch da?“ | jeder |
 | MATHEMARCH | „Was muss Lukas heute lernen?“, „Was ist bei Lukas noch offen?“, „Welche Lernaufgaben sind noch offen?“, „Wie viele Vokabeln sind bei Lukas offen?“, weitere Fragen in Abschnitt 13, „Führe die Lernplanung durch“ | jeder |
@@ -1155,6 +1186,8 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 Diese Sätze beantwortet AKUDIKO selbst. Andere Formulierungen übernimmt das Sprachmodell und erhält dafür die nötigen Werte, auch die aus SOMA. Noten, Kenntnisstand und persönliche Rückmeldungen aus MATHEMARCH sowie Hardware- und IP-Adressen aus Zyxel werden nie weitergegeben.
 
 **Reinigung:** Räume heißen wie in KATHARCH oder wie ihr Bereich. Kann der Roboter nicht sofort starten, sagt AKUDIKO, dass der Raum vorgemerkt ist. Privatquartiere lassen sich nur von innen oder mit Autorisierung reinigen (Abschnitt 8). Nur Saugen oder nur Wischen setzt im Raumprofil von KATHARCH eine feste Reinigungsart voraus.
+
+**Saugroboter:** „Welchen Auftrag hat Robbi?“, „Was macht Robbi gerade?“ oder „Wo ist Robbi?“ beantwortet AKUDIKO aus dem Reinigungsplan von KATHARCH: den Raum, der gerade gereinigt wird, die folgenden und die vorgemerkten mit dem Grund, aus dem sie warten. Der Roboter heißt wie seine Entität in Home Assistant; „der Saugroboter“ geht auch. Kommen für einen wartenden Raum mehrere Roboter infrage, sagt AKUDIKO das dazu.
 
 **Lernplanung:** „Führe die Lernplanung durch“ oder „Starte die Lernplanung für Lukas“ löst in MATHEMARCH dasselbe aus wie die Taste „Lernplanung jetzt ausführen“. Der Bestätigungston kommt, wenn sie fertig ist. Dauert sie länger als acht Sekunden, sagt AKUDIKO, dass sie läuft; scheitert sie, nennt er die Quelle, die nicht erreichbar war. Neue Werte erscheinen nach spätestens einer Minute.
 
@@ -1176,7 +1209,7 @@ In den Optionen **Familienkalender** die Kalender auswählen, die jeder hören u
 | „Was habe ich morgen vor?“ | Mit den eigenen Kalendern, nach dem Autorisierungscode |
 | „Trag am Dienstag um 14:30 Uhr Zahnarzt ein“ | Bereitet einen Termin vor und fragt nach |
 
-**Termine eintragen:** Unter „Kalender für neue Termine“ den Kalender wählen. Er muss Einträge annehmen; die Integration Google Kalender braucht dafür Lese- und Schreibzugriff. AKUDIKO nennt Titel, Tag, Uhrzeit und Dauer und fragt „Soll ich das eintragen?“. Eingetragen wird nach „Ja“, „Ja, trag ein“ oder „Eintragen“ innerhalb von einer Minute, jeder andere Satz bricht ab. Ohne Uhrzeit gilt der ganze Tag, ohne Dauer eine Stunde. Überschneidungen im selben Kalender nennt er vorher. Ändern und Löschen geht nur im Kalender selbst. Eintragen setzt ein Sprachmodell voraus.
+**Termine eintragen:** Unter „Kalender für neue Termine“ den Kalender wählen. Er muss Einträge annehmen; die Integration Google Kalender braucht dafür Lese- und Schreibzugriff. AKUDIKO nennt Titel, Tag, Uhrzeit und Dauer und fragt „Soll ich das eintragen?“. Eingetragen wird nach „Ja“, „Ja, trag ein“ oder „Eintragen“ innerhalb von einer Minute, jeder andere Satz bricht ab. Ohne Uhrzeit gilt der ganze Tag, ohne Dauer eine Stunde. Überschneidungen im selben Kalender nennt er vorher. Passt der gesagte Wochentag nicht zum Datum, fragt er nach dem richtigen Tag. Ändern und Löschen geht nur im Kalender selbst. Eintragen setzt ein Sprachmodell voraus.
 
 **Ansicht „Kalender“:** Hoch oder runter wischen oder das Feld unten links wechselt zwischen HEUTE und WOCHE.
 

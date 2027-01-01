@@ -1,6 +1,7 @@
 """Official warnings of the NINA integration for the display of the devices.
 
-Every new warning is announced once on all devices. The announced ones are
+Every new warning is announced once on all devices, except where the quiet mode
+is on. An extreme one is announced everywhere and starts the red alert. The announced ones are
 stored, so that a restart of Home Assistant does not repeat them.
 """
 import asyncio
@@ -13,6 +14,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import ANNOUNCE_OPTION, DOMAIN, WARNING_BUTTON_NAME, WARNINGS_NAME
+from .extreme_warning import EXTREME, ExtremeWarning
 from .location import clean
 from .warning_speech import SpokenWarnings
 
@@ -42,6 +44,7 @@ class Nina:
         self.announced: set[str] | None = None    # None until read from the store
         self.details: dict[str, dict] = {}        # warning -> details
         self.speech = SpokenWarnings(self)
+        self.extreme = ExtremeWarning(self)
 
     async def update(self):
         found = self.active()
@@ -51,6 +54,7 @@ class Nina:
         order = self.by_severity()
         await self.show(self.text(order))
         await self.announce(set(order))
+        self.extreme.update()
         self.speech.deliver()
 
     async def read_all(self, found: dict[str, str]) -> None:
@@ -116,19 +120,27 @@ class Nina:
         if self.announced is None:
             self.announced = set((await self.store.async_load() or {}).get("announced", []))
         new = active - self.announced
-        if active == self.announced:
-            return
-        # Stored first: rather no announcement than one that is repeated forever.
-        self.announced = active
-        await self.store.async_save({"announced": sorted(active)})
-        if relevant := [key for key in self.by_severity() if key in new and self.relevant(key)]:
-            self.speech.begin(relevant)
-            await asyncio.gather(*(self.press(pod) for pod in self.c.options.get("pods", {})))
+        extreme = self.extreme.found(new)
+        if active != self.announced:
+            # Stored first: rather no announcement than one that is repeated forever.
+            self.announced = active
+            await self.store.async_save({"announced": sorted(active)})
+        if relevant := [key for key in self.by_severity() if key in extreme or key in new and self.relevant(key)]:
+            if extreme:
+                self.extreme.start(extreme, relevant)
+            else:
+                self.speech.begin(relevant)
+            await asyncio.gather(*(self.press(pod) for pod in self.c.options.get("pods", {})
+                                   if any(self.allowed(pod, key) for key in relevant)))
 
     def relevant(self, key) -> bool:
         lowest = self.c.options.get(ANNOUNCE_OPTION, ANNOUNCE_FROM[0])
         severity = self.severity(key)
         return severity == "unknown" or SEVERITIES.index(severity) <= SEVERITIES.index(lowest)
+
+    def allowed(self, pod, key) -> bool:
+        """In the quiet mode only an extreme warning may sound and open its page."""
+        return not self.m.quiet_time.active(pod) or self.severity(key) == EXTREME
 
     async def press(self, pod):
         try:

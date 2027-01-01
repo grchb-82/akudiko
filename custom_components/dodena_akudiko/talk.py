@@ -22,6 +22,14 @@ END = re.compile(r"(?:nein[, ]+)?(?:(?:vielen )?dank|danke(?: schön| dir| sehr)
                  r"das (?:wars|war es|war s|ist alles)(?: schon)?|nichts(?: mehr| weiter)?|egal|vergiss es)(?: (?:akudiko|computer))?")
 
 
+POLITE = re.compile(r"(?:ok|okay|gut|super|prima|alles klar|hallo|guten (?:morgen|tag|abend)|gute nacht|tschüss)(?: (?:akudiko|computer))?")
+
+
+def only_polite(text: str) -> bool:
+    """Words for which nothing has to be carried out, so that a tone is answer enough."""
+    return ends(text) or POLITE.fullmatch(words(text)) is not None
+
+
 def ends(text: str) -> bool:
     """"Danke", "Abbrechen" and the like."""
     return END.fullmatch(words(text)) is not None

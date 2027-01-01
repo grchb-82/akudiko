@@ -17,7 +17,7 @@ from . import voice_log
 from .const import DENIED, PERSONS_OPTION
 from .crew import NO_BEACON
 from .refusal import Refusal
-from .sentences import only_called
+from .sentences import only_called, only_question, well_heard, words
 from .talk import ends
 
 REQUIRED = "Autorisierung erforderlich."
@@ -193,7 +193,8 @@ class VoiceCodes:
 
     def heard(self, pod: str | None, text: str) -> tuple[str, str] | None:
         """Name and code of a sentence. After "Autorisierung erforderlich" that is every sentence, also a
-        misheard one, because a part of the code may be in it. Only "Abbrechen" and the like end the waiting."""
+        misheard one, because a part of the code may be in it. Only "Abbrechen" and the like end the waiting,
+        and the same question again is answered as before."""
         until = self.expected.pop(pod, 0.0)
         awaited = self.clock() < until
         if awaited and only_called(text):
@@ -201,10 +202,18 @@ class VoiceCodes:
             return None
         if code := spoken_code(text):
             return code
+        if awaited and self.repeated(pod, text):
+            return None                            # asks for the code once more
         if awaited and ends(text):
             self.questions.pop(pod, None)
             return None
         return ("", "") if awaited else None
+
+    def repeated(self, pod: str | None, text: str) -> bool:
+        """Whether somebody only asks the same again. Word for word, because everything else may be a part of the code."""
+        question, until = self.questions.get(pod, ("", 0.0))
+        return bool(words(question)) and self.clock() < until and words(question) in (
+            words(text), words(only_question(well_heard(text))))
 
     async def redeem(self, pod: str, spoken: tuple[str, str]) -> tuple[str, str | None]:
         """Answer to a spoken code, and the question that can be answered now."""

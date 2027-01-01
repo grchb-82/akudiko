@@ -11,7 +11,7 @@ import time
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .calendar_sentences import wanted_words
+from .calendar_sentences import named_weekdays, names_other_day, wanted_words
 from .const import CALENDAR_NAME, CALENDARS_OPTION, CONFIRMED, NEW_EVENTS_OPTION
 from .dodena.values import WEEKDAYS, listing, plain, spoken_day, words
 from .location import clean
@@ -83,6 +83,7 @@ class FamilyCalendar:
         self.c = management.c
         self.clock = time.monotonic
         self.open: dict[str, Proposal] = {}        # device -> appointment that waits for its confirmation
+        self.weekdays: dict[str, set[int]] = {}    # device -> days of the week that were said in this talk
         self.read_at: tuple | None = None          # time, day and sources of the last reading
         self.texts: list[str] = [""] * SHOWN_DAYS
 
@@ -237,6 +238,21 @@ class FamilyCalendar:
         writable = state and int(state.attributes.get("supported_features") or 0) & CREATE
         return entity if writable else None
 
+    def heard(self, pod: str, text: str) -> None:
+        """Remember the day of the week until the appointment is complete; the title is often asked for later."""
+        if found := named_weekdays(text):
+            self.weekdays[pod] = found
+        elif names_other_day(text) or not self.m.talk.answering(pod):
+            self.weekdays.pop(pod, None)
+
+    def other_weekday(self, pod: str, when: date) -> str | None:
+        """Question if the language model has made another day of the week of what was said. It is asked only once."""
+        said = self.weekdays.pop(pod, set())
+        if not said or when.weekday() in said:
+            return None
+        return (f"Verstanden habe ich {listing([WEEKDAYS[number] for number in sorted(said)])}, der {when.day}.{when.month}. ist aber "
+                f"ein {WEEKDAYS[when.weekday()]}. An welchem Tag soll der Termin sein?")
+
     async def propose(self, pod: str, title: str, day: str, begin: str | None, minutes: int | None, place: str | None) -> str:
         """Prepare an appointment and return the question."""
         self.c.verify_origin(pod)
@@ -255,6 +271,8 @@ class FamilyCalendar:
             raise PastDay("day in the past")
         if when > today + timedelta(days=750):
             return "Diesen Termin kann ich nicht eintragen. Er muss in den nächsten zwei Jahren liegen."
+        if question := self.other_weekday(pod, when):
+            return question
         data = {"entity_id": calendar, "summary": name, **({"location": where} if where else {})}
         text = f"{name} {spoken_day(when)}"
         if (when - today).days >= 2:

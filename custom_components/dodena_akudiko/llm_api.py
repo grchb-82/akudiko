@@ -113,6 +113,7 @@ class PodTool(llm.Tool):
             tool_input = replace(tool_input, tool_args={**tool_input.tool_args, "entity_id": meant})
         result = await self.run(hass, tool_input, llm_context)
         outcome = {key: result.data[key] for key in ("result", "say") if key in result.data} or "ok"
+        self.coordinator.management.outcomes.told(llm_context.device_id, result.data.get("say"))
         voice_log.write(self.coordinator, llm_context.device_id,
                         f"Werkzeug {tool_input.tool_name} {tool_input.tool_args}: {outcome}")
         return result

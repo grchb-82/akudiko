@@ -29,6 +29,9 @@ ENTER = re.compile(r"(?:ja )?(?:(?:den |diesen )?(?:termin )?(?:eintragen|speich
 UNIMPORTANT = re.compile(r"nächste[nrsm]?|termine?|beim?|vom|von|mit|für|zum|zur|im|am|in|der|die|das|den|dem|unsere?[nrsm]?|meine?[nrsm]?")
 APPOINTMENT = re.compile(r"(?P<kind>[\w-]{3,}?)-?termine?")
 OWN = re.compile(r"\b(?:ich|mein|meine|meinen)\b")
+# "Mittwoch", "Mittwochabend", but not "Montagsrunde"
+WEEKDAY = re.compile(rf"\b(?P<name>{'|'.join(DAY_NAMES)}|sonnabend)(?:früh|vormittag|mittag|nachmittag|abend|nacht)?\b")
+OTHER_DAY = re.compile(r"\b(?:heute|morgen|übermorgen|wochenende)\b|\b\d{1,2}\.(?!\d)")
 
 
 def span(day: str | None, today: date) -> tuple[date, int]:
@@ -50,6 +53,15 @@ def span(day: str | None, today: date) -> tuple[date, int]:
     if "nächste" in day:
         return monday + timedelta(days=7), 7
     return today, 7 - today.weekday()
+
+
+def named_weekdays(text: str) -> set[int]:
+    """Days of the week in a sentence; Monday is 0."""
+    return {DAY_NAMES.get(match["name"], DAY_NAMES["samstag"]) for match in WEEKDAY.finditer(text.casefold())}
+
+
+def names_other_day(text: str) -> bool:
+    return OTHER_DAY.search(text.casefold()) is not None
 
 
 def entered(text: str) -> bool:

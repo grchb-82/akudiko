@@ -31,6 +31,7 @@
           "ceilings": "Loss of the ceilings for locating",
           "weather": "Weather source for the AKUDIKOs",
           "warnings": "Official warnings (NINA)",
+          "quiet_mode": "Quiet mode, e.g. for children's rooms",
           "voice": "Voice assistant and language model",
           "alarm": "House alerts and corridor lights",
           "crew": "Captain and Number One",
@@ -265,14 +266,24 @@
       },
       "warnings": {
         "title": "Official warnings",
-        "description": "New warnings of the NINA integration open the warnings page once and play a tone. Then they are read aloud, once in each room. Warnings of a lower severity are shown without a tone. This does not replace sirens or a warning app.",
+        "description": "New warnings of the NINA integration open the warnings page once and play a tone. Then they are read aloud, once in each room. An extreme warning then starts the red alert on all AKUDIKOs. Warnings of a lower severity are shown without a tone. This does not replace sirens or a warning app.",
         "data": {
           "announce_from": "Announce from severity"
         }
       },
+      "quiet_mode": {
+        "title": "Quiet mode",
+        "description": "On the chosen AKUDIKOs new official warnings then play no tone, are not read aloud and open no page. Extreme warnings and every alert still get through. The quiet mode lasts between the two times and also as long as the entity is on; one of them is enough. The captain and Number One can change it by voice for all chosen AKUDIKOs: \"Ruhemodus aus\" and \"Ruhemodus an\".",
+        "data": {
+          "devices": "AKUDIKOs",
+          "from": "Quiet from",
+          "to": "Quiet until",
+          "entity": "Entity (on = quiet)"
+        }
+      },
       "crew": {
         "title": "Captain and Number One",
-        "description": "Only they may start the red alert or end an alert by voice. The beacon closest to the device that was asked decides. It shows that somebody is close by, not who is speaking.",
+        "description": "Only they may start the red alert, end an alert and change the quiet mode by voice. The beacon closest to the device that was asked decides. It shows that somebody is close by, not who is speaking.",
         "data": {
           "captain_beacons": "Beacons of the captain",
           "first_officer_beacons": "Beacons of Number One"
@@ -559,7 +570,9 @@
       "plan_wall": "Row {where} of the walls: please enter kind, deck and two different points and, if needed, a loss of 0 to 30 dB.",
       "plan_wall_missing": "Row {where} of the walls: {missing} is missing.",
       "wall_limit": "At most 150 walls, doors and chimneys are possible.",
-      "plan_tiles": "{where}: please enter the tiles as a value between 0 and 1."
+      "plan_tiles": "{where}: please enter the tiles as a value between 0 and 1.",
+      "quiet_hours": "Please enter both times; they must not be the same.",
+      "quiet_when": "Please enter times or an entity."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",

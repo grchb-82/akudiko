@@ -12,6 +12,7 @@ from homeassistant.util import dt as dt_util
 from ..const import CONFIRMED
 from ..policy import Denied
 from ..refusal import Refusal
+from .robots import Robots
 from .source import Source
 from .values import by_device, listing, moment
 
@@ -32,6 +33,15 @@ class Katharch(Source):
     keys = ("last_vacuum", "last_mop", "last_success", "due", "due_at", "vacuum_due_at", "mop_due_at", "pending",
             "immediate", "active", "running_room_names", "waiting_room_names", "review_room_names",
             "robot_operational_problem", "robot_maintenance_advisory", *(f"{name}_percent" for name in SUPPLIES))
+
+    def __init__(self, management):
+        super().__init__(management)
+        self.robots = Robots(self)
+
+    async def read(self, about: str | None = None) -> dict:
+        """The orders of the robots come first. Their own values carry only the name of the robot and no room."""
+        found = await super().read(about)
+        return {**found, "facts": [*self.robots.facts(), *found["facts"]]}
 
     def rooms(self) -> dict[str, dr.DeviceEntry]:
         """Cleaning rooms by their device ID."""

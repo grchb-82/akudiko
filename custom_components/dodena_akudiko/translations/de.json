@@ -31,6 +31,7 @@
           "ceilings": "Deckendämpfung für die Ortung",
           "weather": "Wetterquelle für die AKUDIKOs",
           "warnings": "Amtliche Warnungen (NINA)",
+          "quiet_mode": "Ruhemodus, z. B. für Kinderzimmer",
           "voice": "Sprachassistent und Sprachmodell",
           "alarm": "Hausalarm und Flurlicht",
           "crew": "Captain und Nummer 1",
@@ -265,14 +266,24 @@
       },
       "warnings": {
         "title": "Amtliche Warnungen",
-        "description": "Neue Warnungen der NINA-Integration öffnen einmalig die Ansicht „Warnungen“ und geben einen Ton. Danach werden sie vorgelesen, in jedem Raum nur einmal. Warnungen mit geringerer Stufe werden ohne Ton angezeigt. Das ersetzt weder Sirene noch Warn-App.",
+        "description": "Neue Warnungen der NINA-Integration öffnen einmalig die Ansicht „Warnungen“ und geben einen Ton. Danach werden sie vorgelesen, in jedem Raum nur einmal. Eine extreme Warnung löst danach den roten Alarm auf allen AKUDIKOs aus. Warnungen mit geringerer Stufe werden ohne Ton angezeigt. Das ersetzt weder Sirene noch Warn-App.",
         "data": {
           "announce_from": "Melden ab Warnstufe"
         }
       },
+      "quiet_mode": {
+        "title": "Ruhemodus",
+        "description": "Auf den gewählten AKUDIKOs geben neue amtliche Warnungen dann keinen Ton, werden nicht vorgelesen und öffnen keine Ansicht. Extreme Warnungen und jeder Alarm kommen trotzdem an. Der Ruhemodus gilt zwischen den beiden Uhrzeiten und außerdem, solange die Entität an ist; eines von beiden genügt. Captain und Nummer 1 können ihn per Sprache für alle gewählten AKUDIKOs ändern: „Ruhemodus aus“ und „Ruhemodus an“.",
+        "data": {
+          "devices": "AKUDIKOs",
+          "from": "Ruhe von",
+          "to": "Ruhe bis",
+          "entity": "Entität (an = Ruhe)"
+        }
+      },
       "crew": {
         "title": "Captain und Nummer 1",
-        "description": "Nur sie dürfen den roten Alarm per Sprache auslösen und einen Alarm beenden. Entscheidend ist der Beacon, der dem gefragten AKUDIKO am nächsten ist. Er zeigt, dass jemand in der Nähe ist, nicht wer spricht.",
+        "description": "Nur sie dürfen den roten Alarm per Sprache auslösen, einen Alarm beenden und den Ruhemodus ändern. Entscheidend ist der Beacon, der dem gefragten AKUDIKO am nächsten ist. Er zeigt, dass jemand in der Nähe ist, nicht wer spricht.",
         "data": {
           "captain_beacons": "Beacons des Captains",
           "first_officer_beacons": "Beacons von Nummer 1"
@@ -559,7 +570,9 @@
       "plan_wall": "Zeile {where} der Wände: Bitte Art, Deck und zwei verschiedene Punkte eingeben, dazu bei Bedarf eine Dämpfung von 0 bis 30 dB.",
       "plan_wall_missing": "Zeile {where} der Wände: Es fehlt {missing}.",
       "wall_limit": "Es sind höchstens 150 Wände, Türen und Kamine möglich.",
-      "plan_tiles": "{where}: Fliesen bitte als Wert zwischen 0 und 1 eingeben."
+      "plan_tiles": "{where}: Fliesen bitte als Wert zwischen 0 und 1 eingeben.",
+      "quiet_hours": "Bitte beide Uhrzeiten eintragen; sie dürfen nicht gleich sein.",
+      "quiet_when": "Bitte Uhrzeiten oder eine Entität angeben."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",

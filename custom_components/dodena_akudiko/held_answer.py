@@ -4,7 +4,7 @@ Home Assistant speaks the words of the model while they are still being written.
 model look again after "Dazu habe ich keine Daten.", so this sentence must not have been spoken by then,
 and neither must a marker such as AKUDIKO_DENIED, even if it is misspelled.
 Everything else is passed on word by word, unless another player speaks instead of the device. The last few
-words are always kept back, because only the next ones show whether a time of day is complete.
+words are always kept back, because only the next ones show whether a time of day or a date is complete.
 """
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ class HeldAnswer:
 
     def complete_words(self) -> str:
         """Everything but the last few words, which stay back."""
-        self.held = spoken_times(self.held)
+        self.held = spoken_times(self.held, complete=False)
         found = list(re.finditer(r"\S+\s*", self.held))
         end = found[-LONGEST].start() if len(found) > LONGEST else 0
         ready, self.held = self.held[:end], self.held[end:]
