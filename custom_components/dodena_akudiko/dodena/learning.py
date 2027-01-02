@@ -59,9 +59,9 @@ class Vocabulary:
 
     def spoken(self) -> str:
         """For example "50 in English G Access 4, 5 in möbius und 2 weitere"."""
-        named = [f"{cards} in {title}" for title, cards, _ in self.collections[:MAX_COLLECTIONS]]
+        named = [f"{'eine' if cards == 1 else cards} in {title}" for title, cards, _ in self.collections[:MAX_COLLECTIONS]]
         if others := sum(cards for _, cards, _ in self.collections[MAX_COLLECTIONS:]):
-            named.append(f"{others} weitere")
+            named.append(f"{'eine' if others == 1 else others} weitere")
         return listing(named)
 
     def sentence(self, child: str = "") -> str:

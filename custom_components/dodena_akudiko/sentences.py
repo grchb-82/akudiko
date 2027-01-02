@@ -86,8 +86,10 @@ MISHEARD_ORDER = re.compile(r"\A\s*(mach|schalt|stell|dreh)e?t(?=\s.*\b(?:an|aus
                             r"kälter|prozent|grad)\W*\Z)", re.IGNORECASE)
 MISHEARD_CALL = re.compile(r"\A\s*krufe?(?=\s)", re.IGNORECASE)
 MISHEARD_REMIND = re.compile(r"\A\s*ich erinnere mich(?=\s.*(?:\b(?:um|in) \d|\b(?:morgen|übermorgen|heute abend)\b))", re.IGNORECASE)
+# The wake word that was recorded with the sentence: "Herr Akutico, 30 Prozent lauter"
+MISHEARD_WAKE_WORD = re.compile(r"\A\s*(?:hey|hei|he|herr|hallo)[,.!]?\s+a[ck]{1,2}u ?[dt]i[ck]{1,2}o\b[,.!]*\s+(?=\w)", re.IGNORECASE)
 LONGEST = 400      # letters of a sentence that is worth it
-CORRECTIONS = ((MISHEARD_WHEN, "Wann"), (MISHEARD_HOW, "Wie"), (MISHEARD_CALL, "Rufe"), (MISHEARD_REMIND, "Erinnere mich"),
+CORRECTIONS = ((MISHEARD_WAKE_WORD, ""), (MISHEARD_WHEN, "Wann"), (MISHEARD_HOW, "Wie"), (MISHEARD_CALL, "Rufe"), (MISHEARD_REMIND, "Erinnere mich"),
                (MISHEARD_ORDER, lambda match: f"{match[1].capitalize()}{'e' if match[1].casefold() != 'mach' else ''}"))
 # There is no such machine in the house; the dishwasher is meant.
 MISHEARD_DISHWASHER = re.compile(r"\b(s)piel(?=[- ]?maschine)", re.IGNORECASE)

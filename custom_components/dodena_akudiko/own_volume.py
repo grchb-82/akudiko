@@ -13,15 +13,22 @@ from .sentences import words
 
 SPEAKER_NAME = "Lautsprecher"
 STEP = 0.1                        # 6 dB, see tone_level.h
+STEP_PERCENT = 10                 # the same in percentage points
 QUIETEST, LOUDEST = 0.35, 1.0     # the same range as in the settings of the device
 LOWEST_DB, HIGHEST_DB = -48, 12   # at 0 and 100 %, see tone_level.h
 SELF = r"(?:es|das|(?:die |deine )?lautstärke(?: von (?:akudiko|dir))?|(?:die |deine )?(?:stimme|sprache|ansagen?)|dich)"
-CHANGE = r"(?:(?:etwas|ein bisschen|ein wenig|viel|noch) )*(?P<change>lauter|leiser)"
+CHANGE = r"(?:(?:etwas|ein bisschen|ein wenig|viel|noch) )*(?P<change>lauter|leiser)(?: (?P=change))*"
 SENTENCES = tuple(re.compile(pattern) for pattern in (
-    rf"(?:mache?|stelle?|sprich|rede|sei)(?: {SELF})? {CHANGE}", rf"(?:{SELF} )?{CHANGE}(?: (?:sprechen|reden|stellen|machen))?",
+    rf"(?:mache?|stelle?|drehe?|spiele?|sprich|rede|sei)(?: {SELF})? {CHANGE}", rf"(?:{SELF} )?{CHANGE}(?: (?:sprechen|reden|stellen|machen))?",
     rf"(?:(?:mache?|stelle?|setze?) )?{SELF} auf (?P<percent>\d{{1,3}})(?: prozent)?(?: stellen)?",
     rf"(?:(?:mache?|stelle?|setze?) )?{SELF} auf (?P<level>(?:minus |plus |-)?\w+) (?:db|d b|dezibel)(?: stellen)?",
     r"(?:(?:du bist|das ist|es ist|ist) )?(?:viel )?zu (?P<wrong>laut|leise)"))
+BY = r"(?:um )?(?P<by>\d{1,3}) prozent"
+# "Um 20 Prozent lauter" is a distance and no level.
+DISTANCES = tuple(re.compile(pattern) for pattern in (
+    rf"(?:(?:mache?|stelle?|drehe?|spiele?|sprich|rede) )?(?:{SELF} )?{BY} (?P<change>lauter|leiser)(?: (?:sprechen|reden|stellen|machen|drehen))?",
+    rf"(?P<change>lauter|leiser) {BY}",
+    rf"(?P<change>erhöhe?|senke?|verringere?|reduziere?) {SELF} {BY}", rf"{SELF} {BY} (?P<change>erhöhen|senken|verringern|reduzieren)"))
 
 
 def percent_of(level: float) -> float:
@@ -46,10 +53,15 @@ def spoken_level(text: str) -> int | None:
     return None if digits is None else -int(digits) if sign in ("minus ", "-") else int(digits)
 
 
-def volume_command(text: str) -> tuple[int, float | None] | None:
-    """Direction, or a level in percent."""
+def volume_command(text: str) -> tuple[float, float | None] | None:
+    """Steps to go, or a level in percent. "Lauter" is one step, "um 20 Prozent lauter" are two."""
     # words() keeps a hyphen only inside a word
-    sentence = words(re.sub(r"(?<!\w)[-−–] ?(?=\d)", "minus ", text))
+    sentence = words(re.sub(r"(?<!\w)[-−–] ?(?=\d)", "minus ", text.replace("%", " Prozent")))
+    for pattern in DISTANCES:
+        if match := pattern.fullmatch(sentence):
+            distance = int(match["by"])
+            steps = distance / STEP_PERCENT if match["change"].startswith(("lauter", "erhöh")) else -distance / STEP_PERCENT
+            return (steps, None) if 0 < distance <= 100 else None
     for pattern in SENTENCES:
         if match := pattern.fullmatch(sentence):
             found = match.groupdict()
@@ -66,7 +78,7 @@ class OwnVolume:
         self.m = management
         self.c = management.c
 
-    async def change(self, pod: str, direction: int, percent: float | None) -> str:
+    async def change(self, pod: str, direction: float, percent: float | None) -> str:
         """The confirmation, or a sentence if nothing can be changed."""
         if self.m.talk.answering(pod):
             # The microphone was open without a wake word: perhaps nobody meant the device.

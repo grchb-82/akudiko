@@ -209,7 +209,7 @@ class CommandTool(PodTool):
         "temperature; select_option is for select/input_select and requires one of the options returned by "
         "akudiko_read, and for the sources of a media_player; set_value is for number/input_number and requires a value. "
         "open, close, stop and set_position (value in percent, 100 is open) are for cover; play, pause, stop, next, previous, "
-        "louder, quieter and set_volume (value in percent) for media_player; set_speed (value in percent) for fan."
+        "set_volume (value in percent), louder and quieter (value only for a distance such as 'um 20 Prozent lauter') for media_player; set_speed (value in percent) for fan."
     )
     parameters = vol.Schema({
         vol.Required("entity_id"): str,

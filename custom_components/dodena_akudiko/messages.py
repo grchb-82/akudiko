@@ -20,7 +20,6 @@ from .dodena.values import moment, plain
 from .places import most_alike, plain as simple
 from .policy import Denied
 from .refusal import Refusal
-from .spoken_times import spoken_times
 
 _LOGGER = logging.getLogger(__name__)
 STORE_VERSION, STORE_KEY = 1, f"{DOMAIN}.messages"
@@ -181,7 +180,7 @@ class Messages:
         ids = {item["id"] for item in items}
         try:
             await self.c.hass.services.async_call("assist_satellite", "announce", {
-                "entity_id": satellite, "message": spoken_times(self.announcement(items, now))}, blocking=True)
+                "entity_id": satellite, "message": self.m.spoken(self.announcement(items, now))}, blocking=True)
         except Exception as err:  # the other messages must not be lost because of this one
             _LOGGER.warning("A message could not be played: %s", type(err).__name__)
             for item_id in ids:

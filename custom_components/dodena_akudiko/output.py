@@ -14,7 +14,6 @@ from homeassistant.core import State
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import CONFIRMED, ELSEWHERE, OUTPUT_OPTION, RADIO_OUTPUT_NAME
-from .spoken_times import spoken_times
 
 _LOGGER = logging.getLogger(__name__)
 PATIENCE = 15                   # seconds until a player has taken a text
@@ -59,7 +58,7 @@ class Output:
         options = {tts.ATTR_VOICE: pipeline.tts_voice} if pipeline.tts_voice else {}
         await self.m.radio.courtesy.end(pod)        # an answer is as loud as usual
         try:
-            source = tts.generate_media_source_id(self.c.hass, spoken_times(text), pipeline.tts_engine, pipeline.tts_language, options)
+            source = tts.generate_media_source_id(self.c.hass, self.m.spoken(text), pipeline.tts_engine, pipeline.tts_language, options)
             async with asyncio.timeout(PATIENCE):
                 await self.c.hass.services.async_call("media_player", "play_media", {
                     "entity_id": state.entity_id, "media_content_id": source, "media_content_type": "music",

@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "DODENA AKUDIKO einrichten",
+        "title": "AKUDIKO einrichten",
         "description": "Zentrale Raumsteuerung für AKUDIKO-Geräte. Nach dem Hinzufügen in den Optionen Räume, freigegebene Einzelentitäten und AKUDIKOs zuordnen. Nicht zugeordnete Räume sind gesperrt."
       }
     },
@@ -258,7 +258,11 @@
         "data": {
           "conversation_agent": "Sprachmodell",
           "speech_output": "Sprachausgabe mit Stimmung",
-          "voice_log": "Sprachprotokoll"
+          "voice_log": "Sprachprotokoll",
+          "pronunciation": "Aussprache"
+        },
+        "data_description": {
+          "pronunciation": "Je Zeile ein Wort oder Name mit höchstens fünf Wörtern: links wie geschrieben, rechts wie gesprochen, z. B. „Captain = Käpten“. Gilt nur für das Sprechen, nicht für die Anzeige."
         }
       },
       "alarm": {
@@ -587,7 +591,8 @@
       "quiet_hours": "Bitte beide Uhrzeiten eintragen; sie dürfen nicht gleich sein.",
       "quiet_when": "Bitte Uhrzeiten oder eine Entität angeben.",
       "lock_invalid": "Hier sind nur vorhandene Schlösser, Tore und Türantriebe möglich.",
-      "badge": "Der Beacon des Badges ist nicht registriert, oder die Genauigkeit liegt nicht zwischen 1 und 3 m."
+      "badge": "Der Beacon des Badges ist nicht registriert, oder die Genauigkeit liegt nicht zwischen 1 und 3 m.",
+      "pronunciation": "Jede Zeile der Aussprache braucht links und rechts vom Gleichheitszeichen einen Text: höchstens 80 Zeichen, links höchstens fünf Wörter."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",

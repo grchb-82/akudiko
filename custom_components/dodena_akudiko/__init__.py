@@ -13,7 +13,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from . import dashboard
 from .battle import store as battle_store
 from .briefing import store as briefing_store
-from .const import DOMAIN
+from .const import DOMAIN, FORMER_TITLE
 from .coordinator import Coordinator
 from .dodena_tools import DodenaAPI
 from .doorbell_patterns import store as doorbell_store
@@ -31,6 +31,8 @@ PLATFORMS = [Platform.CONVERSATION, Platform.DEVICE_TRACKER, Platform.TTS, Platf
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if entry.title == FORMER_TITLE:
+        hass.config_entries.async_update_entry(entry, title="AKUDIKO")
     coordinator = Coordinator(hass, entry)
     entry.runtime_data = coordinator
     management = coordinator.management

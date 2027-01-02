@@ -47,8 +47,13 @@ DIGITS = {word: str(number) for number, words in enumerate((
     ("neun",))) for word in words}
 ALIKE, AHEAD = 0.7, 0.1   # similarity of a misheard spelling word, and its distance to the second best one
 # What stands before this word in a sentence is a command that the code belongs to.
-ANNOUNCED = re.compile(r"\b(?:autorisierung(?:scode)?|authorisierung|autorisiere|code)\b", re.IGNORECASE)
-INTRODUCTION = {"computer", "akudiko", "bitte", "autorisierung", "autorisierungscode", "autorisiere", "code", "authorisierung"}
+ANNOUNCED = re.compile(r"\b(?:auth?orisier(?:ung(?:scode)?|en?|t)|code)\b", re.IGNORECASE)
+INTRODUCTION = {"hey", "computer", "akudiko", "bitte", "autorisierung", "autorisierungscode", "autorisiere", "autorisieren", "autorisiert", "code",
+                "authorisierung", "authorisiere", "authorisieren", "authorisiert"}
+# What is said after the code does not belong to it.
+AFTERWARDS = {"stopp", "stop", "ende", "fertig", "danke", "bitte"}
+LONGEST_SENTENCE = 8   # words and digits of a name and a code
+FEWEST = 4         # words of a sentence that begins with "Autorisierung" and is taken for a code, whatever follows
 
 
 def single(word: str) -> str:
@@ -57,6 +62,8 @@ def single(word: str) -> str:
 
 
 LONGEST = 50       # letters of words that were written together
+LONGEST_CODE = 30  # letters of three spelling words
+CLEARLY = 0.05     # distance of three spelling words to the second best three
 PARTS = {single(word): meaning for word, meaning in (ALPHABET | DIGITS).items()}
 
 
@@ -90,11 +97,58 @@ def similar(word: str) -> str | None:
     return best if first >= ALIKE and first - second >= AHEAD else None
 
 
+def likeness(word: str) -> dict[str, float]:
+    """How much a word sounds like each of the spelling words; only those of about the same length."""
+    alike: dict[str, float] = {}
+    heard = sound(word)
+    for known, meaning in ALPHABET.items():
+        if abs(len(heard) - len(sound(known))) <= 2:
+            alike[meaning] = max(alike.get(meaning, 0), SequenceMatcher(None, heard, sound(known)).ratio())
+    return alike
+
+
+def run_together(heard: list[str]) -> list[str] | None:
+    """Three spelling words that were written as one or torn apart at wrong places, also misheard: "alfabrawofoxtrotz".
+
+    None if not all of them are alike enough, or if something else would be nearly as good. A word that was
+    heard right is never torn apart.
+    """
+    letters, whole = "".join(heard), []
+    for number, word in enumerate(heard):
+        if word in ALPHABET:
+            begin = len("".join(heard[:number]))
+            whole.append((begin, begin + len(word)))
+    lengths = range(4, 11)
+    if not 3 * lengths[0] <= len(letters) <= LONGEST_CODE:
+        return None
+    parts = {(i, i + size): max(alike.items(), key=lambda pair: pair[1], default=("", 0.0))
+             for i in range(len(letters)) for size in lengths if i + size <= len(letters) and (alike := likeness(letters[i:i + size])) is not None}
+    found: dict[tuple[str, ...], float] = {}
+    for i in lengths:
+        for j in range(i + lengths[0], len(letters) - lengths[0] + 1):
+            cuts = (0, i), (i, j), (j, len(letters))
+            pieces = [parts.get(part, ("", 0.0)) for part in cuts]
+            if all(word in cuts for word in whole) and min(ratio for _, ratio in pieces) >= ALIKE:
+                meant = tuple(meaning for meaning, _ in pieces)
+                found[meant] = max(found.get(meant, 0), sum(ratio for _, ratio in pieces) / 3)
+    ranked = sorted(found.items(), key=lambda pair: -pair[1])
+    clear = ranked and (len(ranked) == 1 or ranked[0][1] - ranked[1][1] >= CLEARLY)
+    return list(ranked[0][0]) if clear else None
+
+
 def put_right(tokens: list[str]) -> list[str]:
     """Spelling words before three digits at the end, also misheard ones. The code must still be right as a whole."""
-    if len(tokens) < 6 or not all(token.isdigit() for token in tokens[-3:]):
+    if len(tokens) < 5 or not all(token.isdigit() for token in tokens[-3:]):
         return tokens
     begin, end = tokens[:-3], tokens[-3:]
+    if not all(token in ALPHABET for token in begin[-3:]):
+        # The words of the name come first.
+        start = next((i for i, token in enumerate(begin) if token not in INTRODUCTION), len(begin))
+        for first in range(start + 1, len(begin)):
+            if spelled := run_together(begin[first:]):
+                return [*begin[:first], *spelled, *end]
+    if len(tokens) < 6:
+        return tokens
     for i in range(len(begin) - 2, 0, -1):
         if (joined := begin[i] + begin[i + 1]) in ALPHABET:
             begin[i:i + 2] = [joined]                            # "Fox Trott"
@@ -112,20 +166,32 @@ def command_before(text: str) -> tuple[str, str]:
     return (before, rest) if len(words(before).split()) > 1 and spelled < 2 and spoken_code(rest) else ("", text)
 
 
-def spoken_code(text: str, *, expected: bool = False) -> tuple[str, str] | None:
+def spoken_code(text: str, *, expected: bool = False, exactly: bool = False) -> tuple[str, str] | None:
     """Name and code of a sentence. An empty code stands for something that only resembles one.
 
-    Misheard spelling words are only put right where a code is expected.
+    Misheard spelling words are put right, except for a code that was typed: "exactly".
     """
     text = re.sub(r"\bx[ -]ray\b", "xray", text.casefold())
     apart, joined = ([token for word in re.findall(r"\w+", text) for token in
                       (list(word) if word.isdigit() else [DIGITS[word]] if word in DIGITS else read(word))]
                      for read in (separated, lambda word: [word]))
+    for read in (apart, joined):
+        while len(read) > 3 and read[-1] in AFTERWARDS and read[-2].isdigit():
+            read.pop()
     # "Golfhotel um 8" must not become a code, so words are only taken apart if there are enough of them.
     letters = sum(token in ALPHABET for token in apart)
     enough = letters >= 3 or letters == 2 and all(token.isdigit() for token in apart[-3:])
     tokens = apart if enough else joined
-    return resembled(put_right(tokens) if expected or ANNOUNCED.search(text) else tokens)
+    announced = ANNOUNCED.search(text)
+    found = resembled(put_right(tokens) if expected or announced else tokens)
+    if exactly:
+        return found
+    if found is None and not announced and len(tokens) <= LONGEST_SENTENCE and (right := put_right(tokens)) != tokens:
+        # Nobody has announced it, but a name, three misheard spelling words and three digits are nothing else.
+        return resembled(right)
+    if found is None and announced and len(tokens) >= FEWEST and tokens[0] in INTRODUCTION - {"code", "computer", "akudiko", "bitte"} and "?" not in text:
+        return "", ""           # also a code that was not understood at all must not reach the language model
+    return found
 
 
 def resembled(tokens: list[str]) -> tuple[str, str] | None:
@@ -150,7 +216,7 @@ def code_of(tokens) -> str:
 
 def typed_code(text: str) -> str | None:
     """Code entered in the options, without a name."""
-    found = spoken_code(f"name {text}")
+    found = spoken_code(f"name {text}", exactly=True)
     return found[1] if found and found[0] == "name" and found[1] else None
 
 

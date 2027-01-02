@@ -1,9 +1,10 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.8.0"  # as in manifest.json
+VERSION = "0.8.1"  # as in manifest.json
 API_ID = DOMAIN
-NAME = "DODENA AKUDIKO – Raumsteuerung"
+NAME = "AKUDIKO – Raumsteuerung"
+FORMER_TITLE = "DODENA AKUDIKO"     # of the entry in Home Assistant up to 0.8.0
 PROFILE_NAME = "AKUDIKO Profil"
 REQUEST_NAME = "AKUDIKO Temperaturanforderung"
 DENIAL_NAME = "AKUDIKO Sprachsteuerung abgelehnt"
@@ -59,6 +60,7 @@ CONFIRMED = "AKUDIKO_OK"
 ELSEWHERE = "AKUDIKO_ELSEWHERE"             # another player gives the answer, see output.py
 AGENT_OPTION = "conversation_agent"
 SPEECH_OPTION = "speech_output"             # engine behind the own voice, see tts.py
+PRONUNCIATION_OPTION = "pronunciation"     # rows such as "Captain = Käpten", see pronunciation.py
 VOICE_LOG_OPTION = "voice_log"
 ANNOUNCE_OPTION = "announce_from"
 LOCKS_OPTION = "locks"                     # locks and gates that may be moved with a code, and who gets a message

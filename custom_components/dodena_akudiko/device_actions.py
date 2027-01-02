@@ -42,7 +42,10 @@ def action(domain: str, operation: str, value: object, attributes: Mapping) -> t
             raise Denied("number outside limits")
         return name, {argument: round(percent / 100, 2) if full == 1.0 else round(percent)}
     if domain == "media_player" and operation in ("louder", "quieter"):
-        return louder(features, 1 if operation == "louder" else -1, attributes.get("volume_level"))
+        points = VOLUME_STEP if value is None else finite_number(value)
+        if not 0 < points <= 100:
+            raise Denied("number outside limits")
+        return louder(features, points if operation == "louder" else -points, attributes.get("volume_level"))
     if domain == "media_player" and operation == "select_option":
         need(SELECT_SOURCE)
         return "select_source", {"source": option({"options": attributes.get("source_list")}, value)}
@@ -52,9 +55,10 @@ def action(domain: str, operation: str, value: object, attributes: Mapping) -> t
     return known[0], {}
 
 
-def louder(features: int, direction: int, level: object) -> tuple[str, dict]:
+def louder(features: int, points: float, level: object) -> tuple[str, dict]:
+    """Change by percentage points; a player that only knows steps goes one of its own."""
     if features & VOLUME_SET and isinstance(level, (int, float)) and not isinstance(level, bool):
-        return "volume_set", {"volume_level": round(max(0.0, min(1.0, level + direction * VOLUME_STEP / 100)), 2)}
+        return "volume_set", {"volume_level": round(max(0.0, min(1.0, level + points / 100)), 2)}
     if features & (VOLUME_STEPS | VOLUME_SET):
-        return "volume_up" if direction > 0 else "volume_down", {}
+        return "volume_up" if points > 0 else "volume_down", {}
     raise Denied("not offered")

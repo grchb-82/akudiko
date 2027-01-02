@@ -21,9 +21,8 @@ from .const import DOMAIN
 from .dodena.values import duration, listing, moment, plain, words
 from .greeting import TITLES
 from .refusal import Refusal
-from .reminder_sentences import Order, completed, reminder_order, spoken
+from .reminder_sentences import Order, completed, reminder_order, spoken, without_reason
 from .sentences import first_sentence, is_question
-from .spoken_times import spoken_times
 from .talk import ends
 
 _LOGGER = logging.getLogger(__name__)
@@ -106,8 +105,8 @@ class PersonalReminders:
         before, question, until = self.unfinished.pop(pod, ("", "", 0.0))
         text = first_sentence(text) or text       # what others say in the room is nothing to be reminded of
         order = reminder_order(text, now)
-        answered = self.clock() < until and self.m.talk.answers.get(pod) == question and not ends(text) and not is_question(text)
-        if before and order is None and answered:
+        asked = before and order is None and self.clock() < until and self.m.talk.answers.get(pod) == question
+        if asked and (order := without_reason(before, text, now)) is None and not ends(text) and not is_question(text):
             text = completed(before, text)
             order = reminder_order(text, now)
         if order and order.person and self.m.calls.person(order.person) is None:
@@ -338,7 +337,7 @@ class PersonalReminders:
                 await self.m.reminders.note(pod, now + SHOWN, f"{datetime.fromisoformat(item['ready']):%H:%M}",
                                             re.sub(r"^(?:ans?|am|daran,?) ", "", text, flags=re.IGNORECASE))
             await self.c.hass.services.async_call("assist_satellite", "announce", {
-                "entity_id": satellite, "message": spoken_times(" ".join(self.announcement(item, now) for item in items))}, blocking=True)
+                "entity_id": satellite, "message": self.m.spoken(" ".join(self.announcement(item, now) for item in items))}, blocking=True)
         except Exception as err:  # the other reminders must not be lost because of this one
             _LOGGER.warning("A reminder could not be played: %s", type(err).__name__)
             for item_id in ids:

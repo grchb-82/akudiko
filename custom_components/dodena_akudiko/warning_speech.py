@@ -14,7 +14,6 @@ from .dodena.values import moment, plain
 from .policy import Denied, roommates
 from .refusal import Refusal
 from .sentences import LONGEST, words
-from .spoken_times import spoken_times
 
 _LOGGER = logging.getLogger(__name__)
 PAGE = "Warnungen"
@@ -121,6 +120,6 @@ class SpokenWarnings:
         try:
             await asyncio.sleep(AFTER_TONE)
             await self.c.hass.services.async_call("assist_satellite", "announce", {
-                "entity_id": satellite, "message": spoken_times(text), "preannounce": False}, blocking=True)
+                "entity_id": satellite, "message": self.m.spoken(text), "preannounce": False}, blocking=True)
         except Exception as err:  # the tone and the page have announced it already
             _LOGGER.warning("A warning could not be read aloud: %s", type(err).__name__)

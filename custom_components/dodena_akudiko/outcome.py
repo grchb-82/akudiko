@@ -19,6 +19,8 @@ SAY_AGAIN = "Das habe ich nicht verstanden. Sage es bitte noch einmal anders."
 ASKED_AGAIN = re.compile(r"\s*meinst du\b.*\?\s*$", re.IGNORECASE | re.DOTALL)
 MARKERS = (DENIED, CONFIRMED, UNCLEAR)
 WRITTEN = re.compile(r"\bAKUDIKO_\w*")
+# The model imitates the confirmations of AKUDIKO in the history instead of calling a tool.
+CLAIMED = re.compile(r"\s*(?:(?:ist |wird |schon )?(?:erledigt|ausgeführt|gemacht)|habe ich (?:erledigt|gemacht))[.!\s]*", re.IGNORECASE)
 
 
 def without_internals(speech: str, text: str) -> str:
@@ -88,7 +90,9 @@ class Outcomes:
         refusal. Without data and without a question the sentence was probably misheard.
         """
         steps = self.open.pop(pod, Steps())
-        marker = marker_of(speech)
+        marker = CONFIRMED if CLAIMED.fullmatch(speech or "") else marker_of(speech)
+        if marker == CONFIRMED and WRITTEN.search(speech) is None:
+            speech = CONFIRMED
         # A tone is no answer to a question, unless something was carried out.
         if marker == CONFIRMED and not steps.done and not steps.failed and (sentence := steps.told or without_marker(speech)):
             return sentence, ""

@@ -14,7 +14,7 @@ from .firmware import NO_ESPHOME, Firmware, Versions
 
 SCAN_INTERVAL = timedelta(seconds=30)     # only looks at what the device has reported
 PARALLEL_UPDATES = 0
-FIRST = "Zuerst die Integration DODENA AKUDIKO auf Version {} bringen und Home Assistant neu starten."
+FIRST = "Zuerst die Integration AKUDIKO auf Version {} bringen und Home Assistant neu starten."
 
 
 def unique_id(pod: str) -> str:
@@ -48,7 +48,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
 class FirmwareUpdate(UpdateEntity):
     _attr_has_entity_name = True
     _attr_name = "Firmware"
-    _attr_title = "DODENA AKUDIKO"
+    _attr_title = "AKUDIKO"
     _attr_device_class = UpdateDeviceClass.FIRMWARE
     _attr_release_url = f"https://github.com/{REPOSITORY}/blob/main/RELEASE_NOTES.md"
 

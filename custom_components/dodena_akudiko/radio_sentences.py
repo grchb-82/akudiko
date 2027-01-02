@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 import re
 
-from .own_volume import volume_command
+from .own_volume import BY, STEP_PERCENT, volume_command
 from .places import most_alike
 from .sentences import words
 
@@ -17,10 +17,12 @@ RADIO = r"(?:(?:das|dein) )?(?:web|internet)?radio"
 SWITCH = r"(?:(?:mache?|schalte?|stelle?|drehe?) )?"
 DONE = r"(?: ?(?:machen|schalten|stellen))?"
 STATION = r"(?:(?:den|der|einen|zum|zu|auf) )*(?:radio)?sender"
+# "Stühle" is what the speech recognition makes of "Spiele" or "Stelle".
+PLAY = r"(?:ich )?(?:spiele?|starte?|stelle?|stühle)"
 # Operation -> sentences; the first match counts.
 ORDERS = {
     "stop": (rf"{SWITCH}{RADIO} (?:aus|ab){DONE}", rf"(?:stoppe?|beende|stopp) {RADIO}", rf"{RADIO} (?:stopp?|stoppen|beenden)"),
-    "play": (rf"{SWITCH}{RADIO} (?:an|ein){DONE}", rf"(?:spiele?|starte?) {RADIO}(?: ab)?", rf"{RADIO}(?: starten| hören| spielen)?",
+    "play": (rf"{SWITCH}{RADIO} (?:an|ein){DONE}", rf"{PLAY} ?{RADIO}(?: ab)?", rf"{RADIO}(?: starten| hören| spielen)?",
              rf"ich (?:will|möchte|würde gerne?) {RADIO} hören"),
     "next": (rf"(?:{SWITCH}|spiele? |nimm )(?:(?:den|einen|auf den|zum) )?(?:nächste[nrs]?|andere[nrs]?) (?:radio)?sender(?: an| ein)?",
              rf"{STATION} (?:weiter|vor)(?: schalten)?", r"(?:radio )?weiterschalten"),
@@ -40,9 +42,10 @@ LEVEL = re.compile(rf"{SWITCH}{RADIO} (?:auf )?{PERCENT}{DONE}")
 ON_AT_LEVEL = tuple(re.compile(pattern) for pattern in (
     rf"{SWITCH}{RADIO} (?:an|ein){DONE} (?:(?:und|mit|auf|bei) )*(?:lautstärke )?(?:auf )?{PERCENT}",
     rf"(?:spiele?|starte?) {RADIO} (?:(?:mit|auf|bei) )?(?:lautstärke )?{PERCENT}"))
-LOUDER = re.compile(rf"{SWITCH}{RADIO} (?:(?:etwas|ein bisschen|ein wenig|viel|noch) )*(?P<change>lauter|leiser){DONE}")
+LOUDER = re.compile(rf"{SWITCH}{RADIO} (?:(?:etwas|ein bisschen|ein wenig|viel|noch) )*(?P<change>lauter|leiser)(?: (?P=change))*{DONE}")
+LOUDER_BY = re.compile(rf"{SWITCH}{RADIO} {BY} (?P<change>lauter|leiser){DONE}")
 NAMED = tuple(re.compile(pattern) for pattern in (
-    r"(?:spiele?|starte?|nimm) (?P<name>.+?)(?: ab)?",
+    r"(?:ich )?(?:spiele?|starte?|nimm) (?P<name>.+?)(?: ab)?",
     r"(?:schalte?|mache?|stelle?|wechsele?|wechsle) (?:das radio )?(?:auf |zu )?(?P<name>.+?)(?: (?:an|ein|um))?",
     r"(?P<name>.+?) (?:spielen|hören|an|ein|anmachen|einschalten|anschalten)", r"ich (?:will|möchte|würde gerne?) (?P<name>.+?) hören"))
 BEFORE = re.compile(r"^(?:(?:mir|uns|den|das|der|die|sender|radiosender|radio) )+")
@@ -54,7 +57,7 @@ class RadioOrder:
     operation: str
     names: tuple[str, ...] = ()        # possible names of a station
     whole: str = ""                    # sentence that is perhaps nothing but a name
-    value: int | None = None           # percent, also for "play", or the direction 1 and -1
+    value: float | None = None         # percent, also for "play", or the steps to go: 1 louder, -2 quieter
 
 
 def parts(name: str) -> list[str]:
@@ -79,6 +82,8 @@ def radio_order(text: str, on: bool) -> RadioOrder:
             return RadioOrder(operation, value=percent)
     if match := LOUDER.fullmatch(sentence):
         return RadioOrder("change volume", value=1 if match["change"] == "lauter" else -1)
+    if (match := LOUDER_BY.fullmatch(words(text.replace("%", " Prozent")))) and 0 < int(match["by"]) <= 100:
+        return RadioOrder("change volume", value=int(match["by"]) / STEP_PERCENT * (1 if match["change"] == "lauter" else -1))
     if on and ENOUGH.fullmatch(sentence):
         return RadioOrder("stop")
     if on and not OWN_VOICE.search(sentence) and (command := volume_command(text)) and command[1] is None:

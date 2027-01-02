@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up DODENA AKUDIKO",
+        "title": "Set up AKUDIKO",
         "description": "Central room control for AKUDIKO devices. After setup, classify areas, approve individual entities and register AKUDIKOs. Unclassified areas are blocked."
       }
     },
@@ -258,7 +258,11 @@
         "data": {
           "conversation_agent": "Language model",
           "speech_output": "Speech output with moods",
-          "voice_log": "Voice log"
+          "voice_log": "Voice log",
+          "pronunciation": "Pronunciation"
+        },
+        "data_description": {
+          "pronunciation": "One word or name of at most five words per row: as written on the left, as spoken on the right, for example \"Captain = Käpten\". It only changes what is spoken, not what is shown."
         }
       },
       "alarm": {
@@ -587,7 +591,8 @@
       "quiet_hours": "Please enter both times; they must not be the same.",
       "quiet_when": "Please enter times or an entity.",
       "lock_invalid": "Only existing locks, gates and door drives are possible here.",
-      "badge": "The beacon of the badge is not registered, or the precision is not between 1 and 3 m."
+      "badge": "The beacon of the badge is not registered, or the precision is not between 1 and 3 m.",
+      "pronunciation": "Every row of the pronunciation needs a text on both sides of the equals sign: at most 80 characters, at most five words on the left."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",

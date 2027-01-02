@@ -4,10 +4,11 @@ from homeassistant.helpers import llm
 
 from .const import CONFIRMED
 from .dodena_tools import AnswerTool
+from .own_volume import STEP_PERCENT
 from .policy import Denied
 from .radio_sentences import RadioOrder, meant
 
-OPERATIONS = ("play", "stop", "next", "previous", "set_volume", "status")
+OPERATIONS = ("play", "stop", "next", "previous", "louder", "quieter", "set_volume", "status")
 PROMPT_RADIO = (" For the radio of the requesting device and its stations use akudiko_radio without akudiko_list; other players in "
                 "the room are entities of akudiko_list.")
 
@@ -16,7 +17,7 @@ class RadioTool(AnswerTool):
     name = "akudiko_radio"
     description = (
         "Radio of the requesting device: play the station named in station, or the last one without a name, stop it, turn to the "
-        "next or previous station, set_volume to percent, or read the names of all stations and what is playing with status. Songs, artists and other "
+        "next or previous station, set_volume to percent, louder or quieter by percent ('um 20 Prozent lauter'), or read the names of all stations and what is playing with status. Songs, artists and other "
         "stations than those of status are not available; say so if asked. For 'Radio an, 15 Prozent' use play together with percent."
     )
     parameters = vol.Schema({
@@ -39,6 +40,9 @@ class RadioTool(AnswerTool):
             if percent is None:
                 raise Denied("value missing")
             return self.result(await radio.volume(pod, RadioOrder("set volume", value=percent)))
+        if operation in ("louder", "quieter"):
+            steps = (percent or STEP_PERCENT) / STEP_PERCENT
+            return self.result(await radio.volume(pod, RadioOrder("change volume", value=steps if operation == "louder" else -steps)))
         await radio.ready()
         stations = {station.name: station for station in radio.of(pod)}
         on = pod in radio.on or radio.playing(pod)

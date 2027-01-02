@@ -46,6 +46,8 @@ from .openings import Openings
 from .outcome import Outcomes
 from .output import Output
 from .own_volume import OwnVolume
+from .pronunciation import Pronunciation, pronunciation, rows
+from .spoken_times import spoken_times
 from .personal_reminders import PersonalReminders
 from .phones import Phones
 from .policy import Denied
@@ -212,6 +214,14 @@ class Management:
         entity=pod_entity(self.c.hass,pod,domain,name)
         state=self.c.hass.states.get(entity) if entity else None
         return state.state if state else ""
+
+    @property
+    def pronunciation(self) -> Pronunciation:
+        return pronunciation(rows(self.c.options))
+
+    def spoken(self, text: str) -> str:
+        """A text as the voice shall read it: times, dates and foreign words."""
+        return self.pronunciation(spoken_times(text))
 
     def quiet(self,pod):
         """Neither a house alert nor an alarm clock is active."""

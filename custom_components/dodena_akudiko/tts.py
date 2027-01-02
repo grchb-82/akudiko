@@ -6,24 +6,43 @@ languages, the voices and the sound itself, comes from the engine in the options
 """
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from dataclasses import replace
 from typing import Any
 
 from homeassistant.components.tts import (ATTR_VOICE, TextToSpeechEntity, TTSAudioRequest, TTSAudioResponse, TtsAudioType, Voice,
                                           get_engine_instance)
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SPEECH_OPTION
+from .const import DOMAIN, SPEECH_OPTION
 from .moods import UNIQUE_ID, speaker
 
 SPEAKER = "speaker"                     # option of Piper and other Wyoming services
 LANGUAGE = "de-DE"                      # as long as no engine is there
 PIPER = "wyoming"
+
+
+def chosen_engine(hass: HomeAssistant, options: Mapping) -> str | None:
+    """The engine of the options, otherwise Piper if it is there."""
+    return options.get(SPEECH_OPTION) or next(
+        (entity.entity_id for entity in er.async_get(hass).entities.values()
+         if entity.domain == "tts" and entity.platform == PIPER and not entity.disabled_by), None)
+
+
+def voice_is_there(hass: HomeAssistant, options: Mapping, engine: str | None) -> bool:
+    """Whether the speech output of an assistant has been loaded. An engine that is no entity counts as loaded."""
+    entry = er.async_get(hass).async_get(engine) if engine else None
+    if entry and entry.platform == DOMAIN:
+        engine = chosen_engine(hass, options)
+    if not engine or not engine.startswith("tts."):
+        return True
+    state = hass.states.get(engine)
+    return state is not None and state.state != STATE_UNAVAILABLE
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
@@ -38,12 +57,7 @@ class MoodyVoice(TextToSpeechEntity):
         self.entry = entry
 
     def engine(self) -> TextToSpeechEntity | None:
-        """The engine of the options, otherwise Piper if it is there."""
-        chosen = self.entry.options.get(SPEECH_OPTION)
-        if not chosen:
-            registry = er.async_get(self.hass)
-            chosen = next((entity.entity_id for entity in registry.entities.values()
-                           if entity.domain == "tts" and entity.platform == PIPER and not entity.disabled_by), None)
+        chosen = chosen_engine(self.hass, self.entry.options)
         found = get_engine_instance(self.hass, chosen) if chosen and chosen != self.entity_id else None
         return found if isinstance(found, TextToSpeechEntity) else None
 

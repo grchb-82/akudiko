@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 from .anchors import distance
 from .const import GREETING_NAME, GREETING_OPEN_NAME
 from .crew import CAPTAIN, FIRST_OFFICER
-from .spoken_times import spoken_times
+from .tts import voice_is_there
 
 _LOGGER = logging.getLogger(__name__)
 NEARBY = 2.0     # metres
@@ -39,7 +39,9 @@ class Greeting:
         if pod in self.running or self.m.state(pod, "binary_sensor", GREETING_OPEN_NAME) != "on":
             return
         text = phrase(dt_util.now().hour, self.names(pod))
-        if text:
+        # After a restart of Home Assistant the speech output takes longer than the beacons. Every start allows only one try,
+        # so the next measurement asks again.
+        if text and self.can_speak(pod):
             self.running.add(pod)
             self.c.hass.async_create_task(self.speak(pod, text))
 
@@ -74,11 +76,15 @@ class Greeting:
             await self.m.set_pod_entity(pod, "button", GREETING_NAME, "press")
             await self.c.hass.services.async_call(
                 "assist_satellite", "announce",
-                {"entity_id": satellite, "message": spoken_times(text), "preannounce": False}, blocking=True)
+                {"entity_id": satellite, "message": self.m.spoken(text), "preannounce": False}, blocking=True)
         except Exception as err:
             _LOGGER.warning("Greeting could not be played: %s", type(err).__name__)
         finally:
             self.running.discard(pod)
+
+    def can_speak(self, pod) -> bool:
+        pipeline = self.m.filter_comparison.pipeline(pod)
+        return pipeline is None or voice_is_there(self.c.hass, self.c.options, pipeline.tts_engine)
 
     def satellite(self, pod) -> str | None:
         """Assist entity of the pod, unless it is busy or unreachable."""

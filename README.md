@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
 - ESPHome desktop firmware: **0.8.0**
-- Home Assistant custom integration: **0.8.0**
+- Home Assistant custom integration: **0.8.1**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -35,7 +35,7 @@ packages:
 
 ## 2. Integration installieren
 
-Kopiere `custom_components/dodena_akudiko/` nach `/config/custom_components/dodena_akudiko/` in Home Assistant und starte Home Assistant neu. Füge anschließend unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** „DODENA AKUDIKO“ hinzu. Die ESPHome-Integration bleibt installiert.
+Kopiere `custom_components/dodena_akudiko/` nach `/config/custom_components/dodena_akudiko/` in Home Assistant und starte Home Assistant neu. Füge anschließend unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** „AKUDIKO“ hinzu. Die ESPHome-Integration bleibt installiert.
 
 Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Veröffentlichung müssen die tatsächlichen GitHub-Adressen der Dokumentation und des Issue-Trackers sowie der Repository-Codeowner im Manifest ergänzt werden. Ohne diese Angaben manuell installieren.
 
@@ -116,7 +116,7 @@ Der Touchscreen sendet ausschließlich ein natives ESPHome-Geräteereignis, kein
 
 ## 4. Mistral / Sprachsteuerung: WICHTIG
 
-Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich DODENA AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKOs zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
+Verwende einen eigenen AKUDIKO-Sprachassistenten bzw. eine dafür vorgesehene Assist-Pipeline. Aktiviere in der Mistral-Konversation unter den Home-Assistant-APIs **ausschließlich AKUDIKO – Raumsteuerung**. Deaktiviere „Device control“, „Home Assistant“, „ESPHome Device Builder“, Spook, Frigate und andere APIs mit Steuerzugriff. Deaktiviere die Option „Befehle bevorzugt lokal behandeln“ / „Prefer handling commands locally“, sofern sie angeboten wird. Weise diese Pipeline den AKUDIKOs zu. Nicht die Standard-Assist-Pipeline als Steuerungs-Fallback verwenden.
 
 Die AKUDIKO-API erhält die Geräte-ID vom Home-Assistant-Sprachkontext; das Modell kann keinen anderen AKUDIKO als Ursprung angeben. Die Integration erlaubt nur registrierte, eindeutig zugeordnete AKUDIKOs, freigegebene Entitäten und direkte unterstützte Aktionen. Eigene private und gemeinsam genutzte Räume sind erlaubt; fremde Privatquartiere sind standardmäßig gesperrt. Eine administrativ erteilte, zeitlich begrenzte Autorisierung kann ausschließlich einzelne explizit freigegebene Entitäten eines fremden Privatbereichs freischalten. Erlaubte Funktionen: Zustand und Verlauf lesen, Termine lesen und nach Bestätigung eintragen, Licht/Schalter ein- und ausschalten, alle freigegebenen Lichter eines Raums schalten, einzelnen aktiven Celsius-Sollwert und Voreinstellung eines Thermostats einstellen, Thermostat ein- und ausschalten, Rollos, Medien und Ventilatoren steuern, einzeln freigegebene Szenen aktivieren, Listen führen, Option einer Auswahlliste wählen, Zahlenwert innerhalb seiner Grenzen setzen, Ansicht auf dem anfragenden AKUDIKO öffnen. Bei verweigerten Tool-Aufrufen wird die vorhandene lokale Fehlerton-Funktion des anfragenden AKUDIKOs direkt ausgelöst. Verbieten die Freigaben einen Befehl, soll die Modellantwort genau `AKUDIKO_DENIED` sein. Ist nur etwas unklar, fragt AKUDIKO nach, statt abzulehnen, z. B. „Meinst du die Stehlampe im Büro?“, und hört danach ohne Aktivierungswort wieder zu. Fehlen zu einer Frage die Daten, sagt AKUDIKO „Dazu habe ich keine Daten.“ Ergibt ein Satz keinen Sinn, antwortet das Modell mit `AKUDIKO_UNCLEAR`, und das Display zeigt NICHT VERSTANDEN. Allgemeine Wissensfragen können weiterhin vom Modell beantwortet werden.
 
@@ -217,7 +217,7 @@ Im Private Mode bleibt nur die Bedienung am Display.
 | „Lösche den Timer“, „Timer aus“, „Lösche alle Timer“ | Löschen; bei mehreren fragt AKUDIKO nach, welcher gemeint ist |
 | „Welche Erinnerungen habe ich?“, „Lösche die Erinnerung an die Pizza“, „Lösche alle Erinnerungen“ | Vorlesen und Löschen der eigenen Erinnerungen |
 
-Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Fehlt der Anlass oder die Zeit, fragt er danach. Eine Erinnerung für jemand anderen löscht, wer sie gestellt hat, oder die Person selbst. Die Bestätigung nennt immer, worauf AKUDIKO wirklich wartet, z. B. „sobald Haustür auf Geöffnet wechselt“. Stimmt das nicht, die Erinnerung löschen und das Gerät genauer benennen.
+Feste Zeiten versteht AKUDIKO ohne Sprachmodell, „wenn …“ braucht es. Fehlt der Anlass oder die Zeit, fragt er danach. Auf „Woran soll ich dich erinnern?“ geht auch „Egal“, dann kommt die Ansage ohne Anlass. Eine Erinnerung für jemand anderen löscht, wer sie gestellt hat, oder die Person selbst. Die Bestätigung nennt immer, worauf AKUDIKO wirklich wartet, z. B. „sobald Haustür auf Geöffnet wechselt“. Stimmt das nicht, die Erinnerung löschen und das Gerät genauer benennen.
 
 - **Ort:** Die Ansage kommt an dem AKUDIKO, der deinen Beacon am stärksten empfängt. Bist du zu Hause, wirst aber nicht empfangen, spricht nach einer Minute der AKUDIKO, an dem du gefragt hast. Ohne erkannte Person gehört die Erinnerung zu diesem Gerät.
 - **Unterwegs:** Die Ansage wartet bis zu 30 Tage, bis du wieder empfangen wirst, und nennt dann die ursprüngliche Zeit. Dafür braucht die Person einen Standort in Home Assistant, siehe Abschnitt 9.
@@ -265,6 +265,7 @@ Hat ein Raum kein Thermostat, schalten „Heizung an“ und „Heizung aus“ di
 | „Rollos runter“, „Rollo im Bad hoch“, „Rollos stopp“ | Alle freigegebenen Rollos des Raums |
 | „Rollos auf 30 Prozent“ | Position; 100 Prozent ist offen |
 | „Mach lauter“, „Leiser“ | Läuft auf diesem AKUDIKO das Radio (Abschnitt 22) oder im Raum Musik oder der Fernseher, ist dessen Lautstärke gemeint, sonst die Stimme von AKUDIKO |
+| „Um 20 Prozent lauter“, „10 Prozent leiser“ | Um so viele Prozentpunkte, sonst sind es 10 |
 | „Lautstärke auf 60 Prozent“ | Stimme von AKUDIKO, Werte wie bei „Lautsprecher“ in Home Assistant (Abschnitt 6) |
 | „Mach den Fernseher aus“, „Pause“, „Schalte auf ARD“ | Freigegebenes Gerät, über das Sprachmodell |
 | „Setz Milch auf die Einkaufsliste“, „Was steht auf der Einkaufsliste?“ | Freigegebene Liste, über das Sprachmodell. Ist keine freigegeben, bietet AKUDIKO sie auch nicht an |
@@ -355,10 +356,10 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.8.0
+### Auf 0.8.1
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
-2. **Firmware:** Danach 0.8.0 auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+2. **Firmware:** Dazu gehört die Firmware 0.8.0. Wer eine ältere hat, installiert sie danach auf jedem AKUDIKO, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
 5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
@@ -372,6 +373,8 @@ AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu 
 Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.
 
 Die Ansichten der DODENA-Integrationen sind zuerst ausgeblendet. Beim Wischen erscheinen sie, sobald sie am AKUDIKO unter **MENÜ → Screens** eingeschaltet sind, siehe Abschnitt 6.
+
+In HACS und unter „Geräte & Dienste“ heißt die Integration jetzt „AKUDIKO“, und die API der Mistral-Konversation „AKUDIKO – Raumsteuerung“. Ihre Auswahl bleibt erhalten.
 
 Kommt das Update von einer Version vor 0.6.2, zuerst den folgenden Absatz beachten.
 
@@ -712,6 +715,19 @@ Nach oben oder unten wischen wechselt auf der Uhr zwischen vier Ansichten. Jeder
 
 Der Profilname steht nur in der Standard-Ansicht von `LCARS`. Fehlt die Verbindung zu Home Assistant, wird ein sonst blaues Feld rot, und es erscheint OFFLINE.
 
+### Aussprache
+
+Eine deutsche Stimme liest fremde Wörter nach deutschen Regeln. In den AKUDIKO-Optionen steht dafür unter **Sprachassistent und Sprachmodell** die Liste **Aussprache**, je Zeile ein Wort oder Name mit höchstens fünf Wörtern: links wie geschrieben, rechts wie gesprochen. Vorgegeben sind:
+
+| Geschrieben | Gesprochen |
+|---|---|
+| Captain | Käpten |
+| Orange Line | Orrindsch Lein |
+| Green Line | Green Lein |
+| Nouvelle édition | Nuwell Edission |
+
+Die Zeilen lassen sich ändern, löschen und ergänzen, z. B. um Namen und Schulbücher. Groß- und Kleinschreibung spielen keine Rolle, ein angehängtes „s“ wird mit erkannt. Die Liste gilt nur für das, was ein AKUDIKO spricht, nicht für die Anzeige.
+
 ### Lautstärke der Sprache
 
 Der Regler gilt für Antworten, Durchsagen, Medien und Anrufe. 0 dB ist die Vorgabe und die lauteste Stufe ohne Verzerrung. Darüber verstärkt der AKUDIKO zusätzlich, das kann verzerren; diese Stufen sind auf dem Display rot. Im Anruf werden laute Spitzen vorher abgesenkt, sodass die Stimme lauter wird, ohne abgeschnitten zu werden.
@@ -724,7 +740,7 @@ Der Regler gilt für Antworten, Durchsagen, Medien und Anrufe. 0 dB ist die Vorg
 | −6 dB | 70 % |
 | −27 dB | 35 % |
 
-Per Sprache geht beides: „Lautstärke auf 0 dB“, „Lautstärke auf minus 12 Dezibel“ oder „Lautstärke auf 50 Prozent“. Leiser als −27 dB wird AKUDIKO nicht und sagt das dazu. Das Sprachprotokoll nennt den eingestellten Wert.
+Per Sprache geht beides: „Lautstärke auf 0 dB“, „Lautstärke auf minus 12 Dezibel“ oder „Lautstärke auf 50 Prozent“. „Um 20 Prozent lauter“ erhöht um 20 Prozentpunkte. Leiser als −27 dB wird AKUDIKO nicht und sagt das dazu. Das Sprachprotokoll nennt den eingestellten Wert.
 
 ### Lautstärke der Signaltöne
 
@@ -759,7 +775,7 @@ Wird ein AKUDIKO eingesteckt oder neu gestartet und ist ein Beacon höchstens et
 | 23–5 Uhr | Keine |
 
 - Der Name stammt von der Person, der der Beacon zugeordnet ist (Abschnitt 9), sonst wird die Beacon-ID gesprochen.
-- Es begrüßt nur der AKUDIKO, der dem Beacon am nächsten ist, einmal je Start und innerhalb der ersten Minute nach der Verbindung. Eine unterbrochene WLAN-Verbindung löst keine Begrüßung aus.
+- Es begrüßt nur der AKUDIKO, der dem Beacon am nächsten ist, einmal je Start und innerhalb der ersten Minute nach der Verbindung. Eine unterbrochene WLAN-Verbindung löst keine Begrüßung aus. Ist die Sprachausgabe von Home Assistant noch nicht bereit, wartet die Begrüßung innerhalb dieser Minute darauf.
 - Gesprochen wird mit der Stimme der Assist-Pipeline des AKUDIKO. „Begruessung Lautstaerke“ auf 0 % schaltet die Begrüßung für diesen AKUDIKO ab.
 - Für eine passende Entfernung den Beacon kalibrieren (Abschnitt 9).
 
@@ -821,16 +837,16 @@ Jeder Plan kann AKUDIKO oder Beacon verwenden. Bei Beacon-Modus muss die Entitä
 
 Einrichten in den Optionen **Personen: Autorisierungscode, Privatquartier, Kalender**. Der Beacon muss über seinen Gerätetracker einer Person zugeordnet sein (Abschnitt 9). Der Code besteht aus drei Wörtern des Buchstabieralphabets und drei Ziffern. Jede Person bekommt einen eigenen und erreicht damit nur ihre eigenen Daten.
 
-Gesprochen wird erst der Vorname, dann der Code; „Autorisierung“ davor ist möglich. Fragt AKUDIKO „Autorisierung erforderlich.“, hört er gleich wieder zu und beantwortet nach dem Code die ursprüngliche Frage. Der Code lässt sich auch vorab nennen oder an einen Befehl anhängen: „Mach im Privatquartier von Lukas das Licht an, Autorisierung, Vorname, Code“. Das Wort „Autorisierung“ oder „Code“ trennt dabei beides.
+Gesprochen wird erst der Vorname, dann der Code; „Autorisierung“ oder „Autorisieren“ davor ist möglich. Fragt AKUDIKO „Autorisierung erforderlich.“, hört er gleich wieder zu und beantwortet nach dem Code die ursprüngliche Frage. Der Code lässt sich auch vorab nennen oder an einen Befehl anhängen: „Mach im Privatquartier von Lukas das Licht an, Autorisierung, Vorname, Code“. Das Wort „Autorisierung“ oder „Code“ trennt dabei beides.
 
 Nach dieser Aufforderung gilt jeder Satz an diesem AKUDIKO als Versuch, auch ein falsch verstandener: bis zu eine Minute lang, nach einem falschen Code noch 30 Sekunden. So gelangt kein Teil des Codes ins Sprachprotokoll oder zum Sprachmodell. „Abbrechen“ beendet das Warten. Wird nur die vorige Frage wortgleich wiederholt, zählt das nicht als Versuch, und AKUDIKO fragt erneut nach dem Code.
 
 - Er gilt nur zusammen mit dem Beacon der Person als nächstem Beacon, nur an diesem AKUDIKO und fünf Minuten lang. Verschwindet der Beacon, endet die Autorisierung früher.
 - Nach fünf falschen Codes ist die Eingabe zwei Minuten gesperrt. AKUDIKO sagt nie, was falsch war. Das eingeschaltete Sprachprotokoll (Abschnitt 4) nennt den Grund, z. B. dass der Vorname nicht zum nächsten Beacon gehört, aber nie etwas vom Gesagten.
-- Schreibt die Spracherkennung Buchstabierwörter zusammen, z. B. „Alphabravo Charlie“, erkennt AKUDIKO sie trotzdem, wenn sie eindeutig sind.
-- Der Code steht am Ende des Satzes, die drei Ziffern werden einzeln gesprochen. „Hundertdreiundzwanzig“ oder ein „bitte“ danach machen ihn ungültig.
-- Ist ein Code erwartet oder angekündigt, erkennt AKUDIKO auch ähnlich klingende Buchstabierwörter, wenn nur eines gemeint sein kann. Vorname und Code müssen danach genau stimmen.
-- Gespeichert wird nur ein Prüfwert. Sprachprotokoll und Sprachmodell erhalten den Code nicht.
+- Schreibt die Spracherkennung Buchstabierwörter zusammen oder trennt sie falsch, z. B. „Alphabravo Charlie“ oder „Fox trotz“, erkennt AKUDIKO sie trotzdem, wenn sie eindeutig sind.
+- Der Code steht am Ende des Satzes, die drei Ziffern werden einzeln gesprochen. „Hundertdreiundzwanzig“ oder andere Wörter danach machen ihn ungültig; „Stopp“, „Danke“ und „Bitte“ stören nicht.
+- AKUDIKO erkennt auch ähnlich klingende Buchstabierwörter, wenn nur eines gemeint sein kann. Vorname und Code müssen danach genau stimmen.
+- Gespeichert wird nur ein Prüfwert. Sprachprotokoll und Sprachmodell erhalten den Code nicht, auch keinen Satz, der mit „Autorisierung“ beginnt und nicht verstanden wurde.
 
 **Schalten in Privatquartieren von außerhalb:**
 
@@ -842,7 +858,7 @@ Nach dieser Aufforderung gilt jeder Satz an diesem AKUDIKO als Versuch, auch ein
 
 Auch eine Reinigung in einem Privatquartier können Captain und Nummer 1 so starten. Fremde Zustände, Werte und Kalender bleiben zu. Gesperrte Entitäten bleiben gesperrt. „Licht im ganzen Haus aus“ lässt Privatquartiere aus, solange kein Code genannt ist.
 
-**Grenzen:** Wer im Raum ist, hört Code und Antwort. Eine Spracherkennung in der Cloud, z. B. von Mistral, erhält den gesprochenen Code ebenfalls, und die Fehlersuche des Sprachassistenten in Home Assistant zeigt Administratoren die letzten erkannten Sätze. Der Code schützt vor Neugier im Haushalt, nicht vor einem Angreifer. Keinen Code verwenden, der auch anderswo gilt.
+**Grenzen:** Wer im Raum ist, hört Code und Antwort. Eine Spracherkennung in der Cloud, z. B. von Mistral, erhält den gesprochenen Code ebenfalls, eine lokale wie Whisper schreibt ihn in ihr eigenes Protokoll, und die Fehlersuche des Sprachassistenten in Home Assistant zeigt Administratoren die letzten erkannten Sätze. Der Code schützt vor Neugier im Haushalt, nicht vor einem Angreifer. Keinen Code verwenden, der auch anderswo gilt.
 
 ### Schlösser, Tore und Haustür
 
@@ -1530,7 +1546,7 @@ Groß- und Kleinschreibung und Leerzeichen spielen keine Rolle. Vor dem Speicher
 | | „Radio an, 15 Prozent“ | Zuletzt gewählter Sender in dieser Lautstärke |
 | | „Spiele SWR3“, „SWR Kultur“ | Bestimmter Sender |
 | WEITER, nach oben oder unten wischen | „Nächster Sender“, „Vorheriger Sender“ | Sender wechseln |
-| LAUTER, LEISER | „Lauter“, „Radio auf 30 Prozent“ | Nur die Lautstärke des Radios |
+| LAUTER, LEISER | „Lauter“, „Um 20 Prozent lauter“, „Radio auf 30 Prozent“ | Nur die Lautstärke des Radios |
 | | „Welcher Sender läuft?“, „Welche Sender gibt es?“ | Gesprochene Antwort |
 
 Zur Seite wischen wechselt die Ansicht, das Radio läuft weiter. Die Balken folgen dem Ton, links die tiefen und rechts die hohen Töne. Die Linie darunter zeigt alle Sender, der große Punkt den aktuellen.

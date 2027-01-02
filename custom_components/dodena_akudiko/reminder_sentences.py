@@ -32,6 +32,9 @@ HOUR = r"(?:um )?(?P<hour>\d{1,2})(?:[:.](?P<minute>\d{2})(?: uhr)?| uhr(?: (?P<
 ANY_DELAY, ANY_DAY, ANY_HOUR = (re.compile(rf"(?<!\S)(?:{pattern})(?!\S)", re.IGNORECASE) for pattern in (DELAY, DAY, HOUR))
 REMIND = re.compile(r"erinner[en]? (?P<who>mich|[^\W\d_]+)(?:,? (?P<rest>.+))?", re.IGNORECASE)
 NOBODY = frozenset("uns alle jeden daran dran an am um in heute morgen übermorgen bitte die der das dich euch sie ihn".split())
+# Answers to "Woran soll ich dich erinnern?" that leave it open
+NO_MATTER = re.compile(r"(?:(?:das ist|ist) )?egal|(?:an )?nichts(?: bestimmtes)?|(?:einfach|nur) so|weiss ich nicht|weiß ich nicht", re.IGNORECASE)
+ONLY_WHEN = re.compile(rf"erinner[en]? mich,? {WHEN}", re.IGNORECASE)
 REMIND_ONLY = re.compile(r"(?:kannst du |könntest du )?(?:mich )?erinner[en]?(?: mich)?(?: (?:an|daran|etwas|an etwas))?", re.IGNORECASE)
 ABOUT_START = re.compile(r"(?:ans?|am|daran,?|dass) ", re.IGNORECASE)
 # "daran Zimmer aufräumen" is a keyword and no clause with "zu".
@@ -40,7 +43,7 @@ CONDITION = re.compile(r"\b(?:wenn|sobald|falls|bevor|jeden|jede|täglich|immer)
 AGAIN = re.compile(r"^(?:noch ?mal|noch einmal|auch|wieder) ", re.IGNORECASE)
 ABOUT = r"(?P<about>(?:ans?|daran,?|dass) .+?)"
 SENTENCES = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
-    rf"erinner[en]? mich,? {WHEN}(?:,? {ABOUT})?",                    # Erinnere mich in 20 Minuten an die Pizza
+    rf"erinner[en]? mich,? {WHEN},? {ABOUT}",                         # Erinnere mich in 20 Minuten an die Pizza
     rf"erinner[en]? mich,? {ABOUT},? {WHEN}",                         # Erinnere mich an die Pizza um 18 Uhr
     rf"(?:sage?|gib|gebe) mir {WHEN} bescheid",
 ))
@@ -190,6 +193,12 @@ def completed(before: str, answer: str) -> str:
             said = said.replace(rest, f"daran {rest}", 1)
     start = "Erinnere mich" if REMIND_ONLY.fullmatch(before) else before
     return f"{start} {said}"
+
+
+def without_reason(before: str, answer: str, now: datetime) -> Order | None:
+    """Reminder of a sentence that only names a time, if the answer leaves open what it is about."""
+    at = due(match.groupdict(), now) if NO_MATTER.fullmatch(spoken(answer)) and (match := ONLY_WHEN.fullmatch(before)) else None
+    return Order("add", due=at) if at else None
 
 
 def due(parts: dict, now: datetime) -> datetime | None:

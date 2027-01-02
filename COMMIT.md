@@ -1,16 +1,12 @@
-# feat: screens for the DODENA integrations, hot water mode, badges as moving anchors
+# fix: relative volume, authorization code, pronunciation, false confirmations
 
-- Keep the listening, acknowledge and deny tones silent in Private Mode
-- Confirm a request with a green view, like the red one of a refusal
-- Name the versions of firmware and integration on the page "Über", and list the DODENA integrations with their versions under MEHR
-- Add a screen for KATHARCH, hot water, stock, ZIGARIA, SOMA and Zyxel, as long as the integration is installed and released
-- Start the cleaning of the own room and enter the mode of the hot water on these screens
-- Enter and ask the mode of the hot water by voice
-- Send personal values directly to the device, never through an entity or event
-- Let badges that persons carry help as moving anchors if the fixed anchors locate them precisely enough
-- Answer which room is being cleaned, was cleaned last and comes next
-- Never read a marker such as AKUDIKO_OK aloud and speak short dates in full
-- Respect the book in questions about the vocabulary pace
-- Accept a command together with the authorization code in one sentence
-- Switch light and heating in private quarters with the code
-- Open and close chosen locks, gates and doors with the code
+- Recognize "Autorisieren" like "Autorisierung", and never pass a sentence that begins with it to the language model or the voice log
+- Accept spelling words that the speech recognition has joined or divided wrongly, and ignore "Stopp" after the code
+- Raise and lower the volume by the percentage that was said instead of setting it
+- Never confirm a request for which the language model carried out nothing
+- Understand more sentences for starting the radio and for its volume
+- Ask what a reminder is about if only the time was said
+- Wait with the greeting until the speech output is available
+- Speak "2. Januar" as "zweiter Januar" in the right form
+- Add a list for the pronunciation of words and names, with "Captain" and some school books
+- Show the integration as "AKUDIKO" in HACS and Home Assistant

@@ -29,7 +29,7 @@ from .light_settings import STEP, LightSetting
 from .message_sentences import MessageOrder, message_order
 from .named_lamps import lamp_command
 from .outcome import ASKED_AGAIN, without_internals
-from .own_volume import volume_command
+from .own_volume import STEP_PERCENT, volume_command
 from .places import plain
 from .policy import Denied
 from .recent_actions import recent_question
@@ -134,7 +134,8 @@ class AkudikoAgent(conversation.ConversationEntity):
             answer = await self.own_answer(replace(user_input, text=first))
         if answer is None:
             if self.model:
-                with HeldAnswer(chat_log, management.output.player(pod) is not None) as held:
+                with HeldAnswer(chat_log, management.output.player(pod) is not None,
+                                management.pronunciation if self.registered(pod) else None) as held:
                     result = await self.model_answer(user_input)
                     held.release(result.response.speech.get("plain", {}).get("speech"))
                 return result
@@ -165,7 +166,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=user_input.agent_id, content=note))
         response, expects = intent.IntentResponse(language=user_input.language), self.expects_answer(pod, answer)
-        response.async_set_speech(await management.output.instead(pod, spoken_times(answer), expects))
+        speech = await management.output.instead(pod, spoken_times(answer), expects)
+        response.async_set_speech(management.pronunciation(speech) if self.registered(pod) else speech)
         return conversation.ConversationResult(response=response, conversation_id=chat_log.conversation_id,
                                                continue_conversation=expects)
 
@@ -234,7 +236,10 @@ class AkudikoAgent(conversation.ConversationEntity):
         management.recent.end(pod, not private and speech != REQUIRED)
         voice_log.write(self.coordinator, pod, f"Antwort des Sprachmodells: {HIDDEN if private else repr(speech)}"
                                                f"{f' ({notice})' if notice else ''}")
-        if (spoken := await management.output.instead(pod, speech, result.continue_conversation)) != speech:
+        spoken = await management.output.instead(pod, speech, result.continue_conversation)
+        if registered:
+            spoken = management.pronunciation(spoken)
+        if spoken != speech:
             result.response.async_set_speech(spoken)
         return result
 
@@ -462,13 +467,14 @@ class AkudikoAgent(conversation.ConversationEntity):
             return problem
         return self.done(pod) if await self.coordinator.room_covers(pod, operation, position, room, context, areas) else None
 
-    async def set_volume(self, pod: str, direction: int, percent: float | None, context) -> str:
+    async def set_volume(self, pod: str, steps: float, percent: float | None, context) -> str:
         """Louder is about the music if some is playing here, otherwise about the voice of AKUDIKO."""
         volume = self.coordinator.management.own_volume
         if percent is None and (player := volume.player(pod)):
-            await self.coordinator.command(pod, player, "louder" if direction > 0 else "quieter", context=context)
+            await self.coordinator.command(pod, player, "louder" if steps > 0 else "quieter",
+                                           value=abs(steps) * STEP_PERCENT, context=context)
             return self.done(pod)
-        reply = await volume.change(pod, direction, percent)
+        reply = await volume.change(pod, steps, percent)
         return self.done(pod) if reply == CONFIRMED else reply
 
     async def change_warmth(self, pod: str, degrees: float, room: str | None, context) -> str | None:

@@ -13,7 +13,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 
 from .beacons import IBEACON, IPHONE, MAX_BEACONS, identity
 from .const import (AGENT_OPTION, ANNOUNCE_OPTION, DOMAIN, ENERGY_OPTION, LIGHT_SWITCHES_OPTION, LOCATION_USERS_OPTION, OUTPUT_OPTION,
-                    READ_DOMAINS, SOURCES_OPTION, SPEECH_OPTION, VOICE_LOG_OPTION)
+                    PRONUNCIATION_OPTION, READ_DOMAINS, SOURCES_OPTION, SPEECH_OPTION, VOICE_LOG_OPTION)
 from .conversation import own_agent, selectable
 from .coordinator import anchor_is_valid, pod_is_valid
 from .crew import CAPTAIN, FIRST_OFFICER
@@ -36,6 +36,7 @@ from .management import LABEL, MAC
 from .nina import ANNOUNCE_FROM
 from .person_steps import PersonSteps
 from .phones import parse_key
+from .pronunciation import checked, rows as pronunciation_rows
 from .quiet_time_steps import QuietTimeSteps
 from .radio_steps import RadioSteps
 from .transit_steps import TransitSteps
@@ -96,7 +97,7 @@ class AkudikoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         if user_input is not None:
-            return self.async_create_entry(title="DODENA AKUDIKO", data={}, options={
+            return self.async_create_entry(title="AKUDIKO", data={}, options={
                 "private_areas": [], "shared_areas": [], "allowed_entities": [], "pods": {},
             })
         return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
@@ -637,13 +638,19 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             agent = user_input.get(AGENT_OPTION)
             if agent and not selectable(self.hass, agent):
                 errors[AGENT_OPTION] = "agent_invalid"
-            else:
+            try:
+                spoken_as = checked(user_input.get(PRONUNCIATION_OPTION, []))
+            except Denied:
+                errors[PRONUNCIATION_OPTION] = "pronunciation"
+            if not errors:
                 options[AGENT_OPTION] = agent or ""
                 options[VOICE_LOG_OPTION] = user_input.get(VOICE_LOG_OPTION, False)
                 options[SPEECH_OPTION] = user_input.get(SPEECH_OPTION) or ""
+                options[PRONUNCIATION_OPTION] = spoken_as
                 return self.async_create_entry(title="", data=options)
         suggested = user_input if user_input is not None else {AGENT_OPTION: options.get(AGENT_OPTION) or None,
                                                               SPEECH_OPTION: options.get(SPEECH_OPTION) or None,
+                                                              PRONUNCIATION_OPTION: list(pronunciation_rows(options)),
                                                               VOICE_LOG_OPTION: options.get(VOICE_LOG_OPTION, False)}
         excluded = [agent for agent in (own_agent(self.hass), "conversation.home_assistant") if agent]
         return self.async_show_form(step_id="voice", errors=errors, data_schema=self.add_suggested_values_to_schema(
@@ -651,6 +658,7 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                 selector.EntitySelectorConfig(domain="conversation", exclude_entities=excluded)),
                         vol.Optional(SPEECH_OPTION): selector.EntitySelector(
                             selector.EntitySelectorConfig(domain="tts", exclude_entities=own_voices(self.hass))),
+                        vol.Optional(PRONUNCIATION_OPTION): selector.TextSelector(selector.TextSelectorConfig(multiple=True)),
                         vol.Optional(VOICE_LOG_OPTION, default=False): bool}), suggested))
 
     async def async_step_alarm(self,user_input=None):

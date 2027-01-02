@@ -13,6 +13,9 @@ DATE = re.compile(r"(?<![\w.,:/-])(?P<day>0?[1-9]|[12]\d|3[01])\.(?P<month>0?[1-
 # The word before the date, perhaps with a day of the week between them
 SHORT_DAY = re.compile(rf"\b(?P<short>{'|'.join(SHORT_DAYS)})\.?,? (?={DATE.pattern})")
 BEFORE = re.compile(rf"(?:(?P<word>\w+)\s+)?(?P<weekday>(?:{'|'.join(WEEKDAYS)}),?\s+)?\Z")
+# "2. Januar", also the first one of "am 2. und 3. Januar"; a voice may take the point for the end of the sentence.
+MONTH = rf"(?:{'|'.join(MONTHS)})\b"
+WITH_MONTH = re.compile(rf"(?<![\w.,:/-])(?P<day>0?[1-9]|[12]\d|3[01])\.(?= {MONTH}|(?: (?:und|oder|bis)(?: zum)? \d{{1,2}}\.)+ {MONTH})", re.IGNORECASE)
 NO_DATE = {"version", "firmware", "integration", "kapitel", "abschnitt", "punkt", "nummer"}
 COMPLETE = {"am", "vom", "zum", "beim", "dem", "den"}               # "am siebten Januar"
 ARTICLES = {"ab": "dem ", "seit": "dem ", "nach": "dem ", "vor": "dem ", "von": "dem ", "bis": "zum ", "für": "den "}
@@ -32,7 +35,13 @@ def spoken_dates(text: str, *, complete: bool = True) -> str:
         # The point may have ended the sentence as well.
         ends = match[0].endswith(".") if match["year"] else not after.strip() or re.match(r"\s+[A-ZÄÖÜ]", after)
         return f"{inflected(ORDINALS[int(match['day'])], word, weekday, before)} {name}{'.' if ends else ''}"
+
+    def told_day(match: re.Match) -> str:
+        before = text[:match.start()]
+        around = BEFORE.search(before)
+        return inflected(ORDINALS[int(match["day"])], (around["word"] or "").casefold(), around["weekday"], before)
     text = SHORT_DAY.sub(lambda match: f"{SHORT_DAYS[match['short']]}, ", text)
+    text = WITH_MONTH.sub(told_day, text)
     return DATE.sub(told, text)
 
 
