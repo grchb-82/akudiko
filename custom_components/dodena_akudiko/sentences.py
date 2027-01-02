@@ -94,7 +94,9 @@ MISHEARD_DISHWASHER = re.compile(r"\b(s)piel(?=[- ]?maschine)", re.IGNORECASE)
 # What somebody wants to see -> page of the display, see SCREENS in const.py
 PAGES = {"uhr": "Uhr", "uhrzeit": "Uhr", "raumklima": "Raumklima", "temperatur": "Raumklima", "wecker": "Wecker", "ortung": "Ortung",
          "wetter": "Wetter", "warnungen": "Warnungen", "mathemarch": "Mathemarch", "kalender": "Kalender", "kamera": "Kamera",
-         "radio": "Radio", "anker": "Anker", "mikrofontest": "Mikrofontest", "einstellungen": "Über", "version": "Über"}
+         "radio": "Radio", "katharch": "Katharch", "reinigung": "Katharch", "saugroboter": "Katharch", "warmwasser": "Warmwasser",
+         "stratotherm": "Warmwasser", "vorrat": "Vorrat", "waage": "Zigaria", "zigaria": "Zigaria", "waschmittelwaage": "Zigaria",
+         "soma": "Soma", "gesundheit": "Soma", "zyxel": "Zyxel", "netzwerk": "Zyxel", "wlan": "Zyxel", "anker": "Anker", "mikrofontest": "Mikrofontest", "einstellungen": "Über", "version": "Über"}
 SHOW_PAGE = re.compile(r"(?:kannst du |könntest du )?(?:zeige?|zeigen|öffne) (?:(?:mir|uns) )?(?:(?:die|den|das) )?"
                        rf"(?:(?:seite|ansicht) )?(?P<page>{'|'.join(PAGES)})(?: (?:an|zeigen|anzeigen|öffnen))?")
 # "Zeige mir." without the thing to be shown

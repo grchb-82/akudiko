@@ -170,7 +170,8 @@ def house(management) -> dict:
                   "part": place.part, "received": bool(place.levels), "measured": place.fix.kind == 2, "error": round(place.fix.error, 1)}
         if not (place.fix.kind and frame and place.part == MAIN):
             return result
-        return result | share(place.fix.x, place.fix.y) | {"anchors": [number for number, anchor in enumerate(placed) if anchor.id in place.used]}
+        return result | share(place.fix.x, place.fix.y) | {"anchors": [number for number, anchor in enumerate(placed) if anchor.id in place.used],
+                                                                "badges": [{"deck": deck, **share(x, y)} for deck, x, y in place.badges]}
 
     placed = [anchor for anchor in anchors if frame and anchor.x is not None]
     shown = sorted(set(location.visible(location.released()).values()))

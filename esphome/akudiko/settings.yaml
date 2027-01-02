@@ -6,7 +6,7 @@ globals:
   - id: hidden_pages
     type: uint32_t
     restore_value: true
-    initial_value: '20'
+    initial_value: '20'  # the pages of the integrations have the opposite meaning, see sources.h
 
 script:
   # Button at the bottom left: change the shown entry, unless it has a level display.

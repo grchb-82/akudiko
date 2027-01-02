@@ -128,6 +128,7 @@ class Screen {
       case View::yellow_alert: return house_alert(yellow_palette, "GELB");
       case View::wake_alarm: return wake_alarm();
       case View::denied: return denied();
+      case View::confirmed: return confirmed();
       case View::connection: return connection();
       default: return home();
     }
@@ -167,7 +168,7 @@ class Screen {
       side = s_.wifi && !s_.online ? "HA" : "WLAN";
       side_active = s_.online;
     }
-    if (reduced) return plain_frame(title, corner, action, side, side_active, connection, &color == &red_palette);
+    if (reduced) return plain_frame(title, corner, action, side, side_active, connection, &color == &red_palette, &color == &green_palette);
     const Color side_color = side_active ? color.accent : connection ? offline : inactive;
     if (twin_angles) return twin_frame(title, corner, action, side, side_color);
     draw_angle(it_, color, side_color);
@@ -194,7 +195,7 @@ class Screen {
     // Without a frame there is more space on the right.
     const int end = reduced ? 216 : right;
     const int available = end - left - (note.empty() ? 0 : width(font_.label, note) + 6);
-    const Color color = !reduced ? color_->label : fault_ ? signal_color : color_->value;
+    const Color color = !reduced ? color_->label : marked_ ? mark_ : color_->value;
     text(left, 70, font_.label, color, TextAlign::BASELINE_LEFT, cut(font_.label, value, available));
     if (!note.empty()) text(end, 70, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, note);
   }
@@ -297,9 +298,10 @@ class Screen {
     text(x, informs(label) ? y + 5 : y + 14, font_.label, color, TextAlign::BASELINE_CENTER, label);
   }
   void plain_frame(const std::string &title, const std::string &corner, const std::string &action, const char *side,
-                   bool side_active, bool connection, bool fault) {
+                   bool side_active, bool connection, bool fault, bool success) {
     color_ = &standard_palette;
-    fault_ = fault;
+    marked_ = fault || success;
+    mark_ = success ? Color(30, 160, 80) : signal_color;
     it_.fill(ground);
     text(left, 44, font_.label, color_->detail, TextAlign::BASELINE_LEFT, title);
     text(ringed ? 192 : 198, 44, font_.label, color_->detail, TextAlign::BASELINE_RIGHT, corner);
@@ -607,6 +609,13 @@ class Screen {
     else if (!s_.refusal.empty()) row(s_.refusal);
   }
 
+  void confirmed() {
+    frame(green_palette, "ZUGANG", clock(), "BEREIT");
+    heading("ANFRAGE");
+    words("BESTÄTIGT");
+    draw_bar(it_, *color_, 10);
+  }
+
   void connection() {
     frame(standard_palette, "NETZWERK", clock(), s_.online ? "BEREIT" : "WARTEN");
     heading("VERBINDUNG");
@@ -637,7 +646,8 @@ class Screen {
   const Fonts &font_;
   const State &s_;
   const Palette *color_{&standard_palette};
-  bool fault_{false};
+  bool marked_{false};               // heading of a view without a frame in the colour of a failure or a success
+  Color mark_;
   std::string corner_;               // right end of the header with two angles
 };
 

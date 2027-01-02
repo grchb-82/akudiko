@@ -37,7 +37,7 @@ NONE_LEFT = re.compile(r"(?:hat|habe?|haben|sind|gibt)\b.*\bkeine?\b")      # "H
 YES_NO = re.compile(r"(?:hat|habe?|haben|ist|sind|bin|muss|müssen|gibt)\b")
 NAMED = re.compile(r"\b(?:bei|für|von|hat|muss|soll|braucht|ist|haben|müssen|brauchen) (\w+)")
 FOLLOWS = re.compile(r"(?:und|oder)(?: (?:was ist|wie ist es|wie sieht es))?(?: (?:mit|bei|in|für|von|im))?(?: (?:der|die|dem|das))?(?: aus)? (?P<what>.+)")
-FILL = frozenset("wie viele viel wieviel welche welches was sind ist sein noch offen fällig heute denn eigentlich in im für mit bei von der die das den dem des "
+FILL = frozenset("durchschnittszeit durchschnittswert durchschnittliche tempo lernzeit wie viele viel wieviel welche welches was sind ist sein noch offen fällig heute denn eigentlich in im für mit bei von der die das den dem des "
                  "ein eine einen ich mir mich mein meine meinen meiner du wir uns er sie es hat habe hab haben hast muss müssen soll sollen lernen gelernt "
                  "üben geübt wiederholen wiederholt fertig schon alle alles gibt bin gerade jetzt zu zum lange lang brauche braucht brauchen sekunden pro je "
                  "jede schnitt durchschnitt durchschnittlich am zuletzt letzte letzten letztes mal wann buch fach band schnell zeit minuten stück karten "
@@ -50,7 +50,8 @@ FILL = frozenset("wie viele viel wieviel welche welches was sind ist sein noch o
 class Asked:
     topic: str
     subject: str = ""                # "englisch", or another word of a title
-    number: str = ""                 # "4" of "Englisch 4"
+    number: str = ""                 # "4" of "Englisch 4" or "Access 4"
+    titled: str = ""                 # "access" of "Access 4": certainly a part of a title, also if no book has it
     words: tuple[str, ...] = ()      # what is left: perhaps the name of a child or a part of a title
     person: str = ""                 # word where the name of a child belongs, for example after "bei"
     myself: bool = False
@@ -60,7 +61,7 @@ class Asked:
     @property
     def label(self) -> str:
         """The book as it was called."""
-        return f"{self.subject[:1].upper()}{self.subject[1:]} {self.number}".strip()
+        return f"{self.subject[:1].upper()}{self.subject[1:]} {self.number}".strip() if self.subject else ""
 
 
 def subject_of(word: str) -> str | None:
@@ -68,20 +69,28 @@ def subject_of(word: str) -> str | None:
     return word if word in LANGUAGES else None
 
 
+def number_after(spoken: list[str], position: int) -> str:
+    """ "4" of "Englisch 4", "Access Vier" or "Englisch Band 4"."""
+    following = spoken[position + 1:position + 3]
+    following = following[1:] if following[:1] in (["band"], ["buch"]) else following
+    word = following[0] if following else ""
+    return NUMBERS.get(word, word if word.isdigit() else "")
+
+
 def details(sentence: str) -> dict:
     """Subject, number of the book and the remaining words."""
     joined = [match["subject"] for match in CARDS.finditer(JOINED.sub(" ", sentence)) if match["subject"]]
     spoken = [*CARDS.sub(" ", JOINED.sub(" ", sentence)).replace("-", " ").split(), *joined]
-    subject, number, rest = "", "", []
+    subject, number, titled, rest = "", "", "", []
     for position, word in enumerate(spoken):
         if found := subject_of(word) or subject_of(word.removesuffix("s")):
             subject = found
-            following = spoken[position + 1] if position + 1 < len(spoken) else ""
-            following = spoken[position + 2] if following in ("band", "buch") and position + 2 < len(spoken) else following
-            number = NUMBERS.get(following, following if following.isdigit() else "")
+            number = number_after(spoken, position)
         elif word not in FILL and not word.isdigit() and word not in NUMBERS:
             rest.append(word)
-    return {"subject": subject, "number": number, "words": tuple(rest), "today": "heute" in spoken,
+            if not number and len(word) > 3 and (number := number_after(spoken, position)):
+                titled = word
+    return {"subject": subject, "number": number, "titled": titled, "words": tuple(rest), "today": "heute" in spoken,
             "person": next((name for name in NAMED.findall(sentence) if name in rest), ""),
             "myself": bool(re.search(r"\b(?:ich|mir|mich|meine?[nr]?)\b", sentence))}
 
@@ -111,5 +120,5 @@ def follow_up(text: str, before: Asked) -> Asked | None:
     if not found["subject"] and not (found["words"] or found["myself"]) or len(found["words"]) > 2:
         return None
     if not found["subject"]:
-        found |= {"subject": before.subject, "number": before.number}
+        found |= {"subject": before.subject, "number": found["number"] or before.number}
     return Asked(before.topic, **{**found, "today": before.today}, yes_no=before.yes_no)

@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 
+from .badges import badge_of
 from .building import SHAPE, contains, known_parts, part_entry, part_of, part_suggestion, rectangles
 from .const import DOMAIN
 from .location import MAX_ROOMS, ROOM_CODE
@@ -157,6 +158,8 @@ def anchor_names(hass: HomeAssistant, options: Mapping) -> list[AnchorName]:
     for key, config in options.get(PODS, {}).items():
         found.append((f"AKUDIKO {areas.get(config.get('area'), '?')}", PODS, key, config))
     for key, config in options.get(ANCHORS, {}).items():
+        if badge_of(config):
+            continue           # somebody carries it
         device = devices.async_get(key)
         found.append(((device.name_by_user or device.name if device else None) or key[:8], ANCHORS, key, config))
     if config := options.get(PI):

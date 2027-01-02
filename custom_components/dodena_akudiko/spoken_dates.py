@@ -7,9 +7,11 @@ import re
 from .dodena.values import WEEKDAYS
 from .number_words import DAYS, MONTHS
 
+SHORT_DAYS = {name[:2]: name for name in WEEKDAYS}              # "Mo" -> "Montag"
 ORDINALS = {number: word.removesuffix("en") for word, number in reversed(DAYS.items())}     # 7 -> "siebt"
-DATE = re.compile(r"(?<![\w.,:/-])(?P<day>0?[1-9]|[12]\d|3[01])\.(?P<month>0?[1-9]|1[0-2])\.(?P<year>\d{4})?(?![\d.])")
+DATE = re.compile(r"(?<![\w.,:/-])(?P<day>0?[1-9]|[12]\d|3[01])\.(?P<month>0?[1-9]|1[0-2])\.(?P<year>\d{4})?(?:\.(?=\s|\Z)|(?![\d.]))")
 # The word before the date, perhaps with a day of the week between them
+SHORT_DAY = re.compile(rf"\b(?P<short>{'|'.join(SHORT_DAYS)})\.?,? (?={DATE.pattern})")
 BEFORE = re.compile(rf"(?:(?P<word>\w+)\s+)?(?P<weekday>(?:{'|'.join(WEEKDAYS)}),?\s+)?\Z")
 NO_DATE = {"version", "firmware", "integration", "kapitel", "abschnitt", "punkt", "nummer"}
 COMPLETE = {"am", "vom", "zum", "beim", "dem", "den"}               # "am siebten Januar"
@@ -28,8 +30,9 @@ def spoken_dates(text: str, *, complete: bool = True) -> str:
             return match[0]
         name = f"{MONTHS[int(match['month']) - 1].capitalize()}{f' {match['year']}' if match['year'] else ''}"
         # The point may have ended the sentence as well.
-        end = "" if match["year"] else "." if not after.strip() or re.match(r"\s+[A-ZÄÖÜ]", after) else ""
-        return f"{inflected(ORDINALS[int(match['day'])], word, weekday, before)} {name}{end}"
+        ends = match[0].endswith(".") if match["year"] else not after.strip() or re.match(r"\s+[A-ZÄÖÜ]", after)
+        return f"{inflected(ORDINALS[int(match['day'])], word, weekday, before)} {name}{'.' if ends else ''}"
+    text = SHORT_DAY.sub(lambda match: f"{SHORT_DAYS[match['short']]}, ", text)
     return DATE.sub(told, text)
 
 

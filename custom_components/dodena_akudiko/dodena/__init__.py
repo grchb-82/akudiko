@@ -30,10 +30,14 @@ class Dodena:
     def inventory(self) -> Inventory:
         return self.sources[Inventory.key]
 
+    def released(self) -> dict:
+        """Integrations that are released in the options, whether they are installed or not."""
+        released = self.c.options.get(SOURCES_OPTION, list(self.sources))
+        return {key: source for key, source in self.sources.items() if key in released}
+
     def available(self) -> dict:
         """Integrations that are installed and released in the options."""
-        released = self.c.options.get(SOURCES_OPTION, list(self.sources))
-        return {key: source for key, source in self.sources.items() if key in released and source.installed()}
+        return {key: source for key, source in self.released().items() if source.installed()}
 
     def source(self, key: str):
         source = self.available().get(key)
@@ -73,4 +77,6 @@ class Dodena:
                 answers.append(await getattr(found[k], question)(pod, *arguments))
             except HomeAssistantError as err:
                 _LOGGER.warning("%s could not answer: %s", found[k].title, err)
-        return " ".join(answer for answer in answers if answer) or None
+        answers = [answer for answer in answers if answer]
+        # A single answer stays as it is, because a refusal carries its short form for the display.
+        return answers[0] if len(answers) == 1 else " ".join(answers) or None

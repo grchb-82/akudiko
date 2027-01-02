@@ -4,8 +4,9 @@ from __future__ import annotations
 from homeassistant.core import State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
+from .page import Card, Page
 from .source import Source
-from .values import MISSING, amount, facts, number, plain, Value, words
+from .values import MISSING, amount, facts, number, plain, spoken_number, Value, words
 
 MODELS = {"zigaria", "scalos", "smart-scale"}       # project names of the firmware
 # End of the entity name after the product, longest first
@@ -17,6 +18,28 @@ class Scalos(Source):
     key = "scalos"
     title = "DODENA ZIGARIA"
     topics = "detergent on the scale: amount left, remaining washes"
+
+    def version(self) -> str | None:
+        """Firmware of the scale; ESPHome adds its own version in brackets."""
+        devices = dr.async_get(self.hass)
+        found = [(devices.async_get(device).sw_version or "").split(" ")[0] for device in sorted(self.devices())]
+        return next(filter(None, found), "–") if found else None
+
+    async def page(self, pod: str) -> Page:
+        """One card for every product on the scale."""
+        cards = []
+        for product, states in self.products().items():
+            stock, level, washes, dose = (states.get(kind) for kind in ("Bestand", "Füllstand", "Verbleibende Waschgänge", "Durchschnittliche Dosierung"))
+            amount_left = number(stock.state) if stock else None
+            lines = [(label, f"{spoken_number(number(state.state) or 0, 0)} {state.attributes.get('unit_of_measurement') or ''}".strip())
+                     for label, state in (("Waschgänge", washes), ("Dosierung", dose)) if state and number(state.state) is not None]
+            if (order := states.get("Nachbestellung erforderlich")) and order.state == "on":
+                lines = [*lines[:1], ("Nachbestellen", "")]
+            away = (present := states.get("Behälter vorhanden")) is not None and present.state == "off"
+            cards.append(Card(plain(product), "Nicht da" if away else spoken_number(amount_left) if amount_left is not None else "",
+                              "" if away or amount_left is None else stock.attributes.get("unit_of_measurement") or "",
+                              percent=number(level.state) if level and not away else None, lines=tuple(lines)))
+        return Page(tuple(cards))
 
     def devices(self) -> set[str]:
         return {device.id for device in dr.async_get(self.hass).devices

@@ -7,6 +7,7 @@ model, the voice log or the history of the talk.
 from __future__ import annotations
 
 from collections import defaultdict
+from difflib import SequenceMatcher
 import hashlib
 import hmac
 import re
@@ -15,12 +16,11 @@ import time
 
 from . import voice_log
 from .const import DENIED, PERSONS_OPTION
-from .crew import NO_BEACON
-from .refusal import Refusal
+from .crew import CAPTAIN, FIRST_OFFICER, NO_BEACON
+from .refusal import REQUIRED, Refusal
 from .sentences import only_called, only_question, well_heard, words
 from .talk import ends
 
-REQUIRED = "Autorisierung erforderlich."
 ACCEPTED = "Autorisierung akzeptiert."
 NO_CODE = Refusal("Für dich ist in AKUDIKO noch kein Autorisierungscode festgelegt.", "KEIN CODE")
 NO_PERSON = Refusal("Zu diesem Beacon ist in Home Assistant keine Person hinterlegt.", "KEINE PERSON")
@@ -45,6 +45,9 @@ ALPHABET = {word: words[0] for words in (
 DIGITS = {word: str(number) for number, words in enumerate((
     ("null",), ("eins",), ("zwei", "zwo"), ("drei",), ("vier",), ("fünf",), ("sechs",), ("sieben",), ("acht",),
     ("neun",))) for word in words}
+ALIKE, AHEAD = 0.7, 0.1   # similarity of a misheard spelling word, and its distance to the second best one
+# What stands before this word in a sentence is a command that the code belongs to.
+ANNOUNCED = re.compile(r"\b(?:autorisierung(?:scode)?|authorisierung|autorisiere|code)\b", re.IGNORECASE)
 INTRODUCTION = {"computer", "akudiko", "bitte", "autorisierung", "autorisierungscode", "autorisiere", "code", "authorisierung"}
 
 
@@ -71,8 +74,49 @@ def separated(word: str) -> list[str]:
     return list(next(iter(found))) if len(found) == 1 else [word]
 
 
-def spoken_code(text: str) -> tuple[str, str] | None:
-    """Name and code of a sentence. An empty code stands for something that only resembles one."""
+def sound(word: str) -> str:
+    """A word about as it is heard in German: "Ekko" and "Echo", "Alfer" and "Alpha" become the same."""
+    for written, heard in (("ph", "f"), ("v", "f"), ("w", "f"), ("th", "t"), ("ch", "k"), ("ck", "k"), ("c", "k"), ("y", "i")):
+        word = word.replace(written, heard)
+    return re.sub(r"er\Z", "a", single(word))
+
+
+def similar(word: str) -> str | None:
+    """The one spelling word that was probably misheard, or None."""
+    alike: dict[str, float] = {}
+    for known, meaning in ALPHABET.items():
+        alike[meaning] = max(alike.get(meaning, 0), SequenceMatcher(None, sound(word), sound(known)).ratio())
+    (best, first), (_, second), *_ = sorted(alike.items(), key=lambda pair: -pair[1])
+    return best if first >= ALIKE and first - second >= AHEAD else None
+
+
+def put_right(tokens: list[str]) -> list[str]:
+    """Spelling words before three digits at the end, also misheard ones. The code must still be right as a whole."""
+    if len(tokens) < 6 or not all(token.isdigit() for token in tokens[-3:]):
+        return tokens
+    begin, end = tokens[:-3], tokens[-3:]
+    for i in range(len(begin) - 2, 0, -1):
+        if (joined := begin[i] + begin[i + 1]) in ALPHABET:
+            begin[i:i + 2] = [joined]                            # "Fox Trott"
+    return [*begin[:-3], *(token if token in ALPHABET else similar(token) or token for token in begin[-3:]), *end]
+
+
+def command_before(text: str) -> tuple[str, str]:
+    """A command and the code that follows it in the same sentence: "Licht im Büro an, Autorisierung, Anna ...".
+
+    The command is shown in the voice log, so it must not contain a part of the code.
+    """
+    found = ANNOUNCED.search(text)
+    before, rest = (text[:found.start()].strip(" ,.;:-"), text[found.start():]) if found else ("", text)
+    spelled = sum(token in ALPHABET for word in re.findall(r"\w+", before.casefold()) for token in separated(word))
+    return (before, rest) if len(words(before).split()) > 1 and spelled < 2 and spoken_code(rest) else ("", text)
+
+
+def spoken_code(text: str, *, expected: bool = False) -> tuple[str, str] | None:
+    """Name and code of a sentence. An empty code stands for something that only resembles one.
+
+    Misheard spelling words are only put right where a code is expected.
+    """
     text = re.sub(r"\bx[ -]ray\b", "xray", text.casefold())
     apart, joined = ([token for word in re.findall(r"\w+", text) for token in
                       (list(word) if word.isdigit() else [DIGITS[word]] if word in DIGITS else read(word))]
@@ -80,7 +124,8 @@ def spoken_code(text: str) -> tuple[str, str] | None:
     # "Golfhotel um 8" must not become a code, so words are only taken apart if there are enough of them.
     letters = sum(token in ALPHABET for token in apart)
     enough = letters >= 3 or letters == 2 and all(token.isdigit() for token in apart[-3:])
-    return resembled(apart if enough else joined)
+    tokens = apart if enough else joined
+    return resembled(put_right(tokens) if expected or ANNOUNCED.search(text) else tokens)
 
 
 def resembled(tokens: list[str]) -> tuple[str, str] | None:
@@ -129,12 +174,19 @@ class VoiceCodes:
         self.requested: set[str] = set()                      # devices whose current answer needs a code
         self.expected: dict[str, float] = {}                  # device -> until when the next sentence is a code
         self.attempts = defaultdict(list)                     # device or person -> times of wrong codes
+        # Commands for the private quarters of somebody else, and for locks
+        self.orders: dict[str, float] = {}                    # device -> until when its code is good for one command
+        self.fresh: set[str] = set()                          # devices whose code was said for the present sentence
+        self.borrowed: set[tuple[str, str]] = set()           # device and entity that only this one command may switch
+        self.spent: set[str] = set()                          # devices that have carried out this command
 
     def clear(self) -> None:
         self.grants.clear()
         self.questions.clear()
         self.expected.clear()
         self.requested.clear()
+        for entries in (self.orders, self.fresh, self.borrowed, self.spent):
+            entries.clear()
 
     @property
     def persons(self) -> dict[str, dict]:
@@ -169,6 +221,59 @@ class VoiceCodes:
             return NO_PERSON if self.m.crew.closest(pod) else NO_BEACON
         return REQUIRED if self.persons.get(person, {}).get("hash") else NO_CODE
 
+    # Switching in private quarters
+
+    def leads(self, pod: str) -> bool:
+        """Whether the captain or Number One is at the device."""
+        return self.m.crew.present(pod, (CAPTAIN, FIRST_OFFICER))
+
+    def own_rooms(self, pod: str, comfort: bool = False) -> frozenset[str]:
+        """Own private quarters in which a command is possible now: everything for the captain and Number One,
+        for others only what is for their comfort, which is light and heating."""
+        person = self.granted(pod)
+        return frozenset(self.own(person, "areas")) if person and (comfort or self.leads(pod)) else frozenset()
+
+    def other_rooms(self, pod: str) -> frozenset[str]:
+        """Private quarters of all others, for one command of the captain or Number One."""
+        if self.clock() >= self.orders.get(pod, 0.0) or not (person := self.granted(pod)) or not self.leads(pod):
+            return frozenset()
+        return frozenset(self.c.options.get("private_areas", [])) - set(self.own(person, "areas"))
+
+    def obtainable(self, pod: str, comfort: bool = False) -> frozenset[str]:
+        """Private quarters that the person at the device could open for a command by saying the code."""
+        person = self.person_at(pod)
+        if not self.has_code(pod):
+            return frozenset()
+        if self.leads(pod):
+            return frozenset(self.c.options.get("private_areas", []))
+        return frozenset(self.own(person, "areas")) if comfort else frozenset()
+
+    def has_code(self, pod: str) -> bool:
+        return bool(self.persons.get(self.person_at(pod), {}).get("hash"))
+
+    def carried_out(self, pod: str, entity_ids: list[str]) -> None:
+        if any((pod, entity_id) in self.borrowed for entity_id in entity_ids):
+            self.spent.add(pod)
+
+    def used_in(self, pod: str, areas: set[str | None]) -> None:
+        if areas & self.other_rooms(pod):
+            self.spent.add(pod)
+
+    def use_for_lock(self, pod: str) -> bool:
+        """Whether the code was said for this very sentence. It is used up by that."""
+        known = pod in self.fresh and self.granted(pod) is not None and self.leads(pod)
+        self.fresh.discard(pod)
+        self.orders.pop(pod, None)
+        return known
+
+    def finish(self, pod: str | None) -> None:
+        """The sentence is answered. A command that was carried out needs a new code the next time."""
+        self.fresh.discard(pod)
+        if pod in self.spent:
+            self.spent.discard(pod)
+            self.orders.pop(pod, None)
+        self.borrowed = {entry for entry in self.borrowed if entry[0] != pod}
+
     def own(self, person: str | None, key: str) -> list[str]:
         """Private quarters ("areas") or calendars of a person."""
         return self.persons.get(person, {}).get(key, []) if person else []
@@ -181,7 +286,12 @@ class VoiceCodes:
             return None
         if found[0] <= self.m.authorized_areas(pod) | self.m.own_areas(pod):
             return None
-        return self.gate(pod) if found[0] <= set(self.own(self.person_at(pod), "areas")) else FOREIGN
+        if found[0] <= set(self.own(self.person_at(pod), "areas")):
+            return self.gate(pod)
+        # Only for a command: the values of somebody else stay private.
+        if self.m.scope.whole_house(pod) or not found[0] <= self.obtainable(pod):
+            return FOREIGN
+        return None if found[0] <= self.own_rooms(pod) | self.other_rooms(pod) else REQUIRED
 
     def begin(self, pod: str) -> None:
         self.requested.discard(pod)
@@ -200,7 +310,10 @@ class VoiceCodes:
         if awaited and only_called(text):
             self.expected[pod] = until             # the code follows now
             return None
-        if code := spoken_code(text):
+        command, rest = command_before(text)
+        if code := spoken_code(rest, expected=awaited):
+            if command and (not awaited or all(code)):
+                self.questions[pod] = command, self.clock() + QUESTION_KEPT
             return code
         if awaited and self.repeated(pod, text):
             return None                            # asks for the code once more
@@ -244,5 +357,7 @@ class VoiceCodes:
         for times in waiting:
             times.clear()
         self.grants[pod] = person, now + VALID
+        self.orders[pod] = now + VALID
+        self.fresh.add(pod)
         question, until = self.questions.pop(pod, (None, 0.0))
         return ACCEPTED, question if now < until else None

@@ -59,6 +59,7 @@ packages:
   design: !include design.yaml
   warnings: !include warnings.yaml
   learning: !include learning.yaml
+  sources: !include sources.yaml
   climate: !include climate.yaml
   calendar: !include calendar.yaml
   reminder: !include reminder.yaml
@@ -127,6 +128,8 @@ esphome:
     - assets/learning_screen.h
     - assets/learning_tasks.h
     - assets/learning_tasks_screen.h
+    - assets/sources.h
+    - assets/source_screen.h
     - assets/climate_presets.h
     - assets/climate_presets_screen.h
     - assets/calendar.h
@@ -726,7 +729,7 @@ select:
     id: screen_select
     name: AKUDIKO Bildschirm
     # Order of page_order in lcars.h.
-    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Warnungen", "Mathemarch", "Kalender", "Kamera", "Radio", "Anker", "Mikrofontest", "Über"]
+    options: ["Uhr", "Raumklima", "Wecker", "Ortung", "Wetter", "Warnungen", "Mathemarch", "Kalender", "Kamera", "Radio", "Katharch", "Warmwasser", "Vorrat", "Zigaria", "Soma", "Zyxel", "Anker", "Mikrofontest", "Über"]
     update_interval: 250ms
     lambda: |-
       const std::string page = id(screen_select).option_at(akudiko_lcars::order_index(id(screen_page)));
@@ -735,7 +738,9 @@ select:
     set_action:
       - lambda: |-
           const auto index = id(screen_select).index_of(x.c_str());
-          if (index.has_value()) id(open_page).execute(akudiko_lcars::page_order[*index]);
+          if (!index.has_value()) return;
+          id(page_opened_at) = std::max<uint32_t>(1, millis());
+          id(open_page).execute(akudiko_lcars::page_order[*index]);
   - platform: template
     id: alert_level
     name: AKUDIKO Alarmstufe
@@ -934,9 +939,10 @@ display:
                         id(alert_level).current_option() == "Gelb" ? 1 : 0;
       if (int32_t(id(denied_until)-ms)<=0) id(denied_until) = 0;
       const bool denied = id(denied_until) != 0;
+      if (int32_t(id(confirmed_until)-ms)<=0) id(confirmed_until) = 0;
       const View active = view(id(screen_page), id(boot_animation_active), alert,
           alarm.ringing && !id(alert_talk_until), online && !id(authorization_status).state.empty() && ms-id(authorization_at)<5000U,
-          denied, id(voice_phase), id(screen_page)==0 && id(connection_changed_ms) && ms-id(connection_changed_ms)<4000U);
+          denied, id(confirmed_until) != 0, id(voice_phase), id(screen_page)==0 && id(connection_changed_ms) && ms-id(connection_changed_ms)<4000U);
       if (active == View::startup) {
         if (akudiko_boot::render_frame(
             static_cast<uint32_t>(id(boot_animation_frame)),
@@ -1070,6 +1076,8 @@ display:
         } else if (akudiko_doorbell::session.active()) {
           akudiko_screens::DoorbellScreen(view_target, fonts, state)
               .draw(akudiko_doorbell::session, akudiko_doorbell::hearing, id(doorbell_listens));
+        } else if (akudiko_sources::overview.shown()) {
+          akudiko_screens::SourceScreen(view_target, fonts, state).versions(akudiko_sources::overview);
         } else if (akudiko_settings::menu.open()) {
           akudiko_settings::Values values;
           values.wake_word = id(wake_words).current_option();
@@ -1080,12 +1088,14 @@ display:
           values.cutoff = id(computer_cutoff).state;
           values.language = id(computer_language).current_option();
           values.noise_filter = id(noise_filter).current_option();
-          values.hidden = id(hidden_pages);
+          values.hidden = akudiko_sources::registry.hidden(id(hidden_pages));
+          values.missing = akudiko_sources::registry.missing();
           values.design = id(design).active_index().value_or(0);
           values.radio = id(radio_choice).state;
           akudiko_screens::SettingsScreen(view_target, fonts, state, akudiko_settings::menu, values).draw();
         } else {
-          akudiko_screens::AboutScreen(view_target, fonts, state, id(lettering)).draw(ESPHOME_PROJECT_VERSION, ESPHOME_VERSION);
+          akudiko_screens::AboutScreen(view_target, fonts, state, id(lettering))
+              .draw(ESPHOME_PROJECT_VERSION, akudiko_sources::registry.integration, ESPHOME_VERSION);
         }
       } else if (active == View::warnings) {
         akudiko_screens::WarningsScreen(view_target, fonts, state, akudiko_warnings::page).draw();
@@ -1107,6 +1117,8 @@ display:
         id(radio_drawn) = true;
         akudiko_screens::RadioScreen(view_target, fonts, state)
             .draw(akudiko_radio::station, akudiko_radio::session, id(radio_player).volume, akudiko_radio::remote);
+      } else if (active < View::voice && akudiko_sources::is_page(int(active))) {
+        akudiko_screens::SourceScreen(view_target, fonts, state).draw(akudiko_sources::page, int(active));
       } else if (active == View::learning) {
         const auto &page = akudiko_learning::page;
         if (!page.plan.children.empty() && akudiko_learning::tasks.shown(page.index()))
@@ -1248,6 +1260,7 @@ touchscreen:
           if(id(ha_api).is_connected_with_state_subscription() && !id(authorization_status).state.empty() && millis()-id(authorization_at)<5000U) return;
           if(id(voice_phase)) {if(tap) id(toggle_assist).execute(); return;}
           if(id(denied_until) && int32_t(id(denied_until)-millis())>0) return;
+          if(id(confirmed_until)) {id(confirmed_until) = 0; id(screen).update(); return;}
           if(akudiko_doorbell::objection.shown()) {akudiko_doorbell::objection.close(); id(screen).update(); return;}
           // A tap on the picture of the door changes its size, one on "FALSCH" says that nobody has rung, any other touch closes it.
           if(akudiko_doorbell::visitor.shown()) {
@@ -1284,7 +1297,8 @@ touchscreen:
             return;
           }
           if (dx >= 50 && dx * 4 >= dy * 5) {
-            id(open_page).execute(neighbour(id(screen_page), id(touch_signed_dx) < 0 ? 1 : -1, id(hidden_pages)));
+            id(open_page).execute(neighbour(id(screen_page), id(touch_signed_dx) < 0 ? 1 : -1,
+                                            akudiko_sources::registry.hidden(id(hidden_pages))));
             return;
           }
           if (id(screen_page) == 0 && dy >= 50 && dy * 4 >= dx * 5) {
@@ -1317,6 +1331,11 @@ touchscreen:
           if(!tap) return;
           // Within a ring the button of these pages is below the contents.
           const Box &foot = ringed ? akudiko_ring::foot : footer_button;
+          if (akudiko_sources::is_page(id(screen_page))) {
+            if (footer_button.contains(x,y)) id(press_source).execute(false);
+            else if (action_button.contains(x,y)) id(press_source).execute(true);
+            return;
+          }
           if (id(screen_page) == int(View::camera)) {
             id(press_camera).execute(x, y);
             return;
@@ -1381,9 +1400,15 @@ touchscreen:
                 akudiko_doorbell::session.next_part(&akudiko_doorbell::hearing->memory, akudiko_doorbell::hearing->listener.count_mistakes());
               return;
             }
+            if (akudiko_sources::overview.shown()) {
+              if (action_button.contains(x,y)) akudiko_sources::overview.close();
+              else if (footer_button.contains(x,y)) akudiko_sources::overview.next(millis());
+              return;
+            }
             if (!menu.open()) {
               if (footer_button.contains(x,y)) menu.show(millis());
-            } else if (menu_next.contains(x,y)) menu.next();
+              else if (menu_next.contains(x,y)) akudiko_sources::overview.open(millis());
+            } else if (menu_next.contains(x,y)) menu.next(akudiko_sources::registry.missing());
             else if (footer_button.contains(x,y)) id(change_setting).execute();
             else if (action_button.contains(x,y)) menu.back();
             return;
@@ -2055,6 +2080,8 @@ script:
           akudiko_settings::slider.cancel();
           akudiko_room::preset_menu.close();
           akudiko_settings::menu.close();
+          akudiko_sources::overview.close();
+          akudiko_sources::page.open(page, millis());
           id(screen_page) = page;
       - component.update: screen
   - id: cancel_voice_for_alarm
@@ -2223,7 +2250,7 @@ script:
           id(denied_until) = millis() + (brief ? 1800U : 3500U);
       - component.update: screen
       - script.execute:
-          id: play_feedback_tone
+          id: play_request_tone
           tone: 0
 
   # A marker is never read aloud, even if nothing is waiting for it any more.
@@ -2247,9 +2274,7 @@ script:
           duration: 0s
       - media_player.stop: {id: assist_reply_player}
       - lambda: id(voice_phase) = 0;
-      - script.execute:
-          id: play_feedback_tone
-          tone: 1
+      - script.execute: show_confirmation
 
   - id: play_denial_tone
     mode: single
@@ -2259,7 +2284,7 @@ script:
           akudiko_feedback::shown_reason.clear();
           id(denied_until)=millis()+1800U;
       - script.execute:
-          id: play_feedback_tone
+          id: play_request_tone
           tone: 0
 
   - id: play_feedback_tone
@@ -2475,7 +2500,7 @@ script:
                   and:
                     - not:
                         media_player.is_muted: player
-                    - lambda: return id(readiness_volume).state > 0;
+                    - lambda: return id(readiness_volume).state > 0 && !id(private_mode);
                 then:
                   - component.update: screen
                   - micro_wake_word.stop: {id: computer_detector}

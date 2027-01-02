@@ -14,6 +14,7 @@ import math
 import re
 
 from .anchors import distance
+from .badges import badge_of
 from .building import MAIN, largest, part_of, rectangles
 from .const import (
     FAST_SCAN_NAME, LOCATION_PLAN_NAME, LOCATION_POSITION_NAME, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME,
@@ -91,6 +92,7 @@ class Place:
     unsure: bool = False   # room named although it cannot be relied on
     part: str = MAIN       # of the building; the display and the map only show the main house
     used: tuple[str, ...] = ()     # anchors that the position comes from
+    badges: tuple[tuple[int, float, float], ...] = ()     # deck and position of the badges that helped and may be shown
 
 
 def clean(text: str, length: int) -> str:
@@ -247,7 +249,9 @@ class Location:
 
     def anchors(self) -> list[Anchor]:
         options = self.c.options
-        sources = [*options.get("pods", {}).items(), *options.get("anchors", {}).items()]
+        # A badge has no fixed place, see badges.py.
+        fixed = {anchor: config for anchor, config in options.get("anchors", {}).items() if not badge_of(config)}
+        sources = [*options.get("pods", {}).items(), *fixed.items()]
         if options.get("pi_anchor"):
             sources.append(("ha-pi", options["pi_anchor"]))
         result = []
@@ -392,12 +396,14 @@ class Location:
         best = {a.deck: a for a in rising if a.part == part}
         by_deck = {deck: levels[best[deck].id] if deck in best else None for deck in DECKS}
         calibrated = bool(config.get("calibrated"))
-        if spot := self.spot(label, part, own, rooms, levels, config, last_deck):
+        badges = self.m.badges.near(label, part or MAIN)
+        if spot := self.spot(label, part, own, rooms, levels, config, last_deck, badges):
             self.decks[label] = part, spot.deck
             used = tuple(a.id for a in own if a.id in levels and a.located)
             kind = MEASURED if calibrated and len(used) >= 3 and spot.error <= MAX_ERROR else APPROXIMATE
             return Place(spot.deck, spot.area, Fix(kind, spot.x, spot.y, max(MIN_ERROR, spot.error)), samples, levels, ranges, by_deck,
-                         bool(spot.area) and not (calibrated and spot.sure), part or MAIN, used)
+                         bool(spot.area) and not (calibrated and spot.sure), part or MAIN, used,
+                         tuple((place.deck, place.x, place.y) for _, place, _ in badges if place.shown))
         deck = strongest(best, levels, last_deck)
         if deck is not None:
             self.decks[label] = part, deck
@@ -410,23 +416,44 @@ class Location:
         return Place(deck, area, fix, samples, levels, ranges, by_deck, unsure and bool(area),
                      nearest.part if nearest else part or MAIN, (nearest.id,) if fix.kind and nearest.located else ())
 
-    def spot(self, label, part, anchors, rooms, levels, config, last_deck) -> Spot | None:
+    def fixed_spot(self, label) -> tuple[str, Spot, float] | None:
+        """Part of the building, place and height of a beacon from the fixed anchors alone."""
+        config, anchors, rooms = self.c.options["beacons"][label], self.anchors(), self.c.options.get("rooms", {})
+        levels = {s.anchor: (s.mean + s.rssi) / 2 + s.offset for s in self.m.anchors.fresh(label) if s.anchor in {a.id for a in anchors}}
+        rising = sorted((a for a in anchors if a.id in levels and a.deck is not None), key=lambda a: levels[a.id])
+        if not rising:
+            return None
+        part, last = rising[-1].part, self.decks.get(label, (None, None))[1]
+        own, rooms = within(part, anchors, rooms)
+        if sum(a.located for a in own if a.id in levels) < 3 or (building := self.building(part, own, rooms)) is None:
+            return None
+        spot = building.find(levels, config["reference"], config["exponent"], bool(config.get("calibrated")), last)
+        return (part, spot, building.height[spot.deck]) if spot else None
+
+    def spot(self, label, part, anchors, rooms, levels, config, last_deck, badges=()) -> Spot | None:
         """Most probable place from all anchors with a position; None if the closest one has none, or if there are too few."""
         heard = [a for a in anchors if a.id in levels]
-        if len(heard) < 2 or not max(heard, key=lambda a: levels[a.id]).located or outline(anchors, rooms) is None:
+        if not heard or len(heard) + len(badges) < 2 or not max(heard, key=lambda a: levels[a.id]).located or (
+                building := self.building(part, anchors, rooms)) is None:
+            return None
+        moving = tuple((Station(anchor, place.deck, place.x, place.y, place.z), level, place.weight) for anchor, place, level in badges)
+        asked = (building, levels, config["reference"], config["exponent"], bool(config.get("calibrated")), last_deck, moving)
+        # Several parts of the integration ask for the same place at the same time.
+        if (answer := self.spots.get(label)) is None or answer[0][0] is not building or answer[0][1:] != asked[1:]:
+            found = building.find(*asked[1:])
+            # The deck of this answer is the last one when the same levels are asked again.
+            answer = self.spots[label] = (*asked[:-2], found.deck if found else last_deck, moving), found
+        return answer[1]
+
+    def building(self, part, anchors, rooms) -> Building | None:
+        """What the plan says about a part of the house; made anew only after a change of the options."""
+        if outline(anchors, rooms) is None:
             return None
         plan = ([Station(a.id, a.deck, a.x, a.y, a.z, a.area) for a in anchors if a.located], rooms, floor_loss(self.c.options),
                 walls_of(self.c.options, part))
         if (known := self.buildings.get(part)) is None or known[0] != plan:
             known = self.buildings[part] = deepcopy(plan), Building(*plan)
-        building = known[1]
-        asked = (building, levels, config["reference"], config["exponent"], bool(config.get("calibrated")), last_deck)
-        # Several parts of the integration ask for the same place at the same time.
-        if (answer := self.spots.get(label)) is None or answer[0][0] is not building or answer[0][1:] != asked[1:]:
-            found = building.find(*asked[1:])
-            # The deck of this answer is the last one when the same levels are asked again.
-            answer = self.spots[label] = (*asked[:-1], found.deck if found else last_deck), found
-        return answer[1]
+        return known[1]
 
     @staticmethod
     def middle(nearest, rooms) -> Fix:

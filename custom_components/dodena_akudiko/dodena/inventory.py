@@ -13,6 +13,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.util import dt as dt_util
 
 from ..const import CONFIRMED
+from .page import Card, Page
 from .source import Source
 from .values import amount, listing, plain, spoken_day, words
 
@@ -38,6 +39,7 @@ class Inventory(Source):
     title = "DODENA Home Inventory"
     topics = "household stock: amount, storage location and expiry date of an article; about must be the article"
     domain = "dodena_home_inventory"
+    keys = ("low_stock", "products", "locations")
     question = QUESTION
     declined = "Nicht gebucht."
 
@@ -45,6 +47,14 @@ class Inventory(Source):
         super().__init__(management)
         self.clock = time.monotonic
         self.open: dict[str, Booking] = {}      # device -> booking that waits for its confirmation
+
+    async def page(self, pod: str) -> Page:
+        """Numbers only; Home Inventory names no articles without a search."""
+        known = {value.key: value.state.state for value in self.values()}
+        if "low_stock" not in known:
+            return Page(())
+        lines = [(label, known[key]) for label, key in (("Artikel", "products"), ("Lagerorte", "locations")) if key in known]
+        return Page((Card("Knapp", known["low_stock"], "Artikel", lines=tuple(lines)),))
 
     async def find(self, name: str) -> dict:
         async with asyncio.timeout(TIMEOUT):

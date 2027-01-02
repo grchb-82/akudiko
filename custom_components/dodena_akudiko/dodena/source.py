@@ -1,4 +1,5 @@
 """Common ground of all DODENA integrations that an AKUDIKO can ask."""
+from .page import Page
 from .values import facts, installed, values
 
 
@@ -20,6 +21,14 @@ class Source:
 
     def installed(self) -> bool:
         return installed(self.hass, self.domain)
+
+    def name(self) -> str:
+        """Short name for the display."""
+        return self.title.removeprefix("DODENA ")
+
+    async def page(self, pod: str) -> Page:
+        """Contents of the page on the display."""
+        return Page(())
 
     def values(self):
         return values(self.hass, self.domain, self.keys)

@@ -58,6 +58,23 @@ HOT_WATER = tuple(re.compile(pattern) for pattern in (
     rf"wie ?viel warm(?:es ?)?wasser (?:ist|haben wir|gibt es){STILL}(?: da| übrig)?",
     r"wie (?:warm|heiß) ist das warmwasser", r"reicht das warm(?:e )?wasser(?: noch)?(?: zum duschen| für eine dusche)?",
 ))
+# The mode of the hot water heat pump, which AKUDIKO only enters. What the speech recognition writes -> option
+HEAT_PUMP = r"(?:das |die |den |der |dem |des )?(?:warmwasser|warme wasser|boiler|stratotherm|wasserspeicher|(?:warmwasser|brauchwasser|wasser) ?wärmepumpe|brauchwasser)s?"
+MODES = ((r"(?:p ?1|p eins) (?:und|plus) (?:p ?2|p zwei)|p ?1 p ?2", "P1 + P2"), (r"p ?1|p eins", "P1"), (r"p ?2|p zwei", "P2"),
+         (r"green|grün|grien|grin", "GREEN"), (r"auto|automatik|automatisch", "AUTO"), (r"boost|buhst|bust|booster", "BOOST"), (r"aus|off", "AUS"))
+MODE = rf"(?:(?:betriebsart|modus|programm|betrieb) )?(?P<mode>{'|'.join(pattern for pattern, _ in MODES)})(?: ?-?(?:modus|betrieb))?"
+MODE_IS = tuple(re.compile(pattern) for pattern in (
+    rf"{HEAT_PUMP} (?:steht|ist|läuft)(?: (?:nun|schon|gerade|wieder))* (?:auf|im|in) {MODE}",
+    rf"(?:ich habe|wir haben) {HEAT_PUMP} auf {MODE} (?:gestellt|umgestellt|gesetzt|geschaltet)"))
+SET_MODE = tuple(re.compile(pattern) for pattern in (
+    rf"(?:stelle?|setze?|schalte?|mache?|trage?)(?: die betriebsart (?:vom|von|für))? {HEAT_PUMP} (?:auf|in|im) {MODE}(?: (?:um|ein))?",
+    rf"(?:stelle?|schalte?|mache?) {HEAT_PUMP} (?P<mode>aus)",
+    rf"(?:stelle?|setze?|trage?) (?:für |beim |bei )?{HEAT_PUMP} {MODE} ein",
+    rf"(?:betriebsart (?:vom |von |für )?)?{HEAT_PUMP}(?: (?:auf|in))? {MODE}"))
+WHICH_MODE = tuple(re.compile(pattern) for pattern in (
+    rf"(?:in |auf |mit )?welche[rmns]? (?:betriebsart|modus|programm) (?:hat|ist|steht|läuft)(?: (?:gerade|aktuell|denn))* (?:für |bei |beim )?{HEAT_PUMP}(?: (?:gerade|aktuell))?(?: eingestellt| eingetragen| aktiv)?",
+    rf"(?:wie|worauf) (?:ist|steht) {HEAT_PUMP}(?: gerade)?(?: eingestellt| gestellt)?",
+    rf"(?:was|welche) ist die betriebsart (?:vom|von|für) {HEAT_PUMP}"))
 NEW_DEVICES = re.compile(r"(?:gibt es|sind|haben wir)(?: heute| gerade)?(?: ein)? neue[sn]? geräte?(?: heute)? (?:im|in unserem) "
                          r"(?:wlan|netz|netzwerk)")
 SLEEP = re.compile(r"wie (?:gut |lange? |viel )?(?:habe?|hab|hatte) ich(?: heute(?: nacht)?| (?:letzte|diese|die letzte) nacht)?(?: denn)?(?: gut)? geschlafen|"
@@ -121,6 +138,11 @@ def command(text: str) -> tuple | None:
             return "katharch", "clean", ALL_ROOMS if everywhere else match["room"], mode
     if any(pattern.fullmatch(sentence) for pattern in HOT_WATER):
         return "hot_water", "enough"
+    if any(pattern.fullmatch(sentence) for pattern in WHICH_MODE):
+        return "hot_water", "mode"
+    for patterns, done in (MODE_IS, True), (SET_MODE, False):
+        if not is_question(text) and (match := next(filter(None, (pattern.fullmatch(sentence) for pattern in patterns)), None)):
+            return "hot_water", "enter_mode", next(option for pattern, option in MODES if re.fullmatch(pattern, match["mode"])), done
     if match := STUDY.fullmatch(sentence):
         return "mathemarch", "study", match["child"]
     for patterns, question in (PLAN, "plan"), (OPEN_WORK, "still_open"), (OPEN_CARDS, "open_cards"):

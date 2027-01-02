@@ -10,6 +10,7 @@ from .alarms import STATUS_NAME as ALARM_STATUS, Alarms
 from .alert_question import AlertQuestion
 from .anchors import Anchors, distance
 from .authorization import Authorizations
+from .badges import Badges, badge_of
 from .battle import Battles
 from .beacons import IBEACON, IPHONE, decode_measurements, encode_list, ibeacon_payload
 from .building import coordinates_of
@@ -31,6 +32,7 @@ from .heard_names import HeardNames
 from .history import History
 from .learning import LearningPlan
 from .lists import Lists
+from .locks import Locks
 from .location import Location
 from .meanings import Meanings
 from .messages import Messages
@@ -57,6 +59,7 @@ from .reminders import Reminders
 from .room_temperature import RoomTemperature
 from .school import School
 from .scope import Scope
+from .source_pages import SourcePages
 from .thermostat import Thermostats
 from .talk import Talk
 from .transit import Transit
@@ -79,6 +82,7 @@ class Management:
     def __init__(self, coordinator):
         self.c = coordinator
         self.anchors = Anchors()
+        self.badges = Badges(self)
         self.alarms = Alarms(self)
         self.auth = Authorizations()
         self.location = Location(self)
@@ -98,6 +102,7 @@ class Management:
         self.outcomes = Outcomes()
         self.thermostats = Thermostats(self)
         self.lists = Lists(self)
+        self.locks = Locks(self)
         self.meanings = Meanings(self)
         self.named_helpers = NamedHelpers(self)
         self.named_lamps = NamedLamps(self)
@@ -110,6 +115,7 @@ class Management:
         self.recent = RecentActions(self)
         self.own_volume = OwnVolume(self)
         self.dodena = Dodena(self)
+        self.source_pages = SourcePages(self)
         self.history = History(self)
         self.energy = Energy(self)
         self.transit = Transit(self)
@@ -149,9 +155,11 @@ class Management:
         self.cameras.clear()
         self.battles.clear()
         self.radio.clear()
+        self.source_pages.clear()
         self.talk.clear()
         self.filter_comparison.clear()
         self.anchors.clear({label for label,b in self.c.options.get("beacons",{}).items() if b.get("consent")})
+        self.badges.clear()
         self.location.clear()
         self.weather.clear()
 
@@ -316,8 +324,11 @@ class Management:
             age=(datetime.now(timezone.utc)-state.last_updated).total_seconds()
             if not 0<=age<=5:
                 return
-            for beacon,rssi in decode_measurements(state.state,self.c.options.get("beacons",{})).items():
+            measured=decode_measurements(state.state,self.c.options.get("beacons",{}))
+            for beacon,rssi in measured.items():
                 self.anchors.record(pod,beacon,coordinates_of(cfg),rssi,cfg.get("rssi_offset",0))
+            if badge_of(cfg):
+                self.badges.measured(pod,cfg,list(measured))
             if pod not in further:
                 self.greeting.check(pod)
         except (Denied,TypeError,ValueError):
@@ -361,6 +372,7 @@ class Management:
         await self.cameras.update()
         await self.radio.update()
         await self.briefing.update()
+        await self.source_pages.update()
         self.filter_comparison.update()
 
     async def _update_summaries(self):

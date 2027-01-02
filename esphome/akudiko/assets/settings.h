@@ -16,7 +16,8 @@ constexpr uint32_t idle_time = 30000;  // ms without a touch until the menu clos
 
 // Names of the pages in the order of akudiko_lcars::page_order.
 constexpr const char *page_names[] = {"UHR", "RAUMKLIMA", "WECKER", "ORTUNG", "WETTER",
-                                      "WARNUNGEN", "MATHEMARCH", "KALENDER", "KAMERA", "RADIO", "ANKER", "MIKROFONTEST", "ÜBER"};
+                                      "WARNUNGEN", "MATHEMARCH", "KALENDER", "KAMERA", "RADIO", "KATHARCH", "WARMWASSER",
+                                      "VORRAT", "ZIGARIA", "SOMA", "ZYXEL", "ANKER", "MIKROFONTEST", "ÜBER"};
 static_assert(sizeof(page_names) / sizeof(page_names[0]) == akudiko_lcars::pages);
 
 // Options of the entity "AKUDIKO Design", in the order of akudiko_skin::Skin.
@@ -29,6 +30,7 @@ struct Values {
   std::string wake_word, language, noise_filter;
   int design{0};       // position in design_names
   uint32_t hidden{0};  // bit per hidden page
+  uint32_t missing{0}; // and per page that does not exist here
   std::string radio;   // search term, empty for all
 };
 
@@ -40,8 +42,10 @@ class Menu {
   int item_number() const { return item_ + 1; }
   // Entry of the submenu as position in page_order; clock and about are always shown.
   int screen() const { return screen_; }
-  int screen_number() const { return screen_; }
   static constexpr int screen_count = akudiko_lcars::pages - 2;
+  // Pages of integrations that are missing are left out.
+  int screen_number(uint32_t missing) const { return counted(1, screen_ + 1, missing); }
+  int screens(uint32_t missing) const { return counted(1, screen_count + 1, missing); }
 
   void show(uint32_t now) {
     open_ = true;
@@ -54,8 +58,8 @@ class Menu {
   void touched(uint32_t now) { touched_ = now; }
   bool idle(uint32_t now) const { return open_ && now - touched_ >= idle_time; }
 
-  void next() {
-    if (in_screens_) screen_ = screen_ % screen_count + 1;
+  void next(uint32_t missing = 0) {
+    if (in_screens_) do screen_ = screen_ % screen_count + 1; while (missing & (1u << akudiko_lcars::page_order[screen_]));
     else item_ = (item_ + 1) % item_count;
   }
   void enter_screens() {
@@ -69,6 +73,11 @@ class Menu {
   }
 
  private:
+  static int counted(int from, int to, uint32_t missing) {
+    int count = 0;
+    for (int i = from; i < to; ++i) count += !(missing & (1u << akudiko_lcars::page_order[i]));
+    return count;
+  }
   bool open_{false}, in_screens_{false};
   int item_{0}, screen_{1};
   uint32_t touched_{0};

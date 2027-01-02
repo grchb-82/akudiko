@@ -40,6 +40,7 @@
           "transit": "Buses and trains",
           "dashboard": "Dashboard cards",
           "person": "Persons: authorization code, private quarters, calendars",
+          "locks": "Locks and gates by code",
           "calendar": "Family calendar",
           "reminder": "Calendar reminders",
           "briefing": "Briefing of the day",
@@ -159,10 +160,14 @@
           "z": "Z (m)",
           "rssi_offset": "RSSI offset (dB)",
           "deck": "Deck (-1 = basement to 3 = attic)",
-          "part": "Part of the building"
+          "part": "Part of the building",
+          "badge": "Carried together with beacon (badge)",
+          "badge_precision": "Badge: own precision at most"
         },
         "data_description": {
-          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house."
+          "part": "Empty for the main house, otherwise for example \"Garage\" or \"West wing\". The map only shows the main house.",
+          "badge": "Only for a device that a person carries and that measures beacons itself: the beacon that goes with it. It has no fixed place then; coordinates and deck do not apply. It helps with half the weight as long as the fixed anchors alone locate it precisely enough. Empty for a fixed anchor.",
+          "badge_precision": "The default is 1 m. Up to 3 m are possible; beyond 1 m the badge counts less and less."
         }
       },
       "pi_anchor": {
@@ -340,6 +345,14 @@
           "areas": "Own private quarters",
           "calendars": "Personal calendars (only with code)",
           "remove": "Delete code and assignments of this person"
+        }
+      },
+      "locks": {
+        "title": "Locks and gates by code",
+        "description": "What is chosen here can be opened and closed by voice by the **captain and Number One**, for example \"Haustür aufschließen, Autorisierung, first name, code\". Every command needs the code again, and AKUDIKO asks before it opens something. Every time something is opened, a message is sent to the chosen recipients; without one it appears in Home Assistant. Keep in mind: the code is spoken aloud and, depending on its settings, is written to the log of the speech recognition. A beacon can be imitated.",
+        "data": {
+          "entities": "Locks, gates and door drives",
+          "notify": "Message when opened to"
         }
       },
       "calendar": {
@@ -572,7 +585,9 @@
       "wall_limit": "At most 150 walls, doors and chimneys are possible.",
       "plan_tiles": "{where}: please enter the tiles as a value between 0 and 1.",
       "quiet_hours": "Please enter both times; they must not be the same.",
-      "quiet_when": "Please enter times or an entity."
+      "quiet_when": "Please enter times or an entity.",
+      "lock_invalid": "Only existing locks, gates and door drives are possible here.",
+      "badge": "The beacon of the badge is not registered, or the precision is not between 1 and 3 m."
     },
     "abort": {
       "no_pods": "No compatible AKUDIKO devices found. Install the current ESPHome firmware first.",

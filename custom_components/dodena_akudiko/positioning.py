@@ -143,10 +143,20 @@ class Building:
                     return loss
         return self.loss
 
-    def find(self, levels: Mapping[str, float], reference: float, exponent: float, calibrated: bool, last: int | None) -> Spot | None:
-        """The most probable place for these levels; "last" is the deck shown before."""
+    def moving_paths(self, station: Station, deck: int) -> list[tuple[float, float]]:
+        """The same for an anchor that somebody carries; walls are left out, because its place changes all the time."""
+        rise, ceilings = self.height[deck] - station.z, self.loss * abs(deck - station.deck)
+        return [(10 * math.log10(max(math.dist((cell.x, cell.y, rise), (station.x, station.y, 0.0)), NEAREST)), ceilings)
+                for cell in self.cells[deck]]
+
+    def find(self, levels: Mapping[str, float], reference: float, exponent: float, calibrated: bool, last: int | None,
+             moving: tuple[tuple[Station, float, float], ...] = ()) -> Spot | None:
+        """The most probable place for these levels; "last" is the deck shown before.
+
+        "moving" are anchors that persons carry, each with its level and its weight compared with the others.
+        """
         heard = [(station, levels[station.id]) for station in self.stations if station.id in levels]
-        if len(heard) < 2:
+        if not heard or len(heard) + len(moving) < 2:
             return None
         shift = 1 / (SHIFT if calibrated else SHIFT_UNKNOWN) ** 2
         strongest = max(heard, key=lambda pair: pair[1])[0].deck
@@ -160,6 +170,11 @@ class Building:
                 rows.append((self.paths[station.id][deck], level - reference, 1 / spread))
                 total += 1 / spread
                 constant += math.log(spread)
+            for station, level, share in moving:
+                spread = SPREAD ** 2 + (SPREAD_BY_FLOOR * (deck - station.deck)) ** 2
+                rows.append((self.moving_paths(station, deck), level - reference, share / spread))
+                total += share / spread
+                constant += share * math.log(spread)
             constant += math.log(total)
             found = []
             for index in range(len(cells)):

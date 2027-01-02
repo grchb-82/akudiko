@@ -2,19 +2,21 @@
 #include "esphome/components/image/image.h"
 #include "screens.h"
 
-// About page: DODENA symbol, firmware version and lettering. Only drawing.
+// About page: DODENA symbol, versions of device and integration, and lettering. Only drawing.
 namespace akudiko_screens {
 class AboutScreen : public Screen {
  public:
   AboutScreen(Display &it, const Fonts &fonts, const State &state, esphome::image::Image *lettering)
       : Screen(it, fonts, state), lettering_(lettering) {}
 
-  void draw(const char *firmware, const char *esphome_version) {
+  // "integration" is empty until Home Assistant has named it.
+  void draw(const char *firmware, const std::string &integration, const char *esphome_version) {
     frame(standard_palette, "ÜBER", clock(), "SYSTEM");
-    segment_labels("", "MENÜ");
-    heading("FIRMWARE");
-    symbol(reduced ? 82 : 84, 103);
-    text(118, 113, font_.title, color_->value, TextAlign::BASELINE_LEFT, std::string("V ") + firmware);
+    segment_labels("MEHR", "MENÜ");
+    heading("VERSION");
+    symbol(84, 103);
+    version(92, "AKUDIKO", firmware);
+    version(116, "INTEGR.", integration.empty() || !s_.online ? "--" : integration);
     if (reduced) {
       text(left, 158, font_.title, color_->value, TextAlign::BASELINE_LEFT, "DODENA");
     } else {
@@ -24,6 +26,10 @@ class AboutScreen : public Screen {
   }
 
  private:
+  void version(int y, const char *name, const std::string &value) {
+    text(113, y, font_.label, color_->detail, TextAlign::BASELINE_LEFT, name);
+    text(reduced ? 214 : right + 4, y, reduced ? font_.label : font_.value, color_->value, TextAlign::BASELINE_RIGHT, value);
+  }
   // The image starts with a small copy of the symbol; show only its letters.
   void lettering() {
     constexpr int symbol_width = 26, top = 136;

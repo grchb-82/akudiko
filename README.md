@@ -1,7 +1,7 @@
 # DODENA AKUDIKO
 
-- ESPHome desktop firmware: **0.7.17**
-- Home Assistant custom integration: **0.7.18**
+- ESPHome desktop firmware: **0.8.0**
+- Home Assistant custom integration: **0.8.0**
 
 Ein gemeinsames ESPHome-Paket, ein individuelles Geräteprofil pro AKUDIKO und eine lokale Home-Assistant-Integration zur zentralen Raumverwaltung.
 
@@ -58,7 +58,7 @@ Das Repository ist für die HACS-Verzeichnisstruktur vorbereitet. Für HACS-Ver�
 | Szenen (`scene`) | Nur einzeln | Aktivieren |
 | Listen (`todo`) | Einzeln; mit Bereich genügt der Gerätetyp | Vorlesen, eintragen, abhaken, löschen |
 
-- Garagentore, Tore und Türen lassen sich abfragen, aber nie per Sprache bewegen. Schlösser und Alarmanlagen kennt AKUDIKO gar nicht.
+- Garagentore, Tore und Türen lassen sich abfragen. Bewegen können sie und Schlösser nur Captain und Nummer 1 mit ihrem Code, wenn sie dafür ausgewählt sind, siehe Abschnitt 8. Alarmanlagen kennt AKUDIKO gar nicht.
 - Eine Szene bleibt gesperrt, wenn sie ein Schloss, ein Tor, ein gesperrtes Gerät oder ein Gerät in einem fremden Privatquartier enthält. Nennt eine Szene ihre Geräte nicht, z. B. bei Philips Hue, kann AKUDIKO das nicht prüfen.
 - Gekoppelte Lautsprecher gehören zusammen: Alle müssen in Räumen stehen, die der AKUDIKO steuern darf.
 
@@ -306,9 +306,9 @@ Ausgeführte Befehle bestätigt der AKUDIKO nur mit einem kurzen Ton. Fragen und
 
 ### Ansichten per Sprache öffnen
 
-„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Radio, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet, die Uhrzeit ohne Sprachmodell. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
+„Hey Akudiko, zeige mir die Ortung“ oder „zeige mir die Temperatur“ öffnet die passende Ansicht auf dem AKUDIKO, der gefragt wurde. Möglich sind Uhr, Raumklima, Wecker, Ortung, Wetter, Warnungen, Mathemarch, Kalender, Kamera, Radio, Katharch, Warmwasser, Vorrat, Zigaria, Soma, Zyxel, Anker, Mikrofontest und Über, auch wenn eine Ansicht beim Wischen ausgeblendet ist. Eine Ansicht öffnet sich nur, wenn ausdrücklich etwas gezeigt oder geöffnet werden soll; „Wie spät ist es?“ oder „Wie warm ist es?“ wird gesprochen beantwortet, die Uhrzeit ohne Sprachmodell. Zusätzliche Sätze oder Automationen sind nicht nötig, solange die Pipeline die AKUDIKO-API verwendet. „Zeige mir die Haustür“ öffnet die Kamera mit diesem Namen (Abschnitt 19).
 
-Fehlt nach „Zeige mir“ das Ziel, fragt AKUDIKO „Was soll ich zeigen?“. Kennt die Firmware eines AKUDIKO eine Ansicht noch nicht, sagt er, dass er dafür eine neuere Firmware braucht.
+Fehlt nach „Zeige mir“ das Ziel, fragt AKUDIKO „Was soll ich zeigen?“. Kennt die Firmware eines AKUDIKO eine Ansicht noch nicht, sagt er, dass er dafür eine neuere Firmware braucht. Ist die DODENA-Integration zu einer Ansicht nicht eingerichtet, sagt er das ebenfalls.
 
 Auf „Welche Version ist installiert?“ öffnet sich die Ansicht Über, und AKUDIKO sagt die Versionen von Firmware und Integration.
 
@@ -355,20 +355,23 @@ Das steht nur im Arbeitsspeicher und ist nach einem Neustart von Home Assistant 
 
 ## 5. Update
 
-### Auf 0.7.18
+### Auf 0.8.0
 
 1. **Integration:** in HACS aktualisieren, Home Assistant neu starten und Dashboards im Browser einmal neu laden.
-2. **Firmware:** Die Firmware 0.7.17 gilt weiter. Wer eine ältere hat, installiert sie danach auf jedem AKUDIKO, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
+2. **Firmware:** Danach 0.8.0 auf jedem AKUDIKO installieren, in ESPHome mit **Install → Wirelessly** oder über das Update in Home Assistant. Beim ersten Bauen lädt ESPHome die Schrift Montserrat herunter.
 3. **ANGIRA und ZIGARIA:** mindestens ANGIRA 0.3.0 und ZIGARIA (früher SCALOS) 0.4.0 installieren, damit diese Anker fast ohne Pause messen, auch iPhones, siehe Abschnitt 9.
 4. **Ortung:** in den AKUDIKO-Optionen unter **Deckendämpfung für die Ortung** den Wert für das Haus eintragen, siehe Abschnitt 9. Vorgabe sind 8 dB. Wer Wände, Türen und Kamine einträgt, bekommt häufiger den richtigen Raum genannt; ohne sie rechnet die Ortung wie bisher.
 5. **Haustürklingel:** Ein angelernter Klang und die bisherige Auswahl gelten weiter. Neu lässt sich je AKUDIKO ankreuzen, ob er Bild, leisen oder lauten Ton bringt. Was für die Ruhezeit angekreuzt ist, gilt jetzt auch im Night Mode. Sobald beide Teile aktualisiert sind, bekommen ihn auch die anderen AKUDIKOs und hören mit. Welche zuhören und melden sollen, steht in den AKUDIKO-Optionen unter **Haustürklingel: Zuhören und Melden**, siehe Abschnitt 18. Die Klingel **an einem AKUDIKO neu anlernen** lohnt sich: Erst dann vergleicht er auch Lautstärkeverlauf und Rhythmus. Nötig ist es nur, wenn sie vor 0.7.6 angelernt wurde.
 6. **Lernen:** Damit AKUDIKO Vokabelfragen nach Fach und Buch beantwortet (Abschnitt 13), zuerst DODENA phase6 auf 0.1.6 und dann DODENA MATHEMARCH auf 1.0.2 aktualisieren.
 7. **Vorrat:** Damit AKUDIKO leicht verhörte Artikel erkennt, bei ähnlichen nachfragt und den Lagerort beim Namen nennt, Home Inventory mindestens auf 0.1.17 aktualisieren.
-8. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
+8. **Schlösser und Tore:** Ohne Auswahl in den Optionen bleiben sie für die Sprache gesperrt. Wer sie öffnen möchte, liest vorher die Grenzen in Abschnitt 8.
+9. **Aufräumen:** Der Schalter „AKUDIKO Klingel erkennen“ entfällt. Bleibt er in Home Assistant als „nicht mehr bereitgestellt“ stehen, dort löschen.
 
 AKUDIKO hört nur noch nach eigenen Rückfragen ohne Aktivierungswort weiter zu (Abschnitt 6, „Rückfragen“). Der Schalter „AKUDIKO Unterhaltung“ entfällt.
 
 Das Radio (Abschnitt 22) und die Zielerfassung (Abschnitt 21) gibt es erst, wenn beides aktualisiert ist. Ohne weitere Einstellung bietet das Radio die SWR-Sender in der Nähe an. Wer Radio bisher über „Lautsprecher“ gestartet hat, nimmt dafür jetzt den Player „Radio“.
+
+Die Ansichten der DODENA-Integrationen sind zuerst ausgeblendet. Beim Wischen erscheinen sie, sobald sie am AKUDIKO unter **MENÜ → Screens** eingeschaltet sind, siehe Abschnitt 6.
 
 Kommt das Update von einer Version vor 0.6.2, zuerst den folgenden Absatz beachten.
 
@@ -468,13 +471,31 @@ Horizontal wischen wechselt zyklisch durch die eingeblendeten Ansichten. Die Anz
 | Kalender | Termine von heute und der nächsten sieben Tage, siehe Abschnitt 16 |
 | Kamera | Livebild der freigegebenen Kameras, siehe Abschnitt 19 |
 | Radio | Sender, Pegel und Lautstärke; hoch oder runter wischen wechselt den Sender, siehe Abschnitt 22 |
+| Katharch, Warmwasser, Vorrat, Zigaria, Soma, Zyxel | Werte der DODENA-Integrationen; anfangs ausgeblendet, siehe „Ansichten der DODENA-Integrationen“ |
 | Anker | Empfang der Beacons an diesem Gerät; anfangs ausgeblendet |
 | Mikrofontest | Aufnahme und Wiedergabe zum Prüfen; anfangs ausgeblendet |
-| Über | Firmwareversion und ESPHome-Version; MENÜ öffnet die Einstellungen |
+| Über | Version der Firmware, der Integration und von ESPHome; solange Home Assistant nicht erreichbar ist, steht bei der Integration ein Strich. MENÜ öffnet die Einstellungen, MEHR die Versionen der DODENA-Integrationen |
 
 Das linke blaue Feld zeigt die Verbindung. Es wird rot und nennt WLAN oder HA, wenn diese Verbindung fehlt.
 
-Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, abgelehnte oder gescheiterte Anfrage (Hinweis und Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+Ereignisansichten: Startanimation, Sprachdialog, Autorisierung, roter und gelber Alarm, klingelnder Wecker, ausgeführte Anfrage (knapp zwei Sekunden „BESTÄTIGT“ in Grün und Ton), abgelehnte oder gescheiterte Anfrage (Hinweis in Rot und Fehlerton), Verbindung/System. Hausalarm hat Vorrang vor Wecker und Sprachdialog. Die Startanimation läuft bis zur Verbindung und einem vollständigen Durchlauf, jedoch mit einem Offline-Timeout. Die Verbindungsansicht erscheint kurz bei API-Verbindungsänderungen.
+
+### Ansichten der DODENA-Integrationen
+
+Jede gibt es nur, solange ihre Integration installiert und in den Optionen **DODENA-Integrationen** freigegeben ist, sonst fehlt sie auch in der Liste **Screens**. Dort lässt sie sich je Gerät einschalten. Per Sprache öffnet sie sich immer, z. B. „Zeige mir die Reinigung“ oder „Zeige mir das Warmwasser“.
+
+| Ansicht | Anzeige | Bedienung |
+|---|---|---|
+| Katharch | Raum, der gerade gereinigt wird, die nächsten und die wartenden Räume, sonst der nächste fällige | REINIGEN und danach SICHER? startet den Raum des AKUDIKOs |
+| Warmwasser | Füllstand, geschätzte Temperatur, Duschzeit, eingetragene Betriebsart | MODUS schlägt eine andere Betriebsart vor, SETZEN trägt sie ein, siehe Abschnitt 15 |
+| Vorrat | Anzahl der knappen und aller Artikel und der Lagerorte; Namen gibt Home Inventory dafür nicht heraus | – |
+| Zigaria | Je Produkt auf der Waage Bestand, Füllstand, Waschgänge und Dosierung | WEITER zeigt das nächste |
+| Soma | Schlaf, Body Battery, Schritte und Gewicht | WEITER; nur für den Captain nach dem Code |
+| Zyxel | Geräte im WLAN, Access Points und neue Geräte | nur für Captain und Nummer 1 nach dem Code |
+
+Die Werte kommen nur, solange die Ansicht geöffnet ist. Soma und Zyxel schließen sich nach 30 Sekunden ohne Berührung und sobald eine andere Person dem AKUDIKO näher ist. Ihre Werte gehen direkt an das Gerät und stehen in keiner Entität.
+
+Das Feld **MEHR** in der Ansicht „Über“ zeigt die freigegebenen DODENA-Integrationen mit ihrer Version, ZIGARIA mit der Version der Waage. Rot ist eine Integration, die installiert, aber nicht geladen ist.
 
 ### Sprachdialog
 
@@ -588,7 +609,7 @@ Uhr und Über lassen sich nicht ausblenden. Die Auswahl gilt je Gerät und bleib
 
 Ein einzelner Druck wirkt nach etwa 0,4 Sekunden, weil der AKUDIKO auf einen zweiten wartet. Jeder Wechsel hat einen eigenen Ton, beim Display nur das Ausschalten.
 
-Im **Private Mode** steht oben in Rot „PRIVAT“. Das Aktivierungswort ist aus und das Mikrofon stummgeschaltet, auch gegenüber Anforderungen aus Home Assistant und für den Mikrofontest. Nur ein Tippen auf den Uhrenbildschirm öffnet es für eine Anfrage, bis diese verstanden wurde; Rückfragen werden dort erneut per Tippen beantwortet. Uhr, Wecker, Durchsagen, Touch-Bedienung und Ortung laufen weiter. Der Schalter „Private Mode“ in Home Assistant schaltet ihn ebenfalls ein **und aus**; wer diesen Schalter bedienen darf, kann also auch das Mikrofon wieder freigeben. Die Sperre erfolgt in der Firmware und trennt das Mikrofon nicht elektrisch.
+Im **Private Mode** steht oben in Rot „PRIVAT“. Das Aktivierungswort ist aus und das Mikrofon stummgeschaltet, auch gegenüber Anforderungen aus Home Assistant und für den Mikrofontest. Nur ein Tippen auf den Uhrenbildschirm öffnet es für eine Anfrage, bis diese verstanden wurde; Rückfragen werden dort erneut per Tippen beantwortet. Bereitschafts-, Bestätigungs- und Fehlerton entfallen dabei; die Anzeige in Grün oder Rot und die gesprochene Antwort bleiben. Uhr, Wecker, Durchsagen, Touch-Bedienung und Ortung laufen weiter. Der Schalter „Private Mode“ in Home Assistant schaltet ihn ebenfalls ein **und aus**; wer diesen Schalter bedienen darf, kann also auch das Mikrofon wieder freigeben. Die Sperre erfolgt in der Firmware und trennt das Mikrofon nicht elektrisch.
 
 Der **Night Mode** zeigt alle Ansichten im LCARS-Aufbau in dunklem Rot auf Schwarz, auch den Hausalarm; welcher Alarm gilt, steht als Wort da. Die Helligkeit wird auf den Wert „Night Mode Helligkeit“ (Vorgabe 40 %) gesenkt und beim Ausschalten auf den vorherigen Wert zurückgesetzt. Bereitschafts-, Bestätigungs-, Fehler- und Tastentöne erklingen nur mit dem Anteil „Night Mode Tonlautstaerke“ (Vorgabe 10 %) ihrer üblichen Lautstärke; Wecker, Hausalarm, Warnton, Rufton und Sprachantworten bleiben gleich laut. Der Schalter „Night Mode“ eignet sich für Zeitpläne; er schaltet ein dunkles Display nicht ein, sein Ton erklingt aber auch dann.
 
@@ -795,11 +816,12 @@ Jeder Plan kann AKUDIKO oder Beacon verwenden. Bei Beacon-Modus muss die Entitä
 | Eigene frühere Aufenthaltsorte | „Wo ist Lukas?“ |
 | Werte aus dem eigenen Privatquartier, von außerhalb gefragt | Im eigenen Privatquartier |
 | Persönliche Kalender | Familienkalender |
-| | Roter Alarm |
+| Schalten im Privatquartier, von außerhalb | Roter Alarm |
+| Schlösser, Tore und Haustür (Captain und Nummer 1) | |
 
 Einrichten in den Optionen **Personen: Autorisierungscode, Privatquartier, Kalender**. Der Beacon muss über seinen Gerätetracker einer Person zugeordnet sein (Abschnitt 9). Der Code besteht aus drei Wörtern des Buchstabieralphabets und drei Ziffern. Jede Person bekommt einen eigenen und erreicht damit nur ihre eigenen Daten.
 
-Gesprochen wird erst der Vorname, dann der Code; „Autorisierung“ davor ist möglich. Fragt AKUDIKO „Autorisierung erforderlich.“, hört er gleich wieder zu und beantwortet nach dem Code die ursprüngliche Frage. Der Code lässt sich auch vorab nennen.
+Gesprochen wird erst der Vorname, dann der Code; „Autorisierung“ davor ist möglich. Fragt AKUDIKO „Autorisierung erforderlich.“, hört er gleich wieder zu und beantwortet nach dem Code die ursprüngliche Frage. Der Code lässt sich auch vorab nennen oder an einen Befehl anhängen: „Mach im Privatquartier von Lukas das Licht an, Autorisierung, Vorname, Code“. Das Wort „Autorisierung“ oder „Code“ trennt dabei beides.
 
 Nach dieser Aufforderung gilt jeder Satz an diesem AKUDIKO als Versuch, auch ein falsch verstandener: bis zu eine Minute lang, nach einem falschen Code noch 30 Sekunden. So gelangt kein Teil des Codes ins Sprachprotokoll oder zum Sprachmodell. „Abbrechen“ beendet das Warten. Wird nur die vorige Frage wortgleich wiederholt, zählt das nicht als Versuch, und AKUDIKO fragt erneut nach dem Code.
 
@@ -807,10 +829,41 @@ Nach dieser Aufforderung gilt jeder Satz an diesem AKUDIKO als Versuch, auch ein
 - Nach fünf falschen Codes ist die Eingabe zwei Minuten gesperrt. AKUDIKO sagt nie, was falsch war. Das eingeschaltete Sprachprotokoll (Abschnitt 4) nennt den Grund, z. B. dass der Vorname nicht zum nächsten Beacon gehört, aber nie etwas vom Gesagten.
 - Schreibt die Spracherkennung Buchstabierwörter zusammen, z. B. „Alphabravo Charlie“, erkennt AKUDIKO sie trotzdem, wenn sie eindeutig sind.
 - Der Code steht am Ende des Satzes, die drei Ziffern werden einzeln gesprochen. „Hundertdreiundzwanzig“ oder ein „bitte“ danach machen ihn ungültig.
-- Mit Code lässt sich im Privatquartier nur lesen, nicht schalten.
+- Ist ein Code erwartet oder angekündigt, erkennt AKUDIKO auch ähnlich klingende Buchstabierwörter, wenn nur eines gemeint sein kann. Vorname und Code müssen danach genau stimmen.
 - Gespeichert wird nur ein Prüfwert. Sprachprotokoll und Sprachmodell erhalten den Code nicht.
 
+**Schalten in Privatquartieren von außerhalb:**
+
+| Wer | Wo | Was | Wie lange |
+|---|---|---|---|
+| Jeder mit Code | Eigenes Privatquartier | Licht und Heizung | Fünf Minuten |
+| Captain und Nummer 1 | Eigenes Privatquartier | Alles Freigegebene | Fünf Minuten |
+| Captain und Nummer 1 | Alle anderen Privatquartiere | Alles Freigegebene | Ein Befehl, danach ist der Code neu nötig |
+
+Auch eine Reinigung in einem Privatquartier können Captain und Nummer 1 so starten. Fremde Zustände, Werte und Kalender bleiben zu. Gesperrte Entitäten bleiben gesperrt. „Licht im ganzen Haus aus“ lässt Privatquartiere aus, solange kein Code genannt ist.
+
 **Grenzen:** Wer im Raum ist, hört Code und Antwort. Eine Spracherkennung in der Cloud, z. B. von Mistral, erhält den gesprochenen Code ebenfalls, und die Fehlersuche des Sprachassistenten in Home Assistant zeigt Administratoren die letzten erkannten Sätze. Der Code schützt vor Neugier im Haushalt, nicht vor einem Angreifer. Keinen Code verwenden, der auch anderswo gilt.
+
+### Schlösser, Tore und Haustür
+
+In den Optionen **Schlösser und Tore per Code** jedes Schloss, Garagentor, Tor und jeden Türantrieb einzeln auswählen, dazu die Empfänger der Nachricht, z. B. die Telefone von Captain und Nummer 1. Ohne Auswahl bewegt AKUDIKO keines davon.
+
+| Gesagt | Wirkung |
+|---|---|
+| „Haustür aufschließen“, „Öffne das Garagentor“ | Code, dann die Frage „Haustür. Wirklich öffnen?“, geöffnet wird nach „Ja“ |
+| „Haustür aufschließen, Autorisierung, Vorname, Code“ | Dasselbe in einem Satz |
+| „Haustür abschließen“, „Garagentor zu“ | Code, dann sofort |
+
+- Nur Captain und Nummer 1, und nur, solange ihr Beacon dem AKUDIKO am nächsten ist.
+- Jeder Befehl braucht den Code neu, auch innerhalb der fünf Minuten.
+- Für das „Ja“ sind 30 Sekunden Zeit, jeder andere Satz bricht ab.
+- Bei jedem Öffnen geht eine Nachricht mit Uhrzeit, AKUDIKO und Person an die gewählten Empfänger. Ohne Empfänger erscheint sie in Home Assistant.
+- Gerufen wird das Gerät bei seinem Namen oder Alias. Gibt es nur ein ausgewähltes Schloss, genügt „Tür“ oder „Schloss“.
+- „Aufschließen“ entriegelt. Kann das Schloss die Tür auch aufziehen, geschieht das nur bei „öffnen“ oder „aufmachen“.
+- Braucht das Schloss in Home Assistant selbst einen Code, ihn dort in den Einstellungen der Entität als Standardcode eintragen.
+- Das Sprachmodell hat darauf keinen Zugriff.
+
+**Grenzen:** Ein Beacon lässt sich nachahmen, und der Code wird laut gesprochen. Eine Aufnahme von beidem könnte die Tür öffnen. Spracherkennungen wie Whisper schreiben den gesprochenen Text je nach Einstellung in ihr Protokoll; dort die Protokollstufe auf „warning“ stellen. Steht ein AKUDIKO in Hörweite der Haustür oder eines oft gekippten Fensters, die Haustür besser nicht auswählen.
 
 ### Temporäre Autorisierung durch Administratoren
 
@@ -862,6 +915,14 @@ recorder:
 ```
 
 **Weitere ESPHome-Geräte als Anker:** Ein Anker mit [DODENA ANGIRA](https://github.com/grchb-82/angira) und die Waage [DODENA ZIGARIA](https://github.com/grchb-82/scalos), früher SCALOS, messen Beacons wie ein AKUDIKO. Das Gerät in Home Assistant hinzufügen, dann in AKUDIKO „Weiterer Anker (z. B. Waage)“ öffnen, das Gerät wählen und Bereich, Deck und bei Bedarf die gemessenen X/Y/Z-Koordinaten eintragen. Ein Bereich darf mehrere solche Anker und zusätzlich einen AKUDIKO enthalten. Der Anker erhält die Liste der registrierten Beacons und meldet nur deren Signalstärke. Er nimmt keine Sprachbefehle, Alarme oder Begrüßungen an. „Aktiv“ ausschalten entfernt ihn und löscht die Liste auf dem Gerät. Weicht die Entfernung am neuen Anker deutlich ab, die RSSI-Korrektur eintragen, siehe „Ein Gerät zeigt falsche Entfernungen“.
+
+**Mobile Badges als Anker:** Auch ein Gerät, das eine Person trägt und das selbst Beacons misst, kann bei der Ortung der anderen helfen. Dazu unter „Weiterer Anker“ bei **Getragen mit Beacon (Badge)** den Beacon wählen, den es mitführt; er muss registriert und kalibriert sein. Ohne diese Angabe bleibt ein Anker fest.
+
+- Ein Badge zählt nur, wenn mindestens drei feste Anker ihn im selben Augenblick selbst genau genug orten. Andere Badges zählen dabei nicht mit, und ein Badge allein ortet niemanden.
+- Er zählt halb so viel wie ein fester Anker. Ab 1 m eigener Ungenauigkeit sinkt das Gewicht weiter, bei 2 m auf ein Achtel.
+- **Eigene Genauigkeit höchstens:** Vorgabe ist 1 m, möglich sind bis 3 m. Gerechnet wird mit der geschätzten Abweichung, und die liegt auf 80 m² mit vier Ankern meist zwischen 2 und 2,5 m, mit acht Ankern zwischen 1 und 2 m. Mit 1 m hilft ein Badge daher nur selten; wer wenige Anker hat, beginnt mit 2 oder 2,5 m.
+- Wie oft und wie lange ein Badge lauscht, bestimmt seine eigene Firmware. Für den Akku genügen etwa 5 Sekunden je Minute.
+- Die Dashboard-Karte „AKUDIKO Ortung“ zeigt die Linien zu Badges in Hellorange, aber nur, wenn die Ortsanzeige auch für den Beacon des Badges freigegeben ist.
 
 Für den **Raspberry Pi mit HAOS**: In HA Bluetooth aktivieren, dann in AKUDIKO „Raspberry Pi Anker“ den lokalen Adapter anhand seiner Bluetooth-Quelle auswählen, Bereich und gemessene X/Y/Z-Koordinaten eintragen. Das verwendet HA's per-Quell-Advertisement-API, keine zusätzliche ESPHome-Firmware auf dem Pi. Der Pi kann mehrere registrierte Beacon-Adressen sehen. Falls Adapter oder Quelle nicht verfügbar sind, gibt es keine Pi-Messwerte. Alle Anker benötigen Koordinaten im selben Bezugsrahmen in Metern.
 
@@ -1146,7 +1207,7 @@ Noten und persönliche Rückmeldungen werden nicht gelesen, auch nicht die Besch
 | „Wie viele Vokabeln habe ich noch?“, „Wie lange brauche ich noch?“ | Alle Bücher |
 | „Bin ich mit Französisch fertig?“, „Hat Lukas alle Aufgaben erledigt?“ | Ja oder Nein mit dem Rest |
 | „Wie viele Vokabeln habe ich heute gelernt?“, „Wann habe ich zuletzt gelernt?“ | Übung von heute, letzter Tag |
-| „Wie viele Sekunden braucht Lukas pro Vokabel?“ | Gemessen von phase6 in den letzten 14 Tagen, mit „heute“ nur von heute |
+| „Wie viele Sekunden braucht Lukas pro Vokabel?“, „… in Access 4?“ | Gemessen von phase6 in den letzten 14 Tagen, mit „heute“ nur von heute; ohne Buch für höchstens drei Bücher nacheinander |
 | „Und in Latein?“, „Und Lukas?“ | Dieselbe Frage für ein anderes Buch oder Kind, eine Minute lang |
 
 Gefragt hat das Kind, dessen Beacon dem AKUDIKO am nächsten ist, sonst das Kind, dessen Name im Bereich des AKUDIKO vorkommt. Ist es nicht klar, fragt AKUDIKO „Für wen?“. Das Fach eines Buchs kommt aus der Zuordnung in den phase6-Optionen von MATHEMARCH, die Zahl aus dem Titel. Abfragen kann AKUDIKO Vokabeln nicht.
@@ -1179,7 +1240,8 @@ AKUDIKO findet installierte DODENA-Integrationen selbst. In den Optionen **DODEN
 | ZIGARIA | „Wie viel Weichspüler ist noch da?“ | jeder |
 | MATHEMARCH | „Was muss Lukas heute lernen?“, „Was ist bei Lukas noch offen?“, „Welche Lernaufgaben sind noch offen?“, „Wie viele Vokabeln sind bei Lukas offen?“, weitere Fragen in Abschnitt 13, „Führe die Lernplanung durch“ | jeder |
 | phase6 | Übungszeit und Übungstage, nur über das Sprachmodell; alles zu den Vokabeln kommt aus MATHEMARCH | jeder |
-| Hot Water Heat Pump | „Ist noch genug warmes Wasser da?“ | jeder |
+| Hot Water Heat Pump | „Ist noch genug warmes Wasser da?“, „Welche Betriebsart hat das Warmwasser?“ | jeder |
+| | „Warmwasser steht auf GREEN“, „Stelle das Warmwasser auf BOOST“ | Captain und Nummer 1 |
 | Zyxel | „Gibt es neue Geräte im WLAN?“ | Captain und Nummer 1, mit Code |
 | SOMA | „Wie habe ich geschlafen?“, „Was wiege ich?“ | nur der Captain, mit Code |
 
@@ -1187,7 +1249,9 @@ Diese Sätze beantwortet AKUDIKO selbst. Andere Formulierungen übernimmt das Sp
 
 **Reinigung:** Räume heißen wie in KATHARCH oder wie ihr Bereich. Kann der Roboter nicht sofort starten, sagt AKUDIKO, dass der Raum vorgemerkt ist. Privatquartiere lassen sich nur von innen oder mit Autorisierung reinigen (Abschnitt 8). Nur Saugen oder nur Wischen setzt im Raumprofil von KATHARCH eine feste Reinigungsart voraus.
 
-**Saugroboter:** „Welchen Auftrag hat Robbi?“, „Was macht Robbi gerade?“ oder „Wo ist Robbi?“ beantwortet AKUDIKO aus dem Reinigungsplan von KATHARCH: den Raum, der gerade gereinigt wird, die folgenden und die vorgemerkten mit dem Grund, aus dem sie warten. Der Roboter heißt wie seine Entität in Home Assistant; „der Saugroboter“ geht auch. Kommen für einen wartenden Raum mehrere Roboter infrage, sagt AKUDIKO das dazu.
+**Saugroboter:** „Welchen Auftrag hat Robbi?“, „Was macht Robbi gerade?“ oder „Wo ist Robbi?“ beantwortet AKUDIKO aus dem Reinigungsplan von KATHARCH: den Raum, der gerade gereinigt wird, die folgenden und die vorgemerkten mit dem Grund, aus dem sie warten. Der Roboter heißt wie seine Entität in Home Assistant; „der Saugroboter“ geht auch. Ohne Roboter gehen „Welcher Raum wird gerade gereinigt?“, „Welcher Raum wurde zuletzt gereinigt?“ und „Welcher Raum soll als nächstes gereinigt werden?“. Wartet keiner, nennt AKUDIKO den Raum, der als nächster fällig ist. Kommen für einen wartenden Raum mehrere Roboter infrage, sagt AKUDIKO das dazu.
+
+**Betriebsart des Warmwassers:** Die Integration Hot Water Heat Pump steuert die Wärmepumpe nicht, sondern rechnet nur mit der eingetragenen Betriebsart. AKUDIKO trägt sie deshalb nur ein und sagt dazu „Am Gerät bitte selbst umstellen.“ Auf „Warmwasser steht auf GREEN“ entfällt dieser Hinweis. Möglich ist, was die Integration für das Gerät anbietet, z. B. GREEN, AUTO, BOOST, P1, P2, P1 + P2 und AUS. Statt „Warmwasser“ geht auch „Boiler“ oder „Stratotherm“.
 
 **Lernplanung:** „Führe die Lernplanung durch“ oder „Starte die Lernplanung für Lukas“ löst in MATHEMARCH dasselbe aus wie die Taste „Lernplanung jetzt ausführen“. Der Bestätigungston kommt, wenn sie fertig ist. Dauert sie länger als acht Sekunden, sagt AKUDIKO, dass sie läuft; scheitert sie, nennt er die Quelle, die nicht erreichbar war. Neue Werte erscheinen nach spätestens einer Minute.
 

@@ -22,6 +22,10 @@ PROMPT_THERMOSTAT = (
     "device, e.g. the eco programme of a dishwasher, for a request about the heating. 'Thermostat of Eco' means "
     "'Thermostat auf Eco'."
 )
+PROMPT_LOCKS = (
+    " Locks, gates and the front door are never operated by you. If the user wants that, answer that the sentence "
+    "'Haustür aufschließen' or 'Haustür abschließen', with the name of the lock or gate, is understood by AKUDIKO itself."
+)
 PROMPT_CLEAN = " To clean, vacuum or mop rooms call akudiko_clean without akudiko_list, once for each named room."
 PROMPT_BOOK = (
     " To take an article from the stock or to add one call akudiko_book. It books nothing yet: ask the user exactly "
@@ -178,6 +182,8 @@ class DodenaAPI(AkudikoAPI):
         from .transit_tool import PROMPT_TRANSIT, TransitTool
         further, instructions = knowledge(self.coordinator, llm_context.device_id)
         tools, text = [*tools, *further, RemindTool, TellTool], text + instructions + PROMPT_REMINDERS + PROMPT_MESSAGES
+        if self.coordinator.management.locks.released():
+            text += PROMPT_LOCKS
         energy = self.coordinator.management.energy
         if energy.released and await energy.setup():
             tools, text = [*tools, EnergyTool], text + PROMPT_ENERGY

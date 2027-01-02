@@ -41,12 +41,12 @@ class VocabularyTalk:
         waiting, until = self.waiting.pop(pod, (None, 0.0))
         before, children, at = self.last.pop(pod, (None, [], 0.0))
         fresh = before is not None and self.clock() - at <= KEPT
-        asked = vocabulary_question(text)
+        asked = self.without_name(vocabulary_question(text))
         if asked is None and waiting and self.clock() < until and self.m.talk.answers.get(pod) == FOR_WHOM:
             named = self.named(words(text))
             return await self.tell(pod, waiting, named) if named else None
         if asked is None and fresh:
-            asked = follow_up(text, before)
+            asked = self.without_name(follow_up(text, before))
             # A word that is neither a child nor a part of a title belongs to something else.
             if asked and asked.words and not self.named(asked.words) and not any(self.books(child, asked) for child in self.source.names()):
                 return None
@@ -55,11 +55,12 @@ class VocabularyTalk:
         if asked is None or not self.source.names():
             return None
         self.c.verify_origin(pod)
-        if asked.person and not self.named([asked.person]) and not any(self.books(child, asked) for child in self.source.names()):
+        if asked.person and asked.person != asked.titled and not self.named([asked.person]) and not any(self.books(child, asked) for child in self.source.names()):
             return f"Für {plain(asked.person).title()} kennt MATHEMARCH keine Vokabeln."
         if not any(self.books(child, asked) for child in self.source.names()):
-            # No part of any title, so these words only got in between.
-            asked = replace(asked, words=tuple(word for word in asked.words if self.named([word])))
+            # Words that are no part of any title only got in between, unless a number shows that a book was named.
+            asked = replace(asked, words=tuple(word for word in asked.words if word == asked.titled or self.named([word]) or asked.titled and any(
+                self.books(child, Asked(OPEN, words=(word,))) for child in self.source.names())))
         found = self.children(pod, asked)
         if found is None:
             self.waiting[pod] = asked, self.clock() + KEPT
@@ -98,6 +99,10 @@ class VocabularyTalk:
 
     def room(self, pod: str) -> str:
         return self.c.surroundings(pod)[0] or ""
+
+    def without_name(self, asked: Asked | None) -> Asked | None:
+        """A number after the name of a child belongs to no title."""
+        return replace(asked, number="", titled="") if asked and asked.titled and self.named([asked.titled]) else asked
 
     # Which book is meant
 
@@ -160,7 +165,7 @@ class VocabularyTalk:
             return self.whole(first, known, asked)
         chosen, label = self.books(child, asked), self.label(asked)
         if not chosen:
-            others = [book["title"] for book in self.books(child, Asked(OPEN, asked.subject))] if asked.subject else []
+            others = [book["title"] for book in self.books(child, Asked(OPEN, asked.subject))] if asked.subject or asked.titled else []
             hint = f" Es gibt {listing([plain(title, 40) for title in others[:MOST]])}." if others else ""
             return f"{first}, ein Buch {label} finde ich nicht.{hint}"
         titles = {book["title"] for book in chosen}
@@ -194,7 +199,7 @@ class VocabularyTalk:
         return f", etwa {amount(minutes, 'min', 0)}" if minutes else ""
 
     def label(self, asked: Asked) -> str:
-        return asked.label or " ".join(word.title() for word in self.title_words(asked))
+        return asked.label or " ".join([*(word.title() for word in self.title_words(asked)), *([asked.number] if asked.number else [])])
 
     @staticmethod
     def practice(first: str, books: list[dict], topic: str, where: str) -> str:
@@ -216,8 +221,8 @@ class VocabularyTalk:
                     else f"{first} hat heute noch keine Vokabeln gelernt.")
         known = [(book["title"], book["seconds_per_card"]) for book in books if book["seconds_per_card"]]
         if not known:
-            return f"{first} hat in den letzten zwei Wochen zu wenig gelernt, um das zu sagen."
+            return f"{first} hat in den letzten zwei Wochen{f' in {label}' if label else ''} zu wenig gelernt, um das zu sagen."
         if len(known) == 1:
             return f"{first} braucht im Schnitt {amount(known[0][1], None, 0)} Sekunden pro Vokabel in {label or plain(known[0][0], 40)}."
-        rows = [f"{amount(seconds, None, 0)} in {re.sub(r' +', ' ', plain(title, 40))}" for title, seconds in known[:MOST]]
-        return f"{first} braucht im Schnitt so viele Sekunden pro Vokabel: {listing(rows)}."
+        rows = [f"{re.sub(r' +', ' ', plain(title, 40))}: {amount(seconds, None, 0)} Sekunden." for title, seconds in known[:MOST]]
+        return " ".join([f"So lange braucht {first} im Schnitt pro Vokabel.", *rows])

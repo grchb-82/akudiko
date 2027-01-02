@@ -15,7 +15,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from .const import (
     BATTLE_KEYS, BATTLE_KEYS_NAME, BEACON_LIST_NAME, BUSY_TIMEOUT, CAMERA_SCREEN, CAMERA_TARGET_NAME, CAMERA_VIEW_NAME, CLIMATE_NOTICE_NAME, CLIMATE_REQUESTS, CONFIRM_VOLUME_NAME, DENIAL_NAME, DOORBELL_NAME, DOORBELL_STATE_NAME,
     MAX_EVENT_AGE, PRESET_REQUESTS, PROFILE_NAME, REQUEST_NAME, SECURED_COVERS, THERMOSTAT_CONFIG_NAME, MEASUREMENT_NAME, LOCATION_SCREEN,
-    LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, RADIO_KEYS, RADIO_KEYS_NAME, SCREENS, SCREEN_NAME, TRAINING_NAME,
+    LIGHT_SWITCHES_OPTION, LOCATION_TARGET_NAME, LOCATION_VIEW_NAME, RADIO_KEYS, RADIO_KEYS_NAME, SCREENS, SCREEN_NAME, SOURCE_KEYS, SOURCE_KEYS_NAME, TRAINING_NAME,
 )
 from .alarms import STATUS_NAME as ALARM_STATUS
 from .device_actions import action
@@ -25,7 +25,7 @@ from .policy import (Denied, Target, authorize, hvac_mode, number, option, origi
                      without_room)
 from .management import Management
 from .private_talk import RESTRICTED
-from .refusal import Refusal, refusal
+from .refusal import CODE_MISSING, REQUIRED, Refusal, refusal
 
 _LOGGER = logging.getLogger(__name__)
 WHOLE_HOUSE = "whole house"
@@ -38,7 +38,7 @@ ALARM_REQUEST_NAME = "AKUDIKO Beacon Weckanforderung"
 EVENTS = {
     REQUEST_NAME: CLIMATE_REQUESTS, ALARM_REQUEST_NAME: {"ring"}, DOORBELL_NAME: {"ring", "unsure", "test"},
     TRAINING_NAME: {"begin", "end", "compare", "phone", "doorbell", "doorbell_end", "doorbell_record", "doorbell_wrong"},
-    BATTLE_KEYS_NAME: BATTLE_KEYS, RADIO_KEYS_NAME: RADIO_KEYS,
+    BATTLE_KEYS_NAME: BATTLE_KEYS, RADIO_KEYS_NAME: RADIO_KEYS, SOURCE_KEYS_NAME: SOURCE_KEYS,
 }
 # Why no lamp of a room was changed
 ROOM_LIGHT_REASONS = {
@@ -197,8 +197,7 @@ class Coordinator:
         area = target.area or target.device_area
         if not without_room(self.options, target) and (not area or not ar.async_get(self.hass).async_get_area(area)):
             raise Denied("target area missing")
-        authorize(self.options, pod_id, target, write=write, local_only=local_only,
-                  temporary_areas=self.management.authorized_areas(pod_id), own_areas=self.management.own_areas(pod_id))
+        self.authorize(pod_id, target, write, local_only)
         if not local_only and not self.management.scope.allows(pod_id, entity_id, area, write):
             raise Denied("not the room of the request")
         if area in self.management.own_areas(pod_id) and area != self.verify_origin(pod_id):
@@ -206,16 +205,58 @@ class Coordinator:
             self.management.private_talk.used.add(pod_id)
         return self.hass.states.get(entity_id)
 
+    def authorize(self, pod_id: str, target: Target, write: bool, local_only: bool) -> None:
+        """The rules for rooms. For a command they also count what a spoken code opens, and say if one is missing."""
+        def allowed(switchable: frozenset[str] = frozenset()) -> None:
+            authorize(self.options, pod_id, target, write=write, local_only=local_only, switchable=switchable,
+                      temporary_areas=self.management.authorized_areas(pod_id), own_areas=self.management.own_areas(pod_id))
+
+        def opened_by(switchable: frozenset[str]) -> bool:
+            try:
+                allowed(switchable)
+            except Denied:
+                return False
+            return True
+        try:
+            return allowed()
+        except Denied:
+            if not write or local_only:
+                raise
+            codes, comfort = self.management.codes, self.light_or_heating(target)
+            if opened_by(codes.own_rooms(pod_id, comfort)):
+                return None
+            if opened_by(codes.own_rooms(pod_id, comfort) | codes.other_rooms(pod_id)):
+                codes.borrowed.add((pod_id, target.entity_id))
+                return None
+            if opened_by(codes.obtainable(pod_id, comfort)):
+                raise Denied(CODE_MISSING) from None
+            if opened_by(codes.obtainable(pod_id, comfort=True)):
+                raise Denied("only light and heating") from None
+            raise
+
+    def light_or_heating(self, target: Target) -> bool:
+        return (target.domain in {"light", "climate"} or target.entity_id in self.light_switches
+                or self.management.thermostats.is_heater(target.entity_id))
+
+    def switched(self, pod_id: str, entity_ids: list[str], operation: str, value: object = None) -> None:
+        """Something was carried out."""
+        self.management.codes.carried_out(pod_id, entity_ids)
+        self.management.recent.switched(pod_id, entity_ids, operation, value)
+
     def list_entities(self, pod_id: str | None) -> list[dict]:
         """What the language model may use: for a command its rooms, for a question the whole house."""
         self.verify_origin(pod_id)
         scope, items, others = self.management.scope, [], []
         scope.looked(pod_id)
         for entity_id, entity in sorted((e.entity_id, e) for e in er.async_get(self.hass).entities.values()):
+            hidden = False
             try:
                 state = self.require(pod_id, entity_id, write=False)
             except Denied:
-                continue
+                # What a code has opened for a command can be switched, but its state stays private.
+                if not self.management.codes.other_rooms(pod_id) or not self.permitted(pod_id, entity_id):
+                    continue
+                state, hidden = self.hass.states.get(entity_id), True
             target = self.target(entity_id)
             area_id = target.area or target.device_area
             near = scope.allows(pod_id, entity_id, area_id)
@@ -223,7 +264,9 @@ class Coordinator:
                 continue
             area = ar.async_get(self.hass).async_get_area(area_id) if area_id else None
             item = {"entity_id": entity_id, "name": state.name, "area": area.name if area else "whole house", "state": state.state}
-            if meaning := self.management.meanings.of(entity_id):
+            if hidden:
+                item["state"] = "private"
+            elif meaning := self.management.meanings.of(entity_id):
                 item["state"] = meaning
             elif state.domain == "binary_sensor":
                 item["state"] = self.management.personal_reminders.conditions.shown(state, state.state)
@@ -340,7 +383,7 @@ class Coordinator:
                 data |= further
             # No await between the final permission check and the HA service call.
             await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
-            self.management.recent.switched(pod_id, [entity_id], operation, value)
+            self.switched(pod_id, [entity_id], operation, value)
 
     async def room_lights(self, pod_id: str | None, operation: str, room: str | None = None,
                           context: Context | None = None, areas: set[str] | None = None) -> int:
@@ -357,7 +400,7 @@ class Coordinator:
                     # No await between the final permission check and the HA service call.
                     await self.hass.services.async_call(domain, operation, {"entity_id": lights},
                                                         blocking=True, context=context)
-                    self.management.recent.switched(pod_id, lights, operation)
+                    self.switched(pod_id, lights, operation)
                     count += len(lights)
         return count
 
@@ -379,8 +422,8 @@ class Coordinator:
                                                         blocking=True, context=context)
                     moved.append(entity_id)
         if not moved and reasons:
-            raise reasons[0]
-        self.management.recent.switched(pod_id, moved, operation, position)
+            raise next((reason for reason in reasons if str(reason) == CODE_MISSING), reasons[0])
+        self.switched(pod_id, moved, operation, position)
         return len(moved)
 
     def meant_areas(self, pod_id: str | None, room: str | None, areas: set[str] | None = None) -> set[str]:
@@ -420,7 +463,7 @@ class Coordinator:
                                                     blocking=True, context=context)
                 changed.append(entity_id)
         if changed:
-            self.management.recent.switched(pod_id, changed, "set_light", setting)
+            self.switched(pod_id, changed, "set_light", setting)
             return None
         # The lamp that could do most decides about the reason.
         return ROOM_LIGHT_REASONS[next((reason for reason in ROOM_LIGHT_REASONS if reason in reasons), "not dimmable")]
@@ -463,6 +506,14 @@ class Coordinator:
             return False
         return True
 
+    def code_missing(self, pod_id: str, entity_id: str) -> bool:
+        """Whether only the spoken code of the person at the device is missing for a command."""
+        try:
+            self.require(pod_id, entity_id, write=True)
+        except Denied as err:
+            return str(err) == CODE_MISSING
+        return False
+
     def pod_problem(self, pod_id: str | None) -> str | None:
         try:
             self.verify_origin(pod_id)
@@ -474,6 +525,8 @@ class Coordinator:
     def light_problem(self, pod_id: str | None, room: str | None = None, areas: set[str] | None = None) -> str:
         """Why no light of a room can be switched, as a sentence."""
         origin, areas = self.verify_origin(pod_id), self.meant_areas(pod_id, room, areas)
+        if len(areas) == 1 and any(self.code_missing(pod_id, entity_id) for area in areas for entity_id in self.lights(area)):
+            return REQUIRED
         if len(areas) > 1:
             return Refusal("In diesen Räumen gibt es kein Licht, das ich schalten darf.", "KEIN LICHT")
         area = next(iter(areas))
@@ -516,6 +569,8 @@ class Coordinator:
         if screen not in SCREENS or (own or person) and screen != LOCATION_SCREEN or camera and screen != CAMERA_SCREEN:
             raise Denied("unknown page")
         self.verify_origin(pod_id)
+        if not self.management.source_pages.exists(screen):
+            raise Denied("page without integration")
         if not self.has_screen(pod_id, screen):
             raise Denied(OLD_FIRMWARE)
         if camera:
@@ -629,7 +684,7 @@ class Coordinator:
             if new.state=="on" and (old is None or old.state!="on") and new.attributes.get("device_class")=="smoke":
                 self.hass.async_create_task(self.management.broadcast("Rot"))
             return
-        if old is None or new.domain not in {"event", "sensor"}:
+        if old is None or new.domain not in {"event", "select", "sensor"}:
             return
         entity = er.async_get(self.hass).async_get(new.entity_id)
         if not entity or not entity.device_id or entity.platform != "esphome" or entity.disabled_by:
@@ -650,6 +705,9 @@ class Coordinator:
             return
         if new.domain == "sensor" and original_name == LOCATION_VIEW_NAME:
             self.hass.async_create_task(self.management.location.update())
+            return
+        if new.domain == "select" and original_name == SCREEN_NAME:
+            self.hass.async_create_task(self.management.source_pages.changed(pod_id))
             return
         if new.domain == "sensor" and original_name == CAMERA_VIEW_NAME:
             self.hass.async_create_task(self.management.cameras.changed(pod_id))
@@ -689,6 +747,8 @@ class Coordinator:
             self.hass.async_create_task(self.management.doorbell.ring(pod_id, event_type == "test", event_type == "ring"))
         elif original_name == BATTLE_KEYS_NAME:
             self.hass.async_create_task(self.management.battles.touched(pod_id, event_type))
+        elif original_name == SOURCE_KEYS_NAME:
+            self.hass.async_create_task(self.management.source_pages.touched(pod_id, event_type))
         elif original_name == RADIO_KEYS_NAME:
             self.hass.async_create_task(self.management.radio.touched(pod_id, event_type))
         elif training_request and event_type == "compare":

@@ -33,7 +33,7 @@ from .own_volume import volume_command
 from .places import plain
 from .policy import Denied
 from .recent_actions import recent_question
-from .refusal import NEEDS_UPDATE, NO_DATA, NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of
+from .refusal import CODE_MISSING, NEEDS_UPDATE, NO_DATA, NOT_UNDERSTOOD, NOT_UNDERSTOOD_NOTICE, Refusal, notice_of, refusal
 from .reminder_sentences import Order
 from .room_temperature import temperature_question
 from .sentences import (LIGHT_TOPIC, alarm_command, alert_command, call_command, first_sentence, is_question, light_command,
@@ -101,6 +101,13 @@ class AkudikoAgent(conversation.ConversationEntity):
 
     async def _async_handle_message(self, user_input: conversation.ConversationInput,
                                     chat_log: conversation.ChatLog) -> conversation.ConversationResult:
+        try:
+            return await self.handle(user_input, chat_log)
+        finally:
+            self.coordinator.management.codes.finish(user_input.device_id)
+
+    async def handle(self, user_input: conversation.ConversationInput,
+                     chat_log: conversation.ChatLog) -> conversation.ConversationResult:
         pod, management = user_input.device_id, self.coordinator.management
         if self.registered(pod):
             management.talk.begin(pod)
@@ -268,6 +275,8 @@ class AkudikoAgent(conversation.ConversationEntity):
                 return await self.coordinator.management.crew.red_alert(pod, start) or self.done(pod)
             if (reply := await self.coordinator.management.quiet_time.answer(pod, user_input.text)) is not None:
                 return reply
+            if (reply := await self.coordinator.management.locks.answer(pod, user_input.text)) is not None:
+                return reply
             if (reply := await self.coordinator.management.battles.answer(pod, user_input.text)) is not None:
                 return reply
             if order := message_order(user_input.text, self.coordinator.management.messages.recipient):
@@ -358,6 +367,8 @@ class AkudikoAgent(conversation.ConversationEntity):
             if nearly_red_alert(user_input.text):
                 return self.coordinator.management.alert_question.ask(pod)
         except (Denied, HomeAssistantError, TimeoutError) as err:
+            if str(err) == CODE_MISSING:
+                return REQUIRED
             _LOGGER.warning("Command of an AKUDIKO could not be carried out: %s", err or type(err).__name__)
             if await self.show_reason(pod, notice_of(err)):
                 return DENIED
@@ -368,7 +379,8 @@ class AkudikoAgent(conversation.ConversationEntity):
     def confirmations(self) -> tuple:
         """Everything that is carried out only after a spoken yes."""
         management = self.coordinator.management
-        return management.dodena.inventory, management.calendar, management.alert_question, management.meanings, management.heard_names
+        return (management.dodena.inventory, management.calendar, management.alert_question, management.meanings, management.heard_names,
+                management.locks)
 
     async def confirm_question(self, pod: str, text: str) -> str | None:
         """Yes carries out what was asked last. Every other sentence cancels it and is answered as usual."""
@@ -507,6 +519,8 @@ class AkudikoAgent(conversation.ConversationEntity):
         try:
             await self.coordinator.show_screen(pod, page)
         except Denied as err:
+            if str(err) == "page without integration":
+                return refusal(f"Die Ansicht {page}", err)
             if str(err) != OLD_FIRMWARE:
                 raise
             return NEEDS_UPDATE

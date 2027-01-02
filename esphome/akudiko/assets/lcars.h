@@ -54,6 +54,9 @@ inline const Palette red_palette{Color(255, 85, 68), Color(255, 170, 153), Color
 inline const Palette yellow_palette{Color(255, 204, 51), Color(255, 230, 153), Color(255, 230, 153), Color(255, 204, 51),
                                   Color(255, 230, 153), white, Color(255, 204, 51), Color(255, 230, 153),
                                   Color(255, 204, 51), Color(74, 60, 20)};
+inline const Palette green_palette{Color(102, 204, 119), Color(170, 230, 170), Color(170, 230, 170), Color(102, 204, 119),
+                                 Color(170, 230, 170), white, Color(102, 204, 119), Color(170, 230, 170),
+                                 Color(102, 204, 119), Color(26, 66, 34)};
 
 // ---- Angle frame ("Winkel"): coloured band on the top, left and bottom ------
 namespace angle {
@@ -180,12 +183,12 @@ inline void draw_bar(Display &it, const Palette &color, int lit, int count = 10)
 }
 
 // ---- View selection -----------------------------------------------------------
-constexpr int pages = 13;  // the first views are the pages
+constexpr int pages = 19;  // the first views are the pages
 enum class View { home, climate, microphone, clock_alarm, anchor, location, weather, about, warnings, learning, calendar,
-                  camera, radio, voice, authorization, red_alert, yellow_alert, wake_alarm,
-                  startup, denied, connection };
+                  camera, radio, katharch, hot_water, stock, detergent, soma, network, voice, authorization, red_alert, yellow_alert, wake_alarm,
+                  startup, denied, confirmed, connection };
 // All pages in the swipe order. Clock and about, which leads to the settings, cannot be hidden.
-constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 10, 11, 12, 4, 2, 7};
+constexpr int page_order[pages] = {0, 1, 3, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 4, 2, 7};
 constexpr uint32_t never_hidden = 1u << 0 | 1u << 7;
 inline int order_index(int page) {
   for (int i = 0; i < pages; ++i)
@@ -200,13 +203,14 @@ inline int neighbour(int page, int step, uint32_t hidden) {
   } while (hidden & ~never_hidden & (1u << page_order[index]));
   return page_order[index];
 }
-inline View view(int page, bool boot, int alert, bool alarm, bool auth, bool denied, int voice,
+inline View view(int page, bool boot, int alert, bool alarm, bool auth, bool denied, bool confirmed, int voice,
                  bool connection) {
   if (alert == 2) return View::red_alert;
   if (alert == 1) return View::yellow_alert;
   if (alarm) return View::wake_alarm;
   if (boot) return View::startup;
   if (denied) return View::denied;
+  if (confirmed) return View::confirmed;
   if (auth) return View::authorization;
   if (voice) return View::voice;
   if (connection) return View::connection;

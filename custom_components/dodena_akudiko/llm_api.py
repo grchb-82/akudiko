@@ -21,8 +21,7 @@ from .device_actions import OPERATIONS as DEVICE_OPERATIONS
 from .entity_ids import corrected
 from .light_settings import COLDEST, COLORS, STEP, WARMEST, LightSetting
 from .policy import Denied
-from .refusal import NEEDS_UPDATE, NOT_FOUND, Refusal, notice_of
-from .voice_code import REQUIRED
+from .refusal import CODE_MISSING, NEEDS_UPDATE, NOT_FOUND, REQUIRED, Refusal, notice_of
 
 PROMPT = (
     "You are the voice assistant of a family home. Help as well as the tools allow: act if the wish is clear, ask one short "
@@ -121,6 +120,9 @@ class PodTool(llm.Tool):
     async def rejected(self, context: llm.LLMContext, reason: object, entity_id: object = None) -> llm.ToolResult:
         voice_log.write(self.coordinator, context.device_id,
                         f"Abgelehnt: {str(reason) or type(reason).__name__}")
+        if str(reason) == CODE_MISSING:
+            # AKUDIKO asks for the code itself and repeats the sentence afterwards.
+            return self.told(context, REQUIRED)
         hint = self.hint(reason, entity_id)
         # While AKUDIKO waits for the answer of the model, that answer decides.
         by_rule = str(reason) not in NOT_FOUND

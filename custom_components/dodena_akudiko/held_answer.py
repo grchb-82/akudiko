@@ -2,7 +2,7 @@
 
 Home Assistant speaks the words of the model while they are still being written. AKUDIKO may let the
 model look again after "Dazu habe ich keine Daten.", so this sentence must not have been spoken by then,
-and neither must a marker such as AKUDIKO_DENIED, even if it is misspelled.
+and neither must a marker such as AKUDIKO_DENIED, even if it is misspelled. A marker after other words ends the answer.
 Everything else is passed on word by word, unless another player speaks instead of the device. The last few
 words are always kept back, because only the next ones show whether a time of day or a date is complete.
 """
@@ -37,6 +37,7 @@ class HeldAnswer:
         self.held = ""                               # what is not spoken yet
         self.free = False                            # the message is neither this sentence nor a marker
         self.spoken = False                          # a part of it has been passed on
+        self.ended = False                           # a marker came after the words; the rest is not spoken
 
     def receive(self, log, delta: dict) -> None:
         if delta.get("role") or delta.get("tool_calls"):
@@ -48,10 +49,12 @@ class HeldAnswer:
         if not content or delta.get("role", "assistant") != "assistant":
             self.listener(log, delta)
             return
-        self.held += content
+        self.held += "" if self.ended else content
         begun = self.held.strip()
         self.free = self.free or not (self.everything or begun.startswith(MARKER) or MARKER.startswith(begun) or NO_DATA.startswith(begun))
         delta = {key: value for key, value in delta.items() if key != "content"}
+        if self.free and MARKER in self.held:
+            self.held, self.ended = self.held.partition(MARKER)[0].rstrip(), True
         if self.free and (ready := self.complete_words()):
             delta["content"], self.spoken = ready, True
         if delta:

@@ -1,7 +1,7 @@
 """Shared protocol and configuration constants."""
 
 DOMAIN = "dodena_akudiko"
-VERSION = "0.7.18"  # as in manifest.json
+VERSION = "0.8.0"  # as in manifest.json
 API_ID = DOMAIN
 NAME = "DODENA AKUDIKO – Raumsteuerung"
 PROFILE_NAME = "AKUDIKO Profil"
@@ -40,8 +40,19 @@ SCREEN_NAME = "AKUDIKO Bildschirm"
 LOCATION_SCREEN = "Ortung"
 CAMERA_SCREEN = "Kamera"
 RADIO_SCREEN = "Radio"
+# Pages of other DODENA integrations -> key of the integration, in the order of the pages in sources.h
+SOURCE_SCREENS = {"Katharch": "katharch", "Warmwasser": "hot_water", "Vorrat": "inventory", "Zigaria": "scalos",
+                  "Soma": "soma", "Zyxel": "network"}
 SCREENS = ("Uhr", "Raumklima", "Wecker", LOCATION_SCREEN, "Wetter", "Warnungen", "Mathemarch", "Kalender",
-           CAMERA_SCREEN, RADIO_SCREEN, "Anker", "Mikrofontest", "Über")
+           CAMERA_SCREEN, RADIO_SCREEN, *SOURCE_SCREENS, "Anker", "Mikrofontest", "Über")
+SOURCES_NAME = "AKUDIKO Integrationen"     # versions of this and of the other DODENA integrations
+# Letters of the integrations in this text; those with a page are fixed in sources.h
+SOURCE_LETTERS = {"katharch": "k", "hot_water": "w", "inventory": "v", "scalos": "z", "soma": "s", "network": "n",
+                  "mathemarch": "m", "phase6": "p"}
+SOURCE_KEYS_NAME = "AKUDIKO DODENA Taste"
+SOURCE_KEYS = frozenset({"clean", *(f"mode_{number}" for number in range(1, 9))})
+PAGE_ACTION = "akudiko_page"
+PAGE_RESULT_ACTION = "akudiko_page_result"
 DENIED = "AKUDIKO_DENIED"
 UNCLEAR = "AKUDIKO_UNCLEAR"                 # only from the language model, never sent to a device
 CONFIRMED = "AKUDIKO_OK"
@@ -50,6 +61,7 @@ AGENT_OPTION = "conversation_agent"
 SPEECH_OPTION = "speech_output"             # engine behind the own voice, see tts.py
 VOICE_LOG_OPTION = "voice_log"
 ANNOUNCE_OPTION = "announce_from"
+LOCKS_OPTION = "locks"                     # locks and gates that may be moved with a code, and who gets a message
 QUIET_OPTION = "quiet_mode"                # devices, hours and entity of the quiet mode
 LOCATION_USERS_OPTION = "location_users"
 SOURCES_OPTION = "dodena_sources"

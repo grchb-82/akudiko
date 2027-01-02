@@ -4,13 +4,15 @@ The plan names the robot of every running room and the candidates and the reason
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 import re
 
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from ..sentences import words
-from .values import listing, plain, stable_key
+from .values import listing, moment, plain, spoken_day, stable_key
 
 PLAN = "cleaning_plan"
 # Activities of a room in the plan. What the robot has reported as done is not mentioned any more.
@@ -23,7 +25,19 @@ WHERE = re.compile(r"wo\b")
 DOING = re.compile(rf"\b(?:{ORDER}|macht|tut|treibt|reinigt|putzt|saugt|wischt|arbeitet|fertig|unterwegs|beschäftigt|dran)\b")
 WAITING = re.compile(rf"\b(?:räume?|zimmer|{ORDER})\b.*\b(?:warten|wartet|vorgemerkt|offen|offene|anstehen|an|dran|"
                      rf"(?:noch )?(?:gereinigt|geputzt|gesaugt|gewischt))\b|\b(?:offene|wartende|vorgemerkte)n? (?:räume|{ORDER})\b")
-CLEANING_MATTER = re.compile(r"gereinigt|geputzt|gesaugt|gewischt|reinigung|robot|putz|saug|wisch|wartende|warten\b")
+CLEANING_MATTER = re.compile(r"reinig|geputzt|gesaugt|gewischt|robot|putz|saug|wisch|wartende|warten\b")
+# "Welcher Raum ...?" without a robot: what it asks is the first of these that fits.
+ROOM = re.compile(r"\bwelche[mnrs]? (?:r[aä]ume?|zimmer)\b")
+LAST, NEXT, OPEN, NOW = "last", "next", "open", "now"
+ROOM_TOPICS = (
+    (LAST, re.compile(r"\b(?:zuletzt|letzte[mnrs]?)\b")),
+    (NEXT, re.compile(r"\b(?:nächste[mnrs]?|danach|gleich|soll|sollen|anstehen|steh(?:t|en)\b.*\ban)\b")),
+    (OPEN, re.compile(r"\b(?:noch|muss|müssen|wartet|warten|vorgemerkt|offen)\b")),
+    (NOW, re.compile(r"\b(?:wird|werden|gerade|aktuell|momentan|derzeit|dran)\b")),
+)
+ROOM_FILL = frozenset("zuletzt letzte letzter letztes letzten letztem wurde wurden worden zum welchem nächstem".split())
+# Word of the question -> which of the last times it is about
+DONE = {"gesaugt": "last_vacuum", "gewischt": "last_mop"}
 # Every other word means that the sentence is about something else.
 FILL = frozenset("was welche welchen welcher welches wer wie wo wohin ist sind hat haben gibt es der die das den dem ein eine einen gerade aktuell "
                  "aktuelle aktueller aktuellen momentan derzeit im in von vom für bei denn eigentlich noch heute schon und raum räume räumen zimmer "
@@ -46,6 +60,7 @@ class Room:
     candidates: frozenset[str]       # robots that could clean it
     waiting: bool
     reason: str
+    times: dict[str, datetime | None] = field(default_factory=dict)      # last cleanings, and when the next one is due
 
 
 class Robots:
@@ -71,17 +86,39 @@ class Robots:
     def answer(self, text: str) -> str | None:
         """Answer to a question about a robot or the waiting rooms, or None if it is about something else."""
         sentence = words(text)
-        if not (WHERE.match(sentence) or DOING.search(sentence) or WAITING.search(sentence)) or (plan := self.plan()) is None:
+        about_rooms = ROOM.search(sentence) is not None and CLEANING_MATTER.search(sentence) is not None
+        if not (about_rooms or WHERE.match(sentence) or DOING.search(sentence) or WAITING.search(sentence)) or (plan := self.plan()) is None:
             return None
         robots, rooms = plan
         asked, rest = meant(sentence, robots)
-        if not FILL.issuperset(word for word in rest if not re.fullmatch(ORDER, word) and not DOING.fullmatch(word)):
+        if not (FILL | ROOM_FILL if about_rooms and not asked else FILL).issuperset(word for word in rest if not re.fullmatch(ORDER, word) and not DOING.fullmatch(word)):
             return None
         if asked:
             told = self.place if WHERE.match(sentence) else self.job
             return " ".join(told(robot, robots, rooms) for robot in asked)
+        if about_rooms:
+            return self.of_rooms(sentence, rooms)
         if WAITING.search(sentence) and CLEANING_MATTER.search(sentence):
             return waiting_rooms([room for room in rooms if room.waiting]) or "Es wartet kein Raum auf die Reinigung."
+        return None
+
+    @staticmethod
+    def of_rooms(sentence: str, rooms: list[Room]) -> str | None:
+        """Which room was, is or will be cleaned."""
+        topic = next((topic for topic, pattern in ROOM_TOPICS if pattern.search(sentence)), None)
+        waiting = waiting_rooms([room for room in rooms if room.waiting])
+        if topic == LAST:
+            return last_room(sentence, rooms)
+        if topic == NEXT:
+            ahead = [room.name for room in rooms if room.activity in WAITS_FOR_ROBOT]
+            told = [f"Als Nächstes {'folgt' if len(ahead) == 1 else 'folgen'} {listing(ahead)}." if ahead else "", waiting]
+            return " ".join(filter(None, told)) or next_due(rooms)
+        if topic == OPEN:
+            return waiting or "Es wartet kein Raum auf die Reinigung."
+        if topic == NOW:
+            cleaning = [room.name for room in rooms if room.activity == CLEANING]
+            return f"Gerade {'wird' if len(cleaning) == 1 else 'werden'} {in_words(cleaning, 'der Raum')} gereinigt." if cleaning else (
+                "Gerade wird kein Raum gereinigt.")
         return None
 
     def facts(self) -> list[dict]:
@@ -133,7 +170,9 @@ def room(row: dict) -> Room:
     return Room(plain(row.get("name") or "", 40), activity, assignment.get("vacuum") if isinstance(assignment, dict) else None,
                 frozenset(str(item["vacuum"]) for item in (candidates if isinstance(candidates, list) else [])
                           if isinstance(item, dict) and item.get("vacuum")),
-                bool(row.get("pending")) and not activity, plain(row.get("queue_message") or ""))
+                bool(row.get("pending")) and not activity, plain(row.get("queue_message") or ""),
+                {key: dt_util.parse_datetime(str(row.get(key) or "")) for key in ("last_cleaning", "last_vacuum", "last_mop")}
+                | {"due": None if row.get("paused") else dt_util.parse_datetime(str(row.get("due") or ""))})
 
 
 def meant(sentence: str, robots: list[Robot]) -> tuple[list[Robot], list[str]]:
@@ -148,8 +187,29 @@ def meant(sentence: str, robots: list[Robot]) -> tuple[list[Robot], list[str]]:
     return named or (robots if len(others) < len(spoken) else []), rest
 
 
-def in_words(names: list[str]) -> str:
-    return f"{'den Raum' if len(names) == 1 else 'die Räume'} {listing(names)}"
+def last_room(sentence: str, rooms: list[Room]) -> str:
+    """The room that was cleaned, vacuumed or mopped last."""
+    done = next((word for word in DONE if word in sentence), "gereinigt")
+    keys = [DONE[done]] if done in DONE else ["last_cleaning", *DONE.values()]
+    known = [(stamp, room.name) for room in rooms for key in keys if (stamp := room.times.get(key))]
+    if not known:
+        return "Dazu ist noch keine Reinigung bekannt."
+    stamp, name = max(known)
+    return f"Zuletzt wurde der Raum {name} {done}, {moment(stamp)}."
+
+
+def next_due(rooms: list[Room]) -> str:
+    """Nothing waits: the room whose cleaning is due first."""
+    known = [(stamp, room.name) for room in rooms if not room.activity and (stamp := room.times.get("due"))]
+    if not known:
+        return "Es wartet kein Raum auf die Reinigung."
+    stamp, name = min(known)
+    day = dt_util.as_local(stamp).date()
+    return f"Es wartet kein Raum. Als Nächstes ist der Raum {name} {f'{spoken_day(day)} ' if day >= dt_util.now().date() else ''}fällig."
+
+
+def in_words(names: list[str], one: str = "den Raum") -> str:
+    return f"{one if len(names) == 1 else 'die Räume'} {listing(names)}"
 
 
 def waiting_rooms(rooms: list[Room], begin: str = "Vorgemerkt") -> str:

@@ -115,7 +115,7 @@ class SettingsScreen : public Screen {
   }
   void screen() {
     const bool shown = !(v_.hidden & (1u << page_order[menu_.screen()]));
-    heading("SCREENS", format("%d/%d", menu_.screen_number(), menu_.screen_count));
+    heading("SCREENS", format("%d/%d", menu_.screen_number(v_.missing), menu_.screens(v_.missing)));
     words(akudiko_settings::page_names[menu_.screen()]);
     draw_bar(it_, *color_, shown ? 10 : 0);
     hint(shown ? "WIRD ANGEZEIGT" : "AUSGEBLENDET");

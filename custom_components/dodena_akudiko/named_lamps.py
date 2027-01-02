@@ -91,7 +91,7 @@ class NamedLamps:
         choice = [lamp for lamp in near or found if self.c.permitted(pod, lamp.entity_id)]
         if near and not choice:
             # Whoever is in the room gets to know why its lamp cannot be switched.
-            choice = [lamp for lamp in near if lamp.area == origin]
+            choice = [lamp for lamp in near if lamp.area == origin or self.c.code_missing(pod, lamp.entity_id)]
         elif not near and (areas or kind_only(spoken)):
             return None
         return choice[0].entity_id if len(choice) == 1 else None

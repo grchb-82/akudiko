@@ -105,10 +105,14 @@ def authorize_scene(options: Mapping, target: Target, open_areas: set[str]) -> N
 
 def authorize(options: Mapping, device_id: str | None, target: Target, *, write: bool,
               local_only: bool = False, temporary_areas: frozenset[str] = frozenset(),
-              own_areas: frozenset[str] = frozenset()) -> None:
-    """Reading needs less than changing: a helper is readable with its type as soon as it has a room."""
+              own_areas: frozenset[str] = frozenset(), switchable: frozenset[str] = frozenset()) -> None:
+    """Reading needs less than changing: a helper is readable with its type as soon as it has a room.
+
+    "switchable" are private quarters that a spoken code has opened for commands. They stay closed for reading.
+    """
     origin = origin_area(options, device_id)
     shared, private = set(options.get("shared_areas", [])), set(options.get("private_areas", []))
+    open_areas = (shared | {origin} | temporary_areas | (switchable if write else frozenset())) - (shared & private)
     if not valid_entity_id(target.entity_id) or target.entity_id.split(".")[0] != target.domain:
         raise Denied("invalid target")
     if not entity_enabled(options, target.entity_id, target.domain):
@@ -120,7 +124,7 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
     if write and target.domain == "cover" and target.device_class in SECURED_COVERS:
         raise Denied("secured device")
     if target.domain == "scene":
-        authorize_scene(options, target, (shared | {origin} | temporary_areas) - (shared & private))
+        authorize_scene(options, target, open_areas)
     elif target.grouped:
         # A group acts on other entities. The administrator has to name it, and
         # it must not reach into a room that is closed to this pod.
@@ -128,7 +132,6 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
             raise Denied("not a direct entity")
         if target.domain == "light" and target.entity_id not in options.get("allowed_entities", []):
             raise Denied("group release required")
-        open_areas = (shared | {origin} | temporary_areas) - (shared & private)
         if not target.member_areas or not target.member_areas <= ({origin} if local_only else open_areas):
             raise Denied("group reaches other rooms")
     elif target.config_entity or target.platform in BLOCKED_PLATFORMS:
@@ -150,7 +153,8 @@ def authorize(options: Mapping, device_id: str | None, target: Target, *, write:
     if local_only and area != origin:
         raise Denied("touch is local only")
     if area in private and area != origin:
-        released = area in temporary_areas and target.entity_id in options.get("allowed_entities", [])
+        released = (area in temporary_areas and target.entity_id in options.get("allowed_entities", [])
+                    or write and area in switchable)
         if local_only or not released and (write or area not in own_areas):
             raise Denied("private quarters")
 

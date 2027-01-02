@@ -9,7 +9,7 @@ from homeassistant.helpers import area_registry as ar, entity_registry as er
 
 from .const import CONFIRMED, THERMOSTAT_CONFIG_NAME
 from .policy import Denied, setpoint_limits, setpoint_step
-from .refusal import Refusal, notice_of, refusal
+from .refusal import REQUIRED, Refusal, notice_of, refusal
 
 # A word in the name of a plug that makes it a heater, e.g. "Heizung Büro" or "Infrarotheizung"
 HEATER = re.compile(r"\w*(?:heizung|heizlüfter|heizkörper|heizstrahler|heizgerät|radiator|konvektor|heater)", re.IGNORECASE)
@@ -96,8 +96,11 @@ class Thermostats:
         """Plugs of a room that switch a heater, without the settings of other devices."""
         registry = er.async_get(self.c.hass)
         return [entity_id for domain in PLUGS for entity_id in self.c.entities_of(domain, area)
-                if not registry.async_get(entity_id).entity_category
-                and any(map(HEATER.fullmatch, re.split(r"[\W_]+", self.name(entity_id))))]
+                if not registry.async_get(entity_id).entity_category and self.is_heater(entity_id)]
+
+    def is_heater(self, entity_id: str) -> bool:
+        """Whether a plug is called like a heater."""
+        return entity_id.partition(".")[0] in PLUGS and any(map(HEATER.fullmatch, re.split(r"[\W_]+", self.name(entity_id))))
 
     def of_room(self, pod: str, room: str | None = None, switching: bool = False) -> tuple[str | None, str]:
         """Thermostat of a room, by default that of the device, or a sentence about the problem.
@@ -114,6 +117,8 @@ class Thermostats:
         if switching and not found:
             found, kind = self.heaters(area), "Heizungen"
         allowed = [entity_id for entity_id in found if self.c.permitted(pod, entity_id)]
+        if not allowed and any(self.c.code_missing(pod, entity_id) for entity_id in found):
+            return None, REQUIRED
         if assigned in allowed:
             return assigned, ""
         if len(allowed) == 1:

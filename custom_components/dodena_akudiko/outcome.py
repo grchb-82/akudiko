@@ -35,6 +35,12 @@ def marker_of(speech: str | None) -> str | None:
     return exact or (max(MARKERS, key=lambda marker: SequenceMatcher(None, written[0], marker).ratio()) if written else None)
 
 
+def without_marker(speech: str | None) -> str:
+    """The sentence next to a marker. What follows the marker is often the same sentence once more."""
+    before, *after = (part.strip() for part in WRITTEN.split(speech or ""))
+    return before or next(filter(None, after), "")
+
+
 @dataclass
 class Steps:
     failed: bool = False      # some step was not carried out
@@ -70,9 +76,9 @@ class Outcomes:
 
     def unknown(self, pod: str | None, speech: str | None) -> bool:
         """Whether the model has found nothing for a question, without a refusal by the rules."""
-        steps = self.open.get(pod)
+        steps, marker = self.open.get(pod), marker_of(speech)
         return (steps is not None and not steps.refused and not steps.done
-                and ((speech or "").strip() == NO_DATA or marker_of(speech) in (DENIED, CONFIRMED)))
+                and ((speech or "").strip() == NO_DATA or marker == DENIED or marker == CONFIRMED and not without_marker(speech)))
 
     def end(self, pod: str | None, speech: str | None, question: bool = False) -> tuple[str | None, str]:
         """Answer for the device and the reason of a refusal.
@@ -84,8 +90,8 @@ class Outcomes:
         steps = self.open.pop(pod, Steps())
         marker = marker_of(speech)
         # A tone is no answer to a question, unless something was carried out.
-        if marker == CONFIRMED and steps.told and not steps.done and not steps.failed:
-            return steps.told, ""
+        if marker == CONFIRMED and not steps.done and not steps.failed and (sentence := steps.told or without_marker(speech)):
+            return sentence, ""
         if marker == CONFIRMED and not steps.done:
             marker = DENIED if steps.failed or question else UNCLEAR
         if not question and not steps.done and (speech or "").strip() == NO_DATA:

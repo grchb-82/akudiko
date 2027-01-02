@@ -1,12 +1,16 @@
-# feat: quiet mode, red alert for extreme warnings, answers about the cleaning robot
+# feat: screens for the DODENA integrations, hot water mode, badges as moving anchors
 
-- Ask for the day if the spoken day of the week does not match the date of a new appointment
-- Play the confirmation tone only if something was carried out
-- Tell the time at once, without the language model
-- Do not count the repeated question as a wrong authorization code
-- Speak dates in full, for example "am siebten Januar"
-- Understand the volume of speech in decibels and write the new value to the voice log
-- Answer questions about the orders and the place of the cleaning robot from DODENA KATHARCH
-- Add a quiet mode for chosen devices, by hours or by an entity; the captain and Number One can change it by voice
-- Start the red alert for a new extreme official warning
-- Read only extreme warnings aloud during the night mode
+- Keep the listening, acknowledge and deny tones silent in Private Mode
+- Confirm a request with a green view, like the red one of a refusal
+- Name the versions of firmware and integration on the page "Über", and list the DODENA integrations with their versions under MEHR
+- Add a screen for KATHARCH, hot water, stock, ZIGARIA, SOMA and Zyxel, as long as the integration is installed and released
+- Start the cleaning of the own room and enter the mode of the hot water on these screens
+- Enter and ask the mode of the hot water by voice
+- Send personal values directly to the device, never through an entity or event
+- Let badges that persons carry help as moving anchors if the fixed anchors locate them precisely enough
+- Answer which room is being cleaned, was cleaned last and comes next
+- Never read a marker such as AKUDIKO_OK aloud and speak short dates in full
+- Respect the book in questions about the vocabulary pace
+- Accept a command together with the authorization code in one sentence
+- Switch light and heating in private quarters with the code
+- Open and close chosen locks, gates and doors with the code

@@ -149,10 +149,10 @@ class Meanings:
 
     async def propose(self, pod: str, entity_id: str) -> str:
         """The question before something is entered as done, or that it is entered already."""
+        self.c.require(pod, entity_id, write=True)
         name = plain(self.c.hass.states.get(entity_id).name)
         if self.c.hass.states.get(entity_id).state == self.options[entity_id]["done"]:
             return f"Das ist schon eingetragen. {await self.sentence(entity_id)}"
-        self.c.require(pod, entity_id, write=True)
         self.question = f"{name}: {plain(self.options[entity_id][self.options[entity_id]['done']])}. Soll ich das eintragen?"
         self.open[pod] = entity_id, self.question, self.clock() + CONFIRM_WITHIN
         return self.question

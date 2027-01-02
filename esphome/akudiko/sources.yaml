@@ -1,0 +1,109 @@
+# Pages of the other DODENA integrations, loaded by firmware.yaml.
+# The integration sends the contents only while a page is open; personal values are not kept.
+
+globals:
+  - id: confirmed_until
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  # When a page was opened from Home Assistant, for example by voice.
+  - id: page_opened_at
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+text:
+  - platform: template
+    id: source_versions
+    name: AKUDIKO Integrationen
+    optimistic: true
+    mode: text
+    min_length: 0
+    max_length: 255
+    initial_value: ""
+    restore_value: false
+    entity_category: diagnostic
+    on_value:
+      - lambda: akudiko_sources::registry.receive(x);
+
+event:
+  # Buttons of these pages
+  - platform: template
+    id: source_key
+    name: AKUDIKO DODENA Taste
+    event_types: [clean, mode_1, mode_2, mode_3, mode_4, mode_5, mode_6, mode_7, mode_8]
+    entity_category: diagnostic
+
+api:
+  actions:
+    - action: akudiko_page
+      variables:
+        page: int
+        content: string
+      then:
+        - lambda: |-
+            if (id(screen_page) == page && akudiko_sources::is_page(page)) akudiko_sources::page.receive(page, content, millis());
+        - component.update: screen
+    # Outcome of a button: an empty reason confirms it.
+    - action: akudiko_page_result
+      variables:
+        reason: string
+      then:
+        - if:
+            condition:
+              lambda: return reason.empty();
+            then:
+              - script.execute: show_confirmation
+            else:
+              - script.execute: play_denial_tone
+              - lambda: |-
+                  akudiko_feedback::shown_reason = reason;
+                  id(denied_until) = millis() + 3500U;
+              - component.update: screen
+
+script:
+  # Green view and tone of a request that was carried out.
+  - id: show_confirmation
+    mode: single
+    then:
+      - lambda: |-
+          // Who asked for a page wants to see it.
+          if (!id(page_opened_at) || millis() - id(page_opened_at) > 5000U) id(confirmed_until) = millis() + 1800U;
+      - component.update: screen
+      - script.execute: {id: play_request_tone, tone: 1}
+
+  # Tones that answer a request. Private mode has none of them.
+  - id: play_request_tone
+    mode: single
+    parameters:
+      tone: int
+    then:
+      - if:
+          condition:
+            lambda: return !id(private_mode);
+          then:
+            - script.execute:
+                id: play_feedback_tone
+                tone: !lambda return tone;
+
+  - id: press_source
+    mode: single
+    parameters:
+      action: bool
+    then:
+      - lambda: |-
+          auto &page = akudiko_sources::page;
+          const std::string request = action ? page.press_action(millis()) : page.press_footer(millis());
+          if (!request.empty() && id(ha_api).is_connected_with_state_subscription()) id(source_key).trigger(request);
+      - component.update: screen
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          if (akudiko_sources::overview.shown() && (id(screen_page) != 7 || akudiko_sources::overview.idle(now)))
+            akudiko_sources::overview.close();
+          // While somebody speaks, the page waits for the answer.
+          if (akudiko_sources::is_page(id(screen_page)) && !id(voice_phase) && akudiko_sources::page.expired(now))
+            id(open_page).execute(0);

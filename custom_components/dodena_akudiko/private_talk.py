@@ -8,7 +8,7 @@ it, the model gets a new talk that does not contain the restricted values.
 from dataclasses import dataclass
 
 from .crew import CAPTAIN, FIRST_OFFICER
-from .refusal import Refusal
+from .refusal import REQUIRED, Refusal
 
 ENDED = "ended"    # belongs to nobody any more
 KEEP = 3600.0    # seconds; longer than Home Assistant keeps an unused talk
@@ -34,6 +34,14 @@ class PrivateTalk:
         self.clock = management.anchors.clock
         self.used: set[str] = set()                   # devices whose current answer contains personal values
         self.talks: dict[str, Talk] = {}
+
+    def closed(self, pod: str, ranks: tuple[str, ...]) -> str | None:
+        """The same as refusal() in few words for the display; it does not count as an answer."""
+        if not self.crew.present(pod, ranks):
+            return "Kein Beacon" if self.crew.closest(pod) is None else "Nicht berechtigt"
+        if (problem := self.codes.gate(pod)) is None:
+            return None
+        return "Code sagen" if problem == REQUIRED else "Kein Code"
 
     def refusal(self, pod: str, ranks: tuple[str, ...]) -> str | None:
         """Reason why the person at the device may not hear a value, or None if it is allowed."""

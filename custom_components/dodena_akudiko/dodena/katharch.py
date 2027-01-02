@@ -11,10 +11,11 @@ from homeassistant.util import dt as dt_util
 
 from ..const import CONFIRMED
 from ..policy import Denied
-from ..refusal import Refusal
-from .robots import Robots
+from ..refusal import REQUIRED, Refusal
+from .page import Card, Page, several
+from .robots import CLEANING, WAITS_FOR_ROBOT, Robots
 from .source import Source
-from .values import by_device, listing, moment
+from .values import by_device, listing, moment, plain, spoken_day
 
 _LOGGER = logging.getLogger(__name__)
 ROOM_MODEL = "Cleaning room"
@@ -42,6 +43,29 @@ class Katharch(Source):
         """The orders of the robots come first. Their own values carry only the name of the robot and no room."""
         found = await super().read(about)
         return {**found, "facts": [*self.robots.facts(), *found["facts"]]}
+
+    async def page(self, pod: str) -> Page:
+        """What the robots clean now, next and later; the button cleans the room of the device."""
+        origin = self.c.verify_origin(pod)
+        own = next((device for device in self.rooms().values() if device.area_id == origin), None)
+        room = plain(own.name_by_user or own.name) if own else None
+        if (plan := self.robots.plan()) is None:
+            return Page((Card("Plan", "Keine Daten"),), room=room)
+        rooms = plan[1]
+        ahead, waiting = ([found.name for found in rooms if found.activity in WAITS_FOR_ROBOT], [found.name for found in rooms if found.waiting])
+        due = sorted((stamp, found.name) for found in rooms if not found.activity and (stamp := found.times.get("due")))
+        if cleaning := [found.name for found in rooms if found.activity == CLEANING]:
+            heading, value = "Gerade", several(cleaning)
+        elif ahead:
+            heading, value, ahead = "Nächster Raum", ahead[0], ahead[1:]
+        else:
+            heading, value = "Gerade", "Kein Auftrag"
+        lines = [(label, several(names)) for label, names in (("Danach", ahead), ("Wartet", waiting)) if names]
+        if due and len(lines) < 2:
+            day = dt_util.as_local(due[0][0]).date()
+            late = day <= dt_util.now().date()
+            lines.append((f"Fällig {'heute' if late else spoken_day(day).removeprefix('am ')}", due[0][1]))
+        return Page((Card(heading, value, lines=tuple(lines)),), room=room)
 
     def rooms(self) -> dict[str, dr.DeviceEntry]:
         """Cleaning rooms by their device ID."""
@@ -87,7 +111,7 @@ class Katharch(Source):
         """Private quarters are cleaned only on request from inside or with an authorization."""
         origin = self.c.verify_origin(pod)
         areas = ar.async_get(self.hass)
-        open_areas = {origin, *self.m.authorized_areas(pod)}
+        open_areas = {origin, *self.m.authorized_areas(pod), *self.m.codes.own_rooms(pod), *self.m.codes.other_rooms(pod)}
         private = [area for area in self.c.options.get("private_areas", []) if area not in open_areas]
         if device.area_id:
             return device.area_id in private
@@ -95,15 +119,22 @@ class Katharch(Source):
         name = (device.name_by_user or device.name or "").strip().casefold()
         return any(name == found.name.strip().casefold() for area in private if (found := areas.async_get_area(area)))
 
+    def code_missing(self, pod: str) -> bool:
+        """Whether the person at the device could open all private quarters with a code."""
+        return set(self.c.options.get("private_areas", [])) <= {self.c.verify_origin(pod), *self.m.codes.obtainable(pod)}
+
     async def clean(self, pod: str, name: str, mode: str | None = None) -> str | None:
         """Start a cleaning. The result is a sentence or the confirmation, or None if the room is unknown."""
         rooms = self.rooms()
         if name == ALL_ROOMS:
             if any(self.closed(pod, device) for device in rooms.values()):
+                if self.code_missing(pod):
+                    return REQUIRED
                 return Refusal("Nicht alle Räume sind für diesen AKUDIKO freigegeben. Nenne bitte einen einzelnen Raum.",
                                "PRIVATQUARTIER")
             if mode:
                 return "Saugen oder Wischen allein geht nur für einen einzelnen Raum."
+            self.m.codes.used_in(pod, {device.area_id for device in rooms.values()})
             if not await self.order("clean_all_now", {}):
                 return Refusal("KATHARCH hat die Reinigung nicht angenommen.")
             return CONFIRMED
@@ -111,7 +142,10 @@ class Katharch(Source):
             return None
         title = device.name_by_user or device.name
         if self.closed(pod, device):
+            if self.code_missing(pod):
+                return REQUIRED
             return Refusal(f"{title} ist ein Privatquartier und für diesen AKUDIKO nicht freigegeben.", "PRIVATQUARTIER")
+        self.m.codes.used_in(pod, {device.area_id})
         data = {"device": device.id, **({"cleaning_mode": MODES[mode]} if mode else {})}
         if not await self.order("clean_room_now", data):
             return Refusal(f"KATHARCH hat das für {title} nicht angenommen. Für nur Saugen oder nur Wischen muss im "

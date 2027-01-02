@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from ..crew import CAPTAIN
+from .page import Card, Page
 from .source import Source
-from .values import MISSING, amount, duration, number, plain, words
+from .values import MISSING, amount, duration, number, plain, spoken_number, words
 
 NO_DATA = "SOMA liefert gerade keine aktuellen Werte."
 SCORE = ("sensor.fitness_recovery_score_kalibriert", "sensor.fitness_recovery_score", "sensor.sleep_score")
@@ -70,6 +71,29 @@ class Soma(Source):
         # Only what is needed leaves the house.
         chosen = [row for row in rows if any(word in row["name"].casefold() for word in wanted)]
         return {"facts": chosen or rows}
+
+    async def page(self, pod: str) -> Page:
+        """Sleep, energy, movement and weight, one card each."""
+        states = self.states()
+
+        def value(*keys: str) -> float | None:
+            return next((found for key in keys if key in states and (found := number(states[key].state)) is not None), None)
+
+        def clock(minutes: float) -> str:
+            return f"{round(minutes) // 60}:{round(minutes) % 60:02d}"
+        cards, score = [], value(*SCORE)
+        if night := value(SLEEP):
+            lines = tuple((name, clock(part)) for key, name in ((DEEP, "Tiefschlaf"), (REM, "REM")) if (part := value(key)))
+            cards.append(Card("Schlaf", clock(night), "Std", "" if score is None else f"{round(score)}/100", score, lines))
+        if (battery := value("sensor.fitness_body_battery_persoenlich", "sensor.body_battery_most_recent")) is not None:
+            pulse = value("sensor.resting_heart_rate")
+            cards.append(Card("Body Battery", str(round(battery)), "%", percent=battery, lines=(("Ruhepuls", str(round(pulse))),) if pulse else ()))
+        if (steps := value("sensor.total_steps")) is not None:
+            cards.append(Card("Schritte", str(round(steps)), note="heute"))
+        if weight := value("input_number.tanita_gewicht"):
+            fat = value("input_number.tanita_koerperfett")
+            cards.append(Card("Gewicht", spoken_number(weight), "kg", lines=(("Körperfett", f"{spoken_number(fat)} %"),) if fat else ()))
+        return Page(tuple(cards))
 
     async def sleep(self, pod: str) -> str:
         states = self.states()

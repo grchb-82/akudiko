@@ -214,7 +214,7 @@ class AkudikoStatusCard extends AkudikoCard {
 }
 
 /** Dotted line from a beacon to an anchor that its position comes from; paler if the anchor is on another deck. */
-const ray = (from, to, near, scale = 1) => svg('path', { d: line([from, to]), fill: 'none', stroke: COLOR.purple, 'stroke-width': 2.5 / scale,
+const ray = (from, to, near, scale = 1, color = COLOR.purple) => svg('path', { d: line([from, to]), fill: 'none', stroke: color, 'stroke-width': 2.5 / scale,
   'stroke-linecap': 'round', 'stroke-dasharray': `0.1 ${6 / scale}`, 'stroke-opacity': near ? 1 : 0.55 });
 
 class AkudikoLocationCard extends AkudikoCard {
@@ -290,6 +290,10 @@ class AkudikoLocationCard extends AkudikoCard {
       if (counts) root.append(ray(point(beacon.x, beacon.y, level + high), [x, y], anchor.deck === at.deck));
       root.append(svg('rect', { x: x - 3, y: y - 3, width: 6, height: 6, fill: COLOR.purple, 'fill-opacity': counts ? 1 : 0.35 }));
     });
+    // Badges of other persons that helped as moving anchors
+    for (const badge of here ? beacon.badges ?? [] : []) {
+      root.append(ray(point(beacon.x, beacon.y, level + high), point(badge.x, badge.y, decks.indexOf(badge.deck) + high), badge.deck === at.deck, 1, COLOR.peach));
+    }
     if (level >= 0) {
       for (const room of rooms.filter((r) => r.deck === at.deck)) {
         const last = !at.now && room.name === at.room, on = (x, y) => point(x, y, level);
@@ -359,6 +363,9 @@ class AkudikoLocationCard extends AkudikoCard {
       if (!own) root.append(svg('text', { x: at[0] + (outer ? -7 : 7) / scale, y: at[1] + 4 / scale, fill: COLOR.purple, 'font-size': 11 / scale,
         'text-anchor': outer ? 'end' : 'start' }, `D${anchor.deck}`));
     });
+    for (const badge of here ? beacon.badges ?? [] : []) {
+      root.append(ray([x(beacon.x), y(beacon.y)], [x(badge.x), y(badge.y)], badge.deck === deck, scale, COLOR.peach));
+    }
     if (here) {
       if (beacon.measured) root.append(svg('ellipse', { cx: x(beacon.x), cy: y(beacon.y), rx: (beacon.error / width) * w, ry: (beacon.error / depth) * h, fill: 'rgba(255,153,102,.12)', stroke: COLOR.orange, 'stroke-dasharray': '4 4', 'stroke-width': 1 / scale }));
       root.append(svg('circle', { cx: x(beacon.x), cy: y(beacon.y), r: 8 / scale, fill: COLOR.orange, 'fill-opacity': beacon.measured ? 1 : 0.6 }));

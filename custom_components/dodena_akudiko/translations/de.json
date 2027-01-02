@@ -40,6 +40,7 @@
           "transit": "Bus und Bahn",
           "dashboard": "Dashboard-Karten",
           "person": "Personen: Autorisierungscode, Privatquartier, Kalender",
+          "locks": "Schlösser und Tore per Code",
           "calendar": "Familienkalender",
           "reminder": "Kalender-Erinnerungen",
           "briefing": "Tagesbriefing",
@@ -159,10 +160,14 @@
           "z": "Z (m)",
           "rssi_offset": "RSSI-Korrektur (dB)",
           "deck": "Deck (-1 = KG bis 3 = DG)",
-          "part": "Gebäudeteil"
+          "part": "Gebäudeteil",
+          "badge": "Getragen mit Beacon (Badge)",
+          "badge_precision": "Badge: eigene Genauigkeit höchstens"
         },
         "data_description": {
-          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus."
+          "part": "Leer für das Haupthaus, sonst z. B. „Garage“ oder „Westflügel“. Die Karte zeigt nur das Haupthaus.",
+          "badge": "Nur für ein Gerät, das eine Person trägt und das selbst Beacons misst: der Beacon, den es mitführt. Er hat dann keinen festen Platz; Koordinaten und Deck gelten nicht. Er hilft mit halbem Gewicht, solange die festen Anker ihn allein genau genug orten. Leer für einen festen Anker.",
+          "badge_precision": "Vorgabe ist 1 m. Bis 3 m möglich; über 1 m zählt der Badge immer weniger."
         }
       },
       "pi_anchor": {
@@ -340,6 +345,14 @@
           "areas": "Eigene Privatquartiere",
           "calendars": "Persönliche Kalender (nur mit Code)",
           "remove": "Code und Zuordnungen dieser Person löschen"
+        }
+      },
+      "locks": {
+        "title": "Schlösser und Tore per Code",
+        "description": "Was hier ausgewählt ist, können **Captain und Nummer 1** per Sprache öffnen und schließen, zum Beispiel „Haustür aufschließen, Autorisierung, Vorname, Code“. Jeder Befehl braucht den Code neu, und vor dem Öffnen fragt AKUDIKO nach. Bei jedem Öffnen geht eine Nachricht an die gewählten Empfänger, ohne Auswahl erscheint sie in Home Assistant. Bedenke: Der Code wird laut gesprochen und steht je nach Einstellung im Protokoll der Spracherkennung. Ein Beacon lässt sich nachahmen.",
+        "data": {
+          "entities": "Schlösser, Tore und Türantriebe",
+          "notify": "Nachricht beim Öffnen an"
         }
       },
       "calendar": {
@@ -572,7 +585,9 @@
       "wall_limit": "Es sind höchstens 150 Wände, Türen und Kamine möglich.",
       "plan_tiles": "{where}: Fliesen bitte als Wert zwischen 0 und 1 eingeben.",
       "quiet_hours": "Bitte beide Uhrzeiten eintragen; sie dürfen nicht gleich sein.",
-      "quiet_when": "Bitte Uhrzeiten oder eine Entität angeben."
+      "quiet_when": "Bitte Uhrzeiten oder eine Entität angeben.",
+      "lock_invalid": "Hier sind nur vorhandene Schlösser, Tore und Türantriebe möglich.",
+      "badge": "Der Beacon des Badges ist nicht registriert, oder die Genauigkeit liegt nicht zwischen 1 und 3 m."
     },
     "abort": {
       "no_pods": "Keine passenden AKUDIKO-Geräte gefunden. Zuerst die aktuelle Firmware in ESPHome installieren.",

@@ -1,6 +1,8 @@
 """Refusals: a sentence for people and a short form for the display of the device."""
 
 NO_DATA = "Dazu habe ich keine Daten."
+REQUIRED = "Autorisierung erforderlich."        # the device then waits for the code
+CODE_MISSING = "authorization code missing"     # reason of a refusal that a spoken code would remove
 NEEDS_UPDATE = "Dieser AKUDIKO braucht dafür eine neuere Firmware."
 NOT_UNDERSTOOD = "Das habe ich nicht verstanden."
 NOT_UNDERSTOOD_NOTICE = "NICHT VERSTANDEN"      # the display then shows this instead of a refusal
@@ -20,6 +22,7 @@ REASONS = {
     "touch is local only": ("gehört in Home Assistant zu einem anderen Bereich", "ANDERER BEREICH"),
     "unclassified target": ("liegt in einem Raum, der in AKUDIKO nicht freigegeben ist", "RAUM GESPERRT"),
     "private quarters": ("liegt in einem fremden Privatquartier", "PRIVATQUARTIER"),
+    "only light and heating": ("lässt sich von hier aus nicht schalten. Mit deinem Code gehen dort nur Licht und Heizung", "PRIVATQUARTIER"),
     "restricted to certain persons": ("ist nur für bestimmte Personen", "NICHT BERECHTIGT"),
     "unknown entity": ("gibt es in Home Assistant nicht", "UNBEKANNT"),
     "unknown room": ("gibt es nicht", "RAUM UNBEKANNT"),
@@ -36,6 +39,7 @@ REASONS = {
     "unknown option": ("bietet diese Auswahl nicht an", "NICHT MÖGLICH"),
     "not offered": ("kann das nicht", "NICHT MÖGLICH"),
     "number outside limits": ("lässt diesen Wert nicht zu", "GRENZE ERREICHT"),
+    "page without integration": ("gibt es hier nicht. Die Integration dazu ist nicht eingerichtet", "NICHT EINGERICHTET"),
     "unknown preset": ("bietet diese Voreinstellung nicht an", "NICHT MÖGLICH"),
 }
 FALLBACK = ("hat das nicht angenommen", "")
@@ -58,6 +62,8 @@ def notice_of(reason: object) -> str:
     return reason.notice if isinstance(reason, Refusal) else REASONS.get(str(reason), FALLBACK)[1]
 
 
-def refusal(name: str, reason: object) -> Refusal:
+def refusal(name: str, reason: object) -> str:
     """Sentence about a device that could not be used."""
+    if str(reason) == CODE_MISSING:
+        return REQUIRED
     return Refusal(f"{name} {REASONS.get(str(reason), FALLBACK)[0]}.", notice_of(reason))

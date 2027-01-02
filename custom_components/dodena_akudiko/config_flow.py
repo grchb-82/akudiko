@@ -19,6 +19,7 @@ from .coordinator import anchor_is_valid, pod_is_valid
 from .crew import CAPTAIN, FIRST_OFFICER
 from .dodena import CHOICES
 from .briefing_steps import BriefingSteps
+from .badges import PRECISION_RANGE, badge_entry
 from .building import known_parts, part_entry, part_selector, part_suggestion, rectangles
 from .camera_steps import CameraSteps
 from .doorbell_steps import DoorbellSteps
@@ -26,6 +27,7 @@ from .floor_plan_steps import FloorPlanSteps, decibels, share
 from .forecast import suitable
 from .meaning_steps import MeaningSteps
 from .moods import own_voices
+from .lock_steps import LockSteps
 from .location import DECKS, ROOM_CODE, MAX_ROOMS
 from .policy import MOST_IN_AREA, Denied, valid_coordinates, valid_deck, valid_rectangle
 from .positioning import loss_entry
@@ -105,13 +107,13 @@ class AkudikoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return AkudikoOptionsFlow()
 
 
-class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps, RadioSteps, BriefingSteps, MeaningSteps, TransitSteps, FloorPlanSteps, QuietTimeSteps, config_entries.OptionsFlow):
+class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps, RadioSteps, BriefingSteps, MeaningSteps, TransitSteps, FloorPlanSteps, QuietTimeSteps, LockSteps, config_entries.OptionsFlow):
     @property
     def current(self):
         return deepcopy(dict(self.config_entry.options))
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "room_list", "wall_list", "anchor_list", "ceilings", "weather", "warnings", "quiet_mode", "voice", "alarm", "crew", "person", "sources", "energy", "transit", "calendar", "reminder", "briefing", "wake_word", "doorbell", "doorbell_devices", "camera", "radio", "night", "dashboard"])
+        return self.async_show_menu(step_id="init", menu_options=["areas", "entities", "meaning", "pod", "remove", "beacon", "calibrate", "anchor", "pi_anchor", "room", "room_list", "wall_list", "anchor_list", "ceilings", "weather", "warnings", "quiet_mode", "voice", "alarm", "crew", "person", "locks", "sources", "energy", "transit", "calendar", "reminder", "briefing", "wake_word", "doorbell", "doorbell_devices", "camera", "radio", "night", "dashboard"])
 
     async def async_step_areas(self, user_input=None):
         options, errors = self.current, {}
@@ -420,10 +422,11 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
                                              user_input["y"], user_input["z"], user_input["rssi_offset"])
                 options.setdefault("anchors", {})[anchor] = {
                     "area": user_input["area"], **geometry, "deck": valid_deck(user_input.get("deck")),
-                    **part_entry(user_input.get("part"), known_parts(options))}
+                    **part_entry(user_input.get("part"), known_parts(options)),
+                    **badge_entry(user_input.get("badge"), user_input.get("badge_precision"), options.get("beacons", {}))}
                 return self.async_create_entry(title="", data=options)
             except Denied as err:
-                errors["base"] = "anchor_device" if str(err) == "anchor" else "coordinates"
+                errors["base"] = {"anchor": "anchor_device", "badge": "badge"}.get(str(err), "coordinates")
         coord = existing.get("coordinates") or [0.0, 0.0, 0.0]
         area = existing.get("area") or (device.area_id if device else None)
         area_field = vol.Required("area", default=area) if area in dict(available) else vol.Required("area")
@@ -437,8 +440,12 @@ class AkudikoOptionsFlow(PersonSteps, WakeWordSteps, DoorbellSteps, CameraSteps,
             vol.Required("rssi_offset", default=existing.get("rssi_offset", 0.0)): vol.Coerce(float),
             vol.Optional("deck"): deck_selector(),
             vol.Optional("part"): part_selector(options),
+            **({vol.Optional("badge"): choices([(label, label) for label in sorted(options["beacons"])]),
+                vol.Optional("badge_precision"): selector.NumberSelector(selector.NumberSelectorConfig(
+                    min=PRECISION_RANGE[0], max=PRECISION_RANGE[1], step=0.5, unit_of_measurement="m"))} if options.get("beacons") else {}),
         })
-        suggested = user_input if user_input is not None else {**deck_suggestion(existing), **part_suggestion(existing)}
+        kept = {key: existing[key] for key in ("badge", "badge_precision") if key in existing}
+        suggested = user_input if user_input is not None else {**deck_suggestion(existing), **part_suggestion(existing), **kept}
         return self.async_show_form(step_id="anchor_details", errors=errors,
                                     data_schema=self.add_suggested_values_to_schema(schema, suggested))
 
